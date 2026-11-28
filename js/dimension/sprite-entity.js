@@ -172,7 +172,6 @@ export function createSpriteEntity({
       opacity: 0.34,
     }),
   );
-  const ripple = new T.RingGeometry(0.82, 1, 20);
   const arrow = new T.Shape();
   arrow.moveTo(0, -1);
   arrow.lineTo(0.66, 0.38);
@@ -181,7 +180,7 @@ export function createSpriteEntity({
   arrow.closePath();
   const vector = new T.ShapeGeometry(arrow);
   const locator = new T.Mesh(
-    ripple,
+    vector,
     new T.MeshBasicMaterial({
       color: 0x9ae8ed,
       transparent: true,
@@ -308,7 +307,8 @@ export function createSpriteEntity({
     const angle = (options.visualYaw ?? body.yaw ?? 0) - azimuth;
     const def = catalog[options.skin],
       tex = store.get(def?.url);
-    const extra = options.motionPage;
+    const extra = options.motionPage,
+      motionClip = options.motionClip ?? options.clip;
     const painted = options.painted;
     const dir = painted && nearestView(painted.views, angle, display.direction);
     const plate = painted?.pages[dir];
@@ -331,11 +331,11 @@ export function createSpriteEntity({
     let fromExtra = false,
       fromBase = false;
     if (!fromPainting) {
-      const track = extra?.clips[options.clip]?.views[dir];
+      const track = extra?.clips[motionClip]?.views[dir];
       if (extra && (!dir || track))
         fromExtra = show(
           extra,
-          options.clip,
+          motionClip,
           options.skin,
           store.get(extra.url),
           options,
@@ -360,7 +360,7 @@ export function createSpriteEntity({
         if (extra && !track)
           fromExtra = show(
             extra,
-            options.clip,
+            motionClip,
             options.skin,
             store.get(extra.url),
             options,
@@ -399,9 +399,7 @@ export function createSpriteEntity({
     if (
       !fromPainting &&
       (plate ||
-        (extra &&
-          !fromExtra &&
-          (!dir || extra.clips[options.clip]?.views[dir])))
+        (extra && !fromExtra && (!dir || extra.clips[motionClip]?.views[dir])))
     )
       display.fallback = true;
     const medium = options.medium ?? "land",
@@ -432,39 +430,32 @@ export function createSpriteEntity({
       contact.scale.set(radius, radius * 0.83, 1);
       contact.material.opacity = 0.38 * (1 - gap / 12);
     }
-    locator.visible = water || orbital || medium === "air";
-    if (locator.visible) {
-      locator.position.y =
-        water && body.mode === "NADO"
-          ? (body.space?.sea ?? 0) - body.y + 0.055
-          : water
-            ? -0.05
-            : -0.18;
-      locator.geometry = water ? ripple : vector;
-      locator.rotation.set(-Math.PI / 2, water ? 0 : body.yaw, 0, "YXZ");
+    // Uma seta só no espaço sem horizonte. Em água não há disco no pé nem
+    // aro colado ao nadador enquanto as partículas já descrevem a braçada.
+    locator.visible = orbital;
+    if (orbital) {
+      locator.position.y = -0.18;
+      locator.rotation.set(-Math.PI / 2, body.yaw, 0, "YXZ");
       locator.scale.set(
         0.49,
-        water ? 0.57 : 0.6 + Math.min(0.65, (body.speed || 0) * 0.015),
+        0.6 + Math.min(0.65, (body.speed || 0) * 0.015),
         1,
       );
-      locator.material.color.setHex(
-        water ? 0x88e4e9 : orbital ? 0xbcaaff : 0x9bf5ca,
-      );
+      locator.material.color.setHex(0xbcaaff);
     }
-    display.marker = locator.visible
-      ? water
-        ? body.mode === "NADO"
-          ? "waterline"
-          : "depth"
-        : "vector"
+    display.marker = orbital
+      ? "vector"
       : contact.visible
         ? "contact"
-        : "deck";
+        : water
+          ? "immersion"
+          : medium === "boat"
+            ? "deck"
+            : "air";
     return display;
   }
   function dispose() {
     root.removeFromParent();
-    ripple.dispose();
     vector.dispose();
     for (const m of [quad, contact, locator]) {
       if (m !== locator) m.geometry.dispose();

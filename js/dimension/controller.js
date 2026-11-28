@@ -16,6 +16,7 @@ export class SpatialController {
     this.orbital = false;
     this.boosting = false;
     this.turboEmpty = false;
+    this.surfaceFloat = false;
     this.boating = false;
     this.speed = 0;
     this.mode = "TERRA";
@@ -35,13 +36,15 @@ export class SpatialController {
     ) {
       this.flying = !this.flying;
       if (this.flying) {
-        this.y += 0.3;
-        this.vy = 0;
+        // Impulso integrado pela colisão (sem teleporte, nem ficar a 30 cm do chão).
+        this.vy = Math.max(3.8, Math.min(this.vy, 8));
+        this.grounded = false;
       }
     }
     if (
       input.pressed.has("ShiftLeft") &&
       this.grounded &&
+      !this.flying &&
       this.dashCooldown <= 0 &&
       !this.boating
     ) {
@@ -91,13 +94,20 @@ export class SpatialController {
     else if (energy <= 0) this.turboEmpty = true;
     const boosting =
       turbo &&
+      (forward ||
+        side ||
+        this.actionBoost > 0 ||
+        ((this.flying || (swimming && profile.dive)) &&
+          (keys.has("Space") ||
+            keys.has("ControlLeft") ||
+            keys.has("ControlRight")))) &&
       !this.turboEmpty &&
       energy > 0 &&
       (this.flying || swimming || this.boating);
     this.orbital = Boolean(
       zone && this.flying && this.y >= (this.orbital ? zone.exit : zone.enter),
     );
-    this.boosting = boosting;
+    this.boosting = Boolean(boosting);
     const orbit = this.flying && zone ? this.space.orbitBlend(this.y) : 0;
     let speed = this.boating
       ? boosting
@@ -156,6 +166,18 @@ export class SpatialController {
       1 - Math.exp(-dt * (this.flying ? 5 - orbit * 1.6 : swimming ? 6.5 : 12));
     this.vx += (dx * speed - this.vx) * blend;
     this.vz += (dz * speed - this.vz) * blend;
+    // Na passagem a pé para a água, dissipar a queda no primeiro apoio das
+    // mãos. Maré só conserva profundidade ao mergulhar de propósito: entrar
+    // andando não deve prendê-la 1,3 m abaixo da lâmina sem uma braçada visível.
+    if (!swimming || verticalInput < -0.09 || this.y < sea - 1.45)
+      this.surfaceFloat = false;
+    else if (
+      (!["NADO", "SUBMERSO"].includes(this.mode) && this.y > sea - 0.85) ||
+      this.y >= sea - 0.3
+    ) {
+      this.surfaceFloat = true;
+      this.vy = Math.max(-1.6, this.vy);
+    }
     this.mode = this.boating
       ? "EMBARCAÇÃO"
       : this.flying
@@ -174,7 +196,7 @@ export class SpatialController {
       // Neutral buoyancy at depth; surface swimmers gently recover their waterline.
       const target =
         verticalInput * (this.flying ? speed * 0.72 : 6) +
-        (swimming && !profile.dive
+        (swimming && (!profile.dive || this.surfaceFloat)
           ? clamp((sea - 0.42 - this.y) * 3, -1.5, 2)
           : 0);
       this.vy += (target - this.vy) * (1 - Math.exp(-dt * 5));
@@ -254,8 +276,11 @@ export class SpatialController {
     if (!this.boating && this.y <= ground) {
       this.y = ground;
       this.vy = 0;
-      this.grounded = true;
-      if (this.flying) this.flying = false;
+      this.grounded = !swimming;
+      if (this.flying) {
+        this.flying = this.orbital = this.boosting = false;
+        this.mode = "TERRA";
+      }
     } else if (!this.boating && this.y > ground + 0.08) this.grounded = false;
     if (
       !this.flying &&

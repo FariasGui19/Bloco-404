@@ -279,7 +279,7 @@ else {
     await p.waitForFunction(() => labDimension.mode === "2d");
     assert.deepEqual(errors, []);
     console.log(
-      "10/10 páginas reais no operador, 112 células auditadas no navegador, 6 contatos no X e 4 vistas em voo/água, I/P/M OK.",
+      "10/10 páginas reais no operador, 256 células auditadas no navegador, 6 contatos no X e 4 vistas em voo/água, I/P/M OK.",
       JSON.stringify({ meshes, photos }),
     );
   } finally {

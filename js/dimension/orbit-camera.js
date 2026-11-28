@@ -80,15 +80,19 @@ export function createOrbitCamera(camera, solids, floorAt = terrainHeight) {
       target.y + Math.sin(el) * d,
       target.z + Math.cos(az) * Math.cos(el) * d,
     );
-    function clearance(p) {
-      if (c.mode === "SUBMERSO")
-        p.y = Math.min(p.y, (c.space?.sea ?? 0) - 0.37);
-      else if (c.mode === "NADO")
-        p.y = Math.max((c.space?.sea ?? 0) + 0.27, p.y);
+    // É a profundidade contínua, não o rótulo NADO/SUBMERSO, que leva a lente
+    // através da lâmina. Não cortar a câmera atual até a face de baixo num tick.
+    function clearance(p, guide = false) {
+      if (guide && (c.mode === "SUBMERSO" || c.mode === "NADO")) {
+        const sea = c.space?.sea ?? 0;
+        const t = clamp((sea - c.y - 0.6) / 1.7, 0, 1);
+        const top = Math.max(sea + 0.27, p.y);
+        p.y = top + (Math.min(sea - 0.37, p.y) - top) * t * t * (3 - 2 * t);
+      }
       p.y = Math.max(p.y, floorAt(p.x, p.z) + 0.34);
     }
     obstructed = false;
-    clearance(desired);
+    clearance(desired, true);
     shorten(desired);
     if (!initialized) {
       camera.position.copy(desired);

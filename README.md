@@ -20,7 +20,8 @@ O operador, as duas formas do X10, os trajes e NEXO-04 usam **sprites direcionai
 Há voo do Núcleo X10 (**F**, espaço/Ctrl, Shift para turbo), órbita navegável acima de 96 m,
 mergulho livre da Maré Astral, plataformas, escalada, barco pilotável, farol e Núcleo de Âncora.
 O voo civil, a braçada da Maré e o **X** de seis aparências têm pranchas próprias. Experimente o golpe no ressonador da chegada.
-O bracelete indica seleção, duração e recarga; **I/P/M** abrem a maleta, a árvore de progressão e o atlas de missões do slot.
+Só o X10 tem roda de cartuchos, seleção **R** e leitura de duração/recarga. Os demais kits exibem seu próprio relé e usam **T** para vestir ou recolher o traje. **I/P/M** abrem a maleta, a progressão e o atlas de missões do slot.
+[Refino em jogo: guia de nado e voo, quadros em movimento, HUD por kit e comparação do chão](docs/limiar-refino-em-jogo.md).
 [Caderno de campo: dez animações, capturas em jogo, contrato para novos setores e testes](docs/limiar-caderno-de-campo.md).
 [Como jogar, registrar sprites/formas/habilidades e testar](docs/limiar-entidades-orbita.md) · [Foco 1: antes/depois no jogo e escala das formas](docs/limiar-sprites-foco-1.md).
 No [laboratório sem save](docs/setor-limiar-3d.html), **ENTRAR** abre o mundo jogável;

@@ -25,17 +25,46 @@ export function limiarStations({
       ? { kind: "pylon", target: pylon }
       : { kind: "prop", target: prop };
   }
-  function signalPrompt(c) {
+  // Resolver uma vez pela mesma prioridade para E e para sua legenda.
+  function channel(c) {
+    if (c.boating) return { kind: "leave", hint: "E · Desembarcar" };
     const signal = nearestSignal(c);
-    if (!signal) return "";
-    return signal.kind === "pylon"
-      ? wayfinding.prompt(c)
-      : (world.props?.prompt(c) ?? "");
+    if (signal)
+      return {
+        ...signal,
+        hint:
+          signal.kind === "pylon"
+            ? wayfinding.prompt(c)
+            : world.props.prompt(c),
+      };
+    if (
+      !state.progress.flags?.dimensionalAnchorStabilized &&
+      Math.hypot(c.x - anchorPOI.x, c.z - anchorPOI.z) < 5 &&
+      Math.abs(c.y - terrainHeight(anchorPOI.x, anchorPOI.z)) < 4
+    )
+      return { kind: "anchor", hint: "E · Estabilizar âncora" };
+    if (
+      Math.hypot(c.x - world.boat.position.x, c.z - world.boat.position.z) <
+        5 &&
+      Math.abs(c.y) < 7
+    )
+      return { kind: "boat", hint: "E · Pilotar embarcação" };
+    if (
+      !c.flying &&
+      Math.hypot(
+        c.x - resonator.target.x,
+        c.y + 1 - resonator.target.y,
+        c.z - resonator.target.z,
+      ) < 5
+    )
+      return { kind: "strike", hint: "X · Golpear ressonador" };
+    return null;
   }
   function interact() {
+    const c = controller,
+      signal = channel(c);
+    if (!signal || signal.kind === "strike") return;
     actions.presentInteraction();
-    const c = controller;
-    const signal = nearestSignal(c);
     const pylon =
       signal?.kind === "pylon" ? wayfinding.activate(signal.target) : null;
     if (pylon) {
@@ -66,13 +95,7 @@ export function limiarStations({
       );
       return;
     }
-    const nearAnchor =
-      Math.hypot(c.x - anchorPOI.x, c.z - anchorPOI.z) < 5 &&
-      Math.abs(c.y - terrainHeight(anchorPOI.x, anchorPOI.z)) < 4;
-    const nearBoat =
-      Math.hypot(c.x - world.boat.position.x, c.z - world.boat.position.z) <
-        5 && Math.abs(c.y) < 7;
-    if (c.boating) {
+    if (signal.kind === "leave") {
       const bx = c.x + Math.cos(c.yaw) * 3,
         bz = c.z - Math.sin(c.yaw) * 3;
       c.boating = false;
@@ -86,13 +109,13 @@ export function limiarStations({
         c.y = Math.max(0.5, groundAt(c.x, c.z));
       }
       c.vy = 0;
-    } else if (nearAnchor) {
+    } else if (signal.kind === "anchor") {
       state.progress.flags ??= {};
       state.progress.flags.dimensionalAnchorStabilized = true;
       onAnchor();
       sound("anchor");
       report("ÂNCORA ESTABILIZADA · retorno ao 2D disponível");
-    } else if (nearBoat) {
+    } else if (signal.kind === "boat") {
       c.boating = true;
       c.flying = false;
       c.x = world.boat.position.x;
@@ -105,26 +128,7 @@ export function limiarStations({
     aim: anchorPOI,
     interact,
     prompt(c) {
-      const anchorDistance = Math.hypot(c.x - anchorPOI.x, c.z - anchorPOI.z),
-        boatDistance = Math.hypot(
-          c.x - world.boat.position.x,
-          c.z - world.boat.position.z,
-        );
-      return c.boating
-        ? "E · DESEMBARCAR"
-        : anchorDistance < 5 &&
-            Math.abs(c.y - terrainHeight(anchorPOI.x, anchorPOI.z)) < 4
-          ? "E · ESTABILIZAR NÚCLEO DE ÂNCORA"
-          : signalPrompt(c) ||
-            (boatDistance < 5 && Math.abs(c.y) < 7
-              ? "E · PILOTAR EMBARCAÇÃO"
-              : Math.hypot(
-                    c.x - resonator.target.x,
-                    c.y + 1 - resonator.target.y,
-                    c.z - resonator.target.z,
-                  ) < 5 && !c.flying
-                ? "Ressonador · aproxime-se e golpeie com X"
-                : "");
+      return channel(c)?.hint ?? "";
     },
     objective(c) {
       return state.progress.flags?.dimensionalAnchorStabilized

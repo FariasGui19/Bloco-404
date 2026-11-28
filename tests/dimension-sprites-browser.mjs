@@ -58,8 +58,8 @@ else {
       );
       return { cells: await auditCells(), footprints: await auditMipGuard() };
     });
-    assert.equal(cells.filled, 272);
-    assert.equal(cells.used, 266);
+    assert.equal(cells.filled, 280);
+    assert.equal(cells.used, 274);
     assert.equal(cells.empty, 16);
     assert(cells.minGutter >= 16);
     await page.click("#enter");
@@ -208,7 +208,7 @@ else {
         () =>
           r.camera.position.y < -0.25 &&
           r.orbit.framing.mode === "water" &&
-          op.locator.visible &&
+          !op.locator.visible &&
           !op.contact.visible,
       ),
     );

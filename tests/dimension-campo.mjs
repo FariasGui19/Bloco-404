@@ -63,7 +63,7 @@ const cam = new T.PerspectiveCamera();
 cam.position.set(0, 3, 10);
 cam.lookAt(0, 2, 0);
 const xyz = { right: 2, back: 4, backRight: 3, frontRight: 1 };
-test("10 pranchas independentes: as linhas do índice batem com IHDR RGBA e TODAS as 112 células são alcançáveis", () => {
+test("10 pranchas independentes: as linhas do índice batem com IHDR RGBA e TODAS as 256 células são alcançáveis", () => {
   const used = new Map();
   for (const clips of Object.values(library.painted))
     for (const [name, group] of Object.entries(clips))
@@ -92,7 +92,7 @@ test("10 pranchas independentes: as linhas do índice batem com IHDR RGBA e TODA
   assert.equal(used.size, 10);
   assert.deepEqual(
     [...used.values()].map((v) => v.size).sort((a, b) => a - b),
-    [8, 8, 8, 8, 8, 8, 16, 16, 16, 16],
+    [8, 8, 8, 8, 8, 8, 32, 56, 56, 64],
   );
 });
 test("X nativo nos seis corpos: contato no quadro 3, sem virar o dorso em frente ao orbitar", () => {

@@ -1,5 +1,5 @@
 import { profileFor } from "./operator-profiles.js";
-import { BRACELET_DIAL } from "./bracelet-dial.js";
+import { fieldSeal } from "./field-identity.js";
 import {terrain, createPursuit, enemyArt, hurtEnemy, visible} from './mare-mission-life.js';
 import {useLore} from './mare-mission-lore.js';
 import {nuloEntity} from './mare-mission-lote6.js';
@@ -25,7 +25,7 @@ export async function createMareMission({
   shell.className = "mare-mission";
   shell.innerHTML = `<canvas width="384" height="216" tabindex="0" aria-label="Baía de quarentena em primeira pessoa"></canvas><div class="mare-letterbox" aria-hidden="true"></div><div class="mare-frame" aria-hidden="true"></div>
 <header class="mare-hud">
-  <div class="mare-brand"><span class="bay-dial">${BRACELET_DIAL}</span><div><small>MARÉ CROMÁTICA <i>// BAÍA DE QUARENTENA</i></small><h1>LINHA DE RETORNO</h1><span class="bay-relay"></span></div></div>
+  <div class="mare-brand"><span class="bay-dial">${fieldSeal(state.progress.archetype)}</span><div><small>MARÉ CROMÁTICA <i>// BAÍA DE QUARENTENA</i></small><h1>LINHA DE RETORNO</h1><span class="bay-relay"></span></div></div>
   <div class="mare-compass" aria-label="Bússola"><span class="mare-heading">N</span><div class="mare-compass-track"><i></i><b></b><i></i><em class="mare-target" aria-hidden="true"></em></div><span class="mare-bearing">000°</span></div>
   <div class="mare-signal"><small>SINAL DO ALVO</small><div class="mare-signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div><b class="mare-signal-text">FRACO</b>
     <div class="mare-threat" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -1241,7 +1241,7 @@ export async function createMareMission({
       const zoneNow = zoneOf(m);
       coastZone = zoneNow;
       shell.dataset.zone = zoneNow;
-      const relay = `X10 / ${profileFor(state.progress).name} · ${m.p.rank}/4 · Q ${m.cooldown > 0 ? Math.ceil(m.cooldown) + "s" : "PRONTO"}`;
+      const relay = `RELÉ / ${profileFor(state.progress).name} · ${m.p.rank}/4 · Q ${m.cooldown > 0 ? Math.ceil(m.cooldown) + "s" : "PRONTO"}`;
       if (hud.relay.textContent !== relay) hud.relay.textContent = relay;
       if (hud.zone) {
         const zoneNames = { pier: "PÍER DE ENTRADA", terminal: "GALPÕES", anchor: "ESTAÇÃO DA ÂNCORA", surf: "ARREBENTAÇÃO", fenda: "FENDA", praia: "PRAIA" };

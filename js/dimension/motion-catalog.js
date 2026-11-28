@@ -69,7 +69,7 @@ for (const [page, { rows, count, actors }] of Object.entries(MOTION_STRIPS)) {
           2.6,
           0.42,
           (n) => (n === 4 ? [2, 3] : [0, 1]),
-          "pull-right",
+          skin === "mare" ? "scull-front" : "pull-right",
         );
     }
   }

@@ -11,42 +11,6 @@ from scipy.sparse.csgraph import dijkstra
 
 # Tronco (linhas separadas), cadeias (ombro/quadril, junta, extremidade).
 BONES = {
-    "voo-vetor": (
-        [[(67, 10), (63, 19), (57, 30), (47, 45), (40, 54)]],
-        [
-            [(61, 26), (78, 31), (97, 8)],
-            [(49, 19), (33, 20), (23, 37)],
-            [(45, 55), (61, 63), (38, 84)],
-            [(40, 58), (29, 74), (3, 95)],
-        ],
-    ),
-    "voo-lastro": (
-        [[(50, 8), (51, 28), (50, 47), (49, 57)]],
-        [
-            [(37, 29), (25, 38), (3, 44)],
-            [(62, 29), (75, 37), (97, 45)],
-            [(54, 57), (65, 49), (59, 72)],
-            [(43, 58), (42, 76), (45, 98)],
-        ],
-    ),
-    "nado-arrasto": (
-        [[(73, 36), (71, 48), (61, 50), (49, 56), (42, 61)]],
-        [
-            [(62, 49), (56, 11), (71, 6)],
-            [(68, 51), (82, 51), (98, 48)],
-            [(42, 58), (27, 62), (7, 40)],
-            [(44, 64), (37, 84), (13, 93)],
-        ],
-    ),
-    "nado-esteira": (
-        [[(53, 10), (53, 29), (53, 44), (52, 59)]],
-        [
-            [(72, 30), (89, 19), (83, 3)],
-            [(33, 31), (13, 40), (3, 55)],
-            [(38, 63), (35, 81), (36, 97)],
-            [(68, 63), (73, 72), (63, 83)],
-        ],
-    ),
     "pulso-civil": (
         [
             [(42, 8), (42, 21), (36, 33), (33, 54)],
@@ -94,12 +58,12 @@ def rotate(x, y, origin, theta):
 
 
 class Skin:
-    def __init__(self, im, name):
+    def __init__(self, im, name, bones=None):
         self.w, self.h = im.size
         a = np.array(im)
         self.y, self.x = np.nonzero(a[:, :, 3] > 16)
         self.ink = a[self.y, self.x] / 255
-        core, limbs = BONES[name]
+        core, limbs = BONES[name] if bones is None else bones
         self.limbs = [(self.pos(l[0]), self.pos(l[1])) for l in limbs]
         chains = [core] + [seg for chain in limbs for seg in ([chain[:2]], [chain[1:]])]
         # Geodésica em uma máscara pequena; as cores vêm sempre da matriz integral.

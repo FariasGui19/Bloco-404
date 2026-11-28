@@ -130,9 +130,19 @@ else {
     // Telefone deitado. Não basta constar no DOM: o centro de cada botão
     // precisa receber o toque, inclusive o primeiro/último em cada fileira.
     await p.setViewportSize({ width: 740, height: 360 });
+    for (const code of ["KeyR", "KeyF"])
+      assert.equal(
+        await p
+          .locator(
+            `.dimension-touch [data-spatial-key="${code}"],.dimension-combat-touch [data-spatial-key="${code}"]`,
+          )
+          .isVisible(),
+        false,
+        `${code} não pertence à Forja`,
+      );
     const hiddenTouches = await p
       .locator(
-        ".dimension-touch button,.dimension-combat-touch button,.field-dock button",
+        ".dimension-touch button:not([hidden]),.dimension-combat-touch button:not([hidden]),.field-dock button",
       )
       .evaluateAll((nodes) =>
         nodes.flatMap((b) => {

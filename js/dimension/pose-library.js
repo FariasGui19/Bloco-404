@@ -46,28 +46,39 @@ export function createPoseLibrary({
       clips: {},
     };
     const owner = (tracks[m.skin] ??= {});
-    for (const [clip, row] of Object.entries(rows[m.medium])) {
-      if (row >= m.rows) throw Error(`Linha ausente: ${page}/${clip}`);
-      const group = (owner[clip] ??= {
-        pages: {},
-        views: {
-          ...base[m.skin].clips[clip]?.views,
-          ...motion[m.skin]?.[clip]?.clips[clip]?.views,
-        },
-      });
-      const frames = Array.from({ length: 8 }, (_, i) => row * 8 + i),
-        views = {};
-      for (const v of m.views ?? [m.view]) {
-        views[v] = { frames, offset: [0, m.dy] };
-        if (m.medium !== "strike") views[v].pivotY = 0.5;
-        if (mirror[v]) views[mirror[v]] = { ...views[v], flip: true };
+    const phrases =
+      m.tracks ??
+      Object.entries(rows[m.medium]).map(([clip, row]) => ({
+        clips: [clip],
+        row,
+        views: m.views ?? [m.view],
+      }));
+    for (const { clips, row, views: angles } of phrases)
+      for (const clip of clips) {
+        if (!Number.isInteger(row) || row < 0 || row >= m.rows)
+          throw Error(`Linha ausente: ${page}/${clip}`);
+        const group = (owner[clip] ??= {
+          pages: {},
+          views: {
+            ...base[m.skin].clips[clip]?.views,
+            ...motion[m.skin]?.[clip]?.clips[clip]?.views,
+          },
+        });
+        const frames = Array.from({ length: 8 }, (_, i) => row * 8 + i),
+          views = {};
+        for (const v of angles) {
+          views[v] = { frames, offset: [0, m.dy] };
+          if (m.medium !== "strike") views[v].pivotY = 0.5;
+          if (mirror[v]) views[mirror[v]] = { ...views[v], flip: true };
+        }
+        Object.assign((def.clips[clip] ??= { fps: 8, views: {} }).views, views);
+        for (const [v, t] of Object.entries(views)) {
+          if (group.pages[v])
+            throw Error(`Vista duplicada: ${page}/${clip}/${v}`);
+          group.pages[v] = def;
+          group.views[v] = t;
+        }
       }
-      def.clips[clip] = { fps: 8, views };
-      for (const [v, t] of Object.entries(views)) {
-        group.pages[v] = def;
-        group.views[v] = t;
-      }
-    }
   }
   return { base, motion, painted: tracks };
 }

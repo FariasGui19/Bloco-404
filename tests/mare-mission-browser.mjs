@@ -25,7 +25,7 @@ try {
   const e=async()=>{await page.keyboard.press('e');await page.evaluate(()=>tick())};
   assert.equal(await page.evaluate(()=>manager.runtime.world3d.available),true);
   assert.equal(await read('.mare-next-count'),'0/3');
-  assert.match(await read('.bay-relay'),/X10.*MARÉ ASTRAL.*1\/4.*Q PRONTO/);
+  assert.match(await read('.bay-relay'),/RELÉ.*MARÉ ASTRAL.*1\/4.*Q PRONTO/);
   assert.deepEqual(await page.evaluate(()=>lights()),['ffbc59','ed6959','ed6959']);
   await page.keyboard.down('w');await page.evaluate(()=>tick(29));await page.keyboard.up('w');
   assert.equal(await read('aside'),'[E] SINTONIZAR SENSOR COSTEIRO');

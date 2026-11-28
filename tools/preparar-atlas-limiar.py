@@ -11,6 +11,7 @@ from statistics import median
 import numpy as np
 from bio_arte import SOURCE_BIO, SOURCE_MARE, disc_mask, load_frames, remove_magenta
 from PIL import Image, ImageChops, ImageDraw
+from reserva_fluidos import civil_swimmer, mare
 from scipy import ndimage as nd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,9 +99,7 @@ def recovered_fx(name):
             r, g, b = frame[:, :, :3].astype(np.int16).transpose(2, 0, 1)
             h, w = r.shape
             y, x = np.ogrid[:h, :w]
-            fade = np.clip(
-                np.minimum((h - 1 - y) / (0.12 * h), np.minimum(x, w - 1 - x) / (0.10 * w)), 0, 1
-            )
+            fade = np.clip(np.minimum((h - 1 - y) / (0.12 * h), np.minimum(x, w - 1 - x) / (0.10 * w)), 0, 1)
             water = (g > 120) & (b > 125) & (y > h * 0.55)
             frame[:, :, 3] = np.rint(frame[:, :, 3] * np.where(water, fade, 1))
     return [matte(Image.fromarray(f)) for f in frames]
@@ -115,6 +114,8 @@ def source_frame(name, cols, rows, col, row):
     w, h = src.size
     ys = [0, 580, h] if name == 'player-sheet' else [round(i * h / rows) for i in range(rows + 1)]
     im = matte(src.crop((round(col * w / cols), ys[row], round((col + 1) * w / cols), ys[row + 1])))
+    if name == 'nado-civil':
+        im = civil_swimmer(im, col)
     if name == 'player-t-nucleo' and col == 2:
         # O cilindro tem duas paredes planas e glifos soltos. Conservar o anel
         # superior e a figura que ele envolve, não um painel verde de altura cheia.
@@ -238,9 +239,7 @@ class Atlas:
         line = []
         for im, b, (cx, base) in zip(frames, boxes, pivots):
             body = im.crop(b)
-            body = body.resize(
-                tuple(max(1, round(s * factor)) for s in body.size), Image.Resampling.LANCZOS
-            )
+            body = body.resize(tuple(max(1, round(s * factor)) for s in body.size), Image.Resampling.LANCZOS)
             out = Image.new('RGBA', (CELL, CELL))
             xy = round(CELL / 2 + (b[0] - cx) * factor), round(FOOT + (b[1] - base) * factor)
             out.paste(body, xy)
@@ -366,7 +365,10 @@ def collect():
             else:
                 strip(skin, 'hit-' + d, h, ref=230 if title == 'bio' else None)
         strip(skin, 'transform', 'player-t-' + title, foot=276, ref=249)
-        swimmer(skin, title)
+        if skin == 'mare':
+            atlas.add(skin, 'stroke', *mare('swim', 'right', [0, 4]))
+        else:
+            swimmer(skin, title)
 
     strip('bio_forja', 'boost', 'fx:bio-propulsor', ref=448, pivot='center')
     strip('bio_forja', 'diagnose', 'player-bio-ult-cabos', foot=276, ref=230)
@@ -377,18 +379,17 @@ def collect():
     strip('mare', 'signature', 'fx:mare-ult-vortice', ref=417, pivot='center')
     strip('mare', 'boost', 'player-mare-q', rows=2, ref=380, pivot='center')
     strip('mare', 'boost-back', 'fx:mare-propulsor-costas', ref=434, pivot='center')
-    strip(
-        'mare', 'dive', 'nado-mare-submerso', 2, ref=216, target=HEIGHT['mare'] * 0.92, pivot=130, foot=105
-    )
-    strip(
-        'mare', 'surge', 'nado-mare-impulso', 1, ref=216, target=HEIGHT['mare'] * 0.92, pivot=130, foot=105
-    )
-    for key, src in [
-        ('stroke-quarter', 'mare-nado-costas-3d'),
-        ('stroke-quarter-b', 'mare-nado-costas-3d-b'),
+    for key, clip, view, beats in [
+        ('dive', 'dive', 'right', [1, 5]),
+        ('surge', 'surge', 'right', [2, 6]),
+        ('stroke-quarter', 'swim', 'backRight', [1]),
+        ('stroke-quarter-b', 'swim', 'backRight', [5]),
+        ('tread-back', 'tread', 'back', [0, 4]),
+        ('stroke-front', 'swim', 'front', [0, 4]),
+        ('stroke-back', 'swim', 'back', [0, 4]),
+        ('float', 'tread', 'front', [1, 5]),
     ]:
-        strip('mare', key, src, 1, ref=384, target=213, pivot='center')
-    strip('mare', 'tread-back', 'mare-nado-parado-3d', 1, ref=512)
+        atlas.add('mare', key, *mare(clip, view, beats))
 
     v = 'forma_veloz'
     side = '../../source-art/proximas-animacoes/veloz-lateral'

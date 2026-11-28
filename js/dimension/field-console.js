@@ -1,3 +1,4 @@
+import { getArchetypeLevel, getArchetypeXp, xpToNext } from "../game/rpg.js";
 import { createFieldPages, el, button, icon } from "./field-pages.js";
 const PAGES = {
   cargo: {
@@ -92,8 +93,15 @@ export function createFieldConsole({
     dialog.dataset.page = page;
     get(".field-seal").replaceChildren(icon(stamp));
     get("h2").textContent = title;
+    const p = state.progress,
+      level = getArchetypeLevel(p),
+      limit = xpToNext(level);
     get(".field-link").textContent =
-      `SINAL LOCAL · ${Math.round(controller.x)} E / ${Math.round(controller.z)} S`;
+      page === "tree"
+        ? `NÍVEL ${level} · ${Number.isFinite(limit) ? `${getArchetypeXp(p)} / ${limit} XP` : "MÁXIMO"}`
+        : page === "routes"
+          ? `${sector.code} · ${Math.round(controller.x)} E / ${Math.round(controller.z)} S`
+          : "ACERVO DO SLOT · LEITURA LOCAL";
     buttons.forEach((b, k) =>
       b.setAttribute("aria-pressed", String(k === page)),
     );

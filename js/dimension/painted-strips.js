@@ -7,7 +7,87 @@ export const PAINTED_STRIPS = {
     "views": [
       "right"
     ],
-    "rows": 2,
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "flight"
+        ]
+      },
+      {
+        "row": 1,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "boostFlight"
+        ]
+      },
+      {
+        "row": 2,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "flight"
+        ]
+      },
+      {
+        "row": 3,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "boostFlight"
+        ]
+      },
+      {
+        "row": 4,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "hover",
+          "descent"
+        ]
+      },
+      {
+        "row": 5,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "ascent"
+        ]
+      },
+      {
+        "row": 6,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "hover",
+          "descent"
+        ]
+      },
+      {
+        "row": 7,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "ascent"
+        ]
+      }
+    ],
+    "rows": 8,
     "fit": 1.0,
     "dy": 0.18833
   },
@@ -18,7 +98,50 @@ export const PAINTED_STRIPS = {
     "views": [
       "back"
     ],
-    "rows": 2,
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "back",
+          "backRight"
+        ],
+        "clips": [
+          "flight"
+        ]
+      },
+      {
+        "row": 1,
+        "views": [
+          "back",
+          "backRight"
+        ],
+        "clips": [
+          "boostFlight"
+        ]
+      },
+      {
+        "row": 2,
+        "views": [
+          "back",
+          "backRight"
+        ],
+        "clips": [
+          "hover",
+          "descent"
+        ]
+      },
+      {
+        "row": 3,
+        "views": [
+          "back",
+          "backRight"
+        ],
+        "clips": [
+          "ascent"
+        ]
+      }
+    ],
+    "rows": 4,
     "fit": 1.0,
     "dy": 0.18833
   },
@@ -29,9 +152,82 @@ export const PAINTED_STRIPS = {
     "views": [
       "right"
     ],
-    "rows": 2,
-    "fit": 1.025184,
-    "dy": -0.6279
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "swim"
+        ]
+      },
+      {
+        "row": 1,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "dive",
+          "surge"
+        ]
+      },
+      {
+        "row": 2,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "swim"
+        ]
+      },
+      {
+        "row": 3,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "dive",
+          "surge"
+        ]
+      },
+      {
+        "row": 4,
+        "views": [
+          "front",
+          "frontRight",
+          "right"
+        ],
+        "clips": [
+          "tread",
+          "swimRise"
+        ]
+      },
+      {
+        "row": 5,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "swimDown"
+        ]
+      },
+      {
+        "row": 6,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "swimDown"
+        ]
+      }
+    ],
+    "rows": 7,
+    "fit": 1.032407,
+    "dy": -0.63542
   },
   "nado-esteira": {
     "skin": "mare",
@@ -40,9 +236,78 @@ export const PAINTED_STRIPS = {
     "views": [
       "back"
     ],
-    "rows": 2,
-    "fit": 1.0,
-    "dy": -0.60167
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "swim"
+        ]
+      },
+      {
+        "row": 1,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "dive",
+          "surge"
+        ]
+      },
+      {
+        "row": 2,
+        "views": [
+          "backRight"
+        ],
+        "clips": [
+          "swim"
+        ]
+      },
+      {
+        "row": 3,
+        "views": [
+          "backRight"
+        ],
+        "clips": [
+          "dive",
+          "surge"
+        ]
+      },
+      {
+        "row": 4,
+        "views": [
+          "back",
+          "backRight"
+        ],
+        "clips": [
+          "tread",
+          "swimRise"
+        ]
+      },
+      {
+        "row": 5,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "swimDown"
+        ]
+      },
+      {
+        "row": 6,
+        "views": [
+          "backRight"
+        ],
+        "clips": [
+          "swimDown"
+        ]
+      }
+    ],
+    "rows": 7,
+    "fit": 1.185185,
+    "dy": -0.79457
   },
   "pulso-civil": {
     "skin": "civil",

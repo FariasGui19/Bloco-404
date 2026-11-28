@@ -171,15 +171,34 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
         clips.pulse = clips.boost = one("boost");
         clips.scan = one("diagnose");
       } else if (skin === "mare") {
-        const rear = join(frame("stroke-quarter"), frame("stroke-quarter-b"));
-        clips.swim = clip(3.5, { right: frame("stroke"), backRight: rear });
-        clips.dive = clip(3, { right: frame("dive"), backRight: rear });
-        clips.tread = clip(2, {
-          back: { ...frame("tread-back"), offset: [0, -1.2] },
-          front: { ...frame("views", 0), offset: [0, -1.2] },
-          right: frame("stroke", 1),
+        // Recorte de reserva com o mesmo esterno/rosto da pintura: pelo menos
+        // dois tempos por vista, mesmo em flutuação de costas com a rede fora.
+        const wet = (key, t = frame(key)) => ({
+          ...t,
+          pivotY: 0.5,
+          offset: [
+            0,
+            0.44 -
+              ((ATLAS_LAYOUT.foot - 128) * (fit[key] ?? 1)) / ATLAS_LAYOUT.ppm,
+          ],
         });
-        clips.surge = clip(7, { right: frame("surge"), backRight: rear });
+        const swim = {
+          right: wet("stroke"),
+          front: wet("stroke-front"),
+          back: wet("stroke-back"),
+          backRight: wet(
+            "stroke-quarter",
+            join(frame("stroke-quarter"), frame("stroke-quarter-b")),
+          ),
+        };
+        clips.swim = clip(3.5, swim);
+        clips.dive = clip(4, { ...swim, right: wet("dive") });
+        clips.surge = clip(7, { ...swim, right: wet("surge") });
+        clips.tread = clip(3, {
+          front: wet("float"),
+          right: wet("float"),
+          back: wet("tread-back"),
+        });
         clips.pulse = clips.boost = clip(8, {
           right: frame("boost"),
           back: frame("boost-back"),

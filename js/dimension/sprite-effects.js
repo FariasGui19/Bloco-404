@@ -74,7 +74,7 @@ export function createSpriteEffects(scene) {
   // Quatro frentes de onda para toda a cena, em uma chamada instanciada.
   // Ficam onde a braçada/propulsão ocorreu; orbitar não gira o rastro.
   const wake = new T.InstancedMesh(
-    new T.RingGeometry(0.94, 1, 32),
+    new T.RingGeometry(0.89, 1, 14, 1, Math.PI * 0.12, Math.PI * 0.76),
     luminous(),
     4,
   );
@@ -94,12 +94,17 @@ export function createSpriteEffects(scene) {
     const surface =
       water && c.mode === "NADO" && c.y > (c.space?.sea ?? 0) - 0.85;
     wakeTime -= dt;
-    if (!reduced && (surface || (aerial && c.boosting)) && wakeTime <= 0) {
+    if (
+      !reduced &&
+      moving &&
+      (surface || (aerial && c.boosting)) &&
+      wakeTime <= 0
+    ) {
       const r = rings[nextRing++ % rings.length],
         f = r.frame;
       r.age = 0;
       r.water = surface;
-      wakeTime = surface ? (moving ? 0.32 : 0.78) : 0.16;
+      wakeTime = surface ? 0.29 : 0.17;
       thrust
         .set(c.travelX ?? c.vx ?? 0, c.vy || 0, c.travelZ ?? c.vz ?? 0)
         .normalize();
@@ -108,8 +113,12 @@ export function createSpriteEffects(scene) {
         surface ? (c.space?.sea ?? 0) + 0.075 : c.y + 0.48,
         c.z,
       );
-      if (surface) f.rotation.set(-Math.PI / 2, 0, 0);
-      else {
+      if (surface) {
+        const side = nextRing % 2 ? 0.22 : -0.22;
+        f.position.x += -Math.sin(c.yaw) * 0.29 + Math.cos(c.yaw) * side;
+        f.position.z += -Math.cos(c.yaw) * 0.29 - Math.sin(c.yaw) * side;
+        f.rotation.set(-Math.PI / 2, c.yaw + side * 1.8, 0, "YXZ");
+      } else {
         f.position.addScaledVector(thrust, -0.65);
         f.quaternion.setFromUnitVectors(
           axis,
@@ -119,11 +128,11 @@ export function createSpriteEffects(scene) {
     }
     let n = 0;
     for (const r of rings) {
-      r.age = reduced ? 2 : r.age + dt;
-      const u = r.age / (r.water ? 0.92 : 0.36);
+      r.age = reduced || (r.water ? !surface : !aerial) ? 2 : r.age + dt;
+      const u = r.age / (r.water ? 0.58 : 0.27);
       if (u >= 1) continue;
-      const size = r.water ? 0.32 + 0.9 * u : 0.2 + 0.31 * u;
-      r.frame.scale.set(size, size * (r.water ? 0.85 : 1), 1);
+      const size = r.water ? 0.18 + 0.51 * u : 0.12 + 0.23 * u;
+      r.frame.scale.set(size, size * (r.water ? 0.53 : 0.34), 1);
       r.frame.updateMatrix();
       wake.setMatrixAt(n, r.frame.matrix);
       fade.setHex(r.water ? 0x87dae2 : 0xa9fbd0).multiplyScalar((1 - u) * 0.55);
@@ -290,7 +299,7 @@ export function createSpriteEffects(scene) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      if (p.bubble && p.y > 0.1) {
+      if (p.bubble && (!water || p.y > (c.space?.sea ?? 0) + 0.06)) {
         p.life = 0;
         continue;
       }

@@ -92,29 +92,24 @@ export function createOperatorActions(
     );
   }
   const available = () =>
-    Object.values(NUCLEO_FORMS).filter((f) =>
-      isToolAvailable(
-        state.progress,
-        getTool("nucleo_dez_forma", f.toolId),
-        "nucleo_dez_forma",
-      ),
-    );
-  function select() {
-    if (state.progress.archetype !== "nucleo_dez_forma") {
-      if (action.remaining <= 0 || action.id === "select")
-        begin({
-          id: "select",
-          duration: 0.65,
-          remaining: 0.65,
-          selected: null,
-        });
-      notify("R · SINTONIA DO ARQUÉTIPO ATIVO");
-      return;
-    }
+    state.progress.archetype !== "nucleo_dez_forma"
+      ? []
+      : Object.values(NUCLEO_FORMS).filter((f) =>
+          isToolAvailable(
+            state.progress,
+            getTool("nucleo_dez_forma", f.toolId),
+            "nucleo_dez_forma",
+          ),
+        );
+  function select(id) {
+    if (state.progress.archetype !== "nucleo_dez_forma") return false;
     const forms = available();
-    selected =
-      forms[(forms.findIndex((f) => f.id === selected) + 1) % forms.length]
-        ?.id ?? null;
+    const chosen =
+      id == null
+        ? forms[(forms.findIndex((f) => f.id === selected) + 1) % forms.length]
+        : forms.find((f) => f.id === id);
+    if (!chosen) return false;
+    selected = chosen.id;
     if (action.remaining <= 0 || action.id === "select")
       begin({
         id: "select",
@@ -122,9 +117,7 @@ export function createOperatorActions(
         remaining: 0.55,
         selected,
       });
-    notify(
-      `BRACELETE · ${NUCLEO_FORMS[selected]?.name ?? "SEM FORMA"} · T ATIVAR/RETORNAR`,
-    );
+    return true; // O próprio visor confirma o cartucho; sem segundo prompt central.
   }
   function transform() {
     const { progress, player } = state;
@@ -142,10 +135,9 @@ export function createOperatorActions(
         ? suit
         : null;
     const returning = !!previous;
-    const ok =
-      progress.archetype === "nucleo_dez_forma"
-        ? toggleNucleoForm(progress, player, selected)
-        : toggleArchetypeSuit(progress, player);
+    const ok = x10
+      ? toggleNucleoForm(progress, player, returning ? previous : selected)
+      : toggleArchetypeSuit(progress, player);
     if (ok)
       begin({
         id: "transform",
@@ -155,11 +147,10 @@ export function createOperatorActions(
         duration: TRANSFORM_DURATION,
         remaining: TRANSFORM_DURATION,
       });
-    notify(
-      ok
-        ? "SISTEMA DE TRAJE / TRANSFORMAÇÃO ACIONADO"
-        : "TRANSFORMAÇÃO INDISPONÍVEL · CONFIRA HABILIDADE, NÍVEL OU RECARGA",
-    );
+    if (!ok)
+      notify(
+        "TRANSFORMAÇÃO INDISPONÍVEL · confira a Trama de sintonia ou a recarga",
+      );
     return ok;
   }
   function basic(c) {
@@ -171,14 +162,17 @@ export function createOperatorActions(
       player.health === 0
     )
       return false;
+    const x10 = progress.archetype === "nucleo_dez_forma";
     const stats =
-      getDerivedStats(progress, player) ??
-      getDerivedStats(progress, null, "nucleo_dez_forma");
+      getDerivedStats(
+        progress,
+        !x10 && player.nucleoForm ? { ...player, nucleoForm: null } : player,
+      ) ?? getDerivedStats(progress, null, "nucleo_dez_forma");
     const duration = 0.32 + stats.windup * 0.6;
-    const heavy = player.nucleoForm === "forma_bruta";
+    const heavy = x10 && player.nucleoForm === "forma_bruta";
     const style = heavy
       ? "hammer"
-      : player.nucleoForm === "forma_veloz"
+      : x10 && player.nucleoForm === "forma_veloz"
         ? "claw"
         : ({
             lamina_dominio_anciao: "edge",
@@ -198,7 +192,7 @@ export function createOperatorActions(
       contactAt: heavy ? 0.54 : 0.36,
       contacted: false,
     });
-    chargeFormHit(player); // mesma economia de pistão que no 2D; zero energia/habilidade
+    if (x10) chargeFormHit(player); // mesma economia de pistão que no 2D; zero energia/habilidade
     return true;
   }
   function trigger(slot, c) {
@@ -327,18 +321,27 @@ export function createOperatorActions(
         return action.stats.label;
       if (action.remaining > 0 && PROFILES[action.id])
         return PROFILES[action.id].name;
-      const form = NUCLEO_FORMS[state.player.nucleoForm];
+      const form =
+        state.progress.archetype === "nucleo_dez_forma" &&
+        NUCLEO_FORMS[state.player.nucleoForm];
       if (form) return form.name;
       const q = ARCHETYPE_KITS[state.progress.archetype]?.q;
-      const body = state.player.equippedSuit ? "TRAJE" : "CIVIL";
+      const body =
+        state.player.equippedSuit &&
+        state.player.equippedSuit ===
+          TRANSFORM_SHEETS[state.progress.archetype]?.suit
+          ? "TRAJE"
+          : "CIVIL";
       return q && state.progress.abilities?.includes(q)
         ? `${body} · J ${PROFILES[q].name}`
         : body;
     },
     label() {
       const p = state.player;
-      if (state.progress.archetype !== "nucleo_dez_forma")
-        return `J COMBO · K LEITURA · L ESPECIAL · T ${p.equippedSuit ? "RECOLHER" : "ACIONAR"} TRAJE`;
+      if (state.progress.archetype !== "nucleo_dez_forma") {
+        const suit = TRANSFORM_SHEETS[state.progress.archetype]?.suit;
+        return `J COMBO · K LEITURA · L ESPECIAL${suit ? ` · T ${p.equippedSuit === suit ? "RECOLHER" : "ACIONAR"} TRAJE` : ""}`;
+      }
       return `${NUCLEO_FORMS[p.nucleoForm]?.name ?? "OPERADOR BASE"} · SELEÇÃO ${NUCLEO_FORMS[selected]?.name ?? getSelectedNucleoForm(state.progress)?.name ?? "CÓDEX"} · J COMBO / K LEITURA / L ESPECIAL · R SELECIONAR · T ${p.nucleoForm ? "RETORNAR" : "TRANSFORMAR"}`;
     },
   };

@@ -14,13 +14,14 @@ export function operatorPlayback(
   c,
   action,
   library = OPERATOR_LIBRARY,
+  transitionClip = null,
 ) {
   const { base, motion = {}, painted = {} } = library;
   const appearance = operatorSkin(progress, player),
-    swimming = ["NADO", "SUBMERSO"].includes(c.mode);
+    swimming = !c.boating && !c.flying && ["NADO", "SUBMERSO"].includes(c.mode);
   const medium = c.boating
     ? "boat"
-    : c.mode === "ÓRBITA"
+    : c.flying && c.mode === "ÓRBITA"
       ? "space"
       : c.flying
         ? "air"
@@ -51,28 +52,43 @@ export function operatorPlayback(
     phase = null,
     effect = null;
   if (swimming)
-    clip = boosted
-      ? "surge"
-      : !moving
-        ? "tread"
-        : c.mode === "SUBMERSO"
-          ? "dive"
-          : "swim";
+    clip =
+      boosted && moving
+        ? "surge"
+        : !moving
+          ? "tread"
+          : Math.abs(c.vy) >
+                Math.max(
+                  1.1,
+                  1.45 * Math.hypot(c.travelX ?? c.vx, c.travelZ ?? c.vz),
+                ) && painted[skin]?.swimDown
+            ? c.vy < 0
+              ? "swimDown"
+              : "swimRise"
+            : c.mode === "SUBMERSO"
+              ? "dive"
+              : "swim";
   else if (c.flying)
-    clip = boosted
-      ? "boostFlight"
-      : !moving
-        ? "hover"
-        : Math.abs(c.vy) > 1 &&
-            Math.abs(c.vy) >
-              1.35 * Math.hypot(c.travelX ?? c.vx, c.travelZ ?? c.vz)
-          ? c.vy > 0
-            ? "ascent"
-            : "descent"
-          : "flight";
+    clip =
+      boosted && moving
+        ? "boostFlight"
+        : !moving
+          ? "hover"
+          : Math.abs(c.vy) > 1 &&
+              Math.abs(c.vy) >
+                1.35 * Math.hypot(c.travelX ?? c.vx, c.travelZ ?? c.vz)
+            ? c.vy > 0
+              ? "ascent"
+              : "descent"
+            : "flight";
   else if (state === "rise" || state === "fall") clip = state;
   else if (state !== "boat" && state !== "idle")
     clip = boosted ? "boost" : "walk";
+  if (
+    transitionClip &&
+    (painted[skin]?.[transitionClip] || motion[skin]?.[transitionClip])
+  )
+    clip = transitionClip;
   if (
     !painted[skin]?.[clip] &&
     !motion[skin]?.[clip] &&
@@ -81,6 +97,7 @@ export function operatorPlayback(
     clip = swimming ? "swim" : c.flying ? "flight" : "idle";
   const active =
     action?.remaining > 0 &&
+    (action.id !== "select" || progress.archetype === "nucleo_dez_forma") &&
     (!action.archetype || action.archetype === progress.archetype);
   const u = active ? clamp(1 - action.remaining / action.duration, 0, 1) : 0;
   if (active) {
@@ -120,9 +137,11 @@ export function operatorPlayback(
     } else if (action.id === "select" || action.id === "interact")
       clip = effect = action.id;
   }
-  const motionPage = motion[skin]?.[clip];
-  const backupClip = base[skin]?.clips[clip]
-    ? clip
+  const alternate =
+    clip === "swimRise" ? "tread" : clip === "swimDown" ? "dive" : clip;
+  const motionPage = motion[skin]?.[alternate];
+  const backupClip = base[skin]?.clips[alternate]
+    ? alternate
     : swimming
       ? "swim"
       : c.flying
@@ -139,6 +158,7 @@ export function operatorPlayback(
     state,
     moving,
     motionPage,
+    motionClip: alternate,
     painted: painted[skin]?.[clip],
     backupClip,
   };
@@ -172,11 +192,51 @@ export function createSpriteOperator({
     lastVz = 0,
     serial = null,
     lastKit,
-    fluidYaw;
+    fluidYaw,
+    previousMedium,
+    changeAge = 1,
+    fromMedium,
+    chestLevel;
+
   function animate(c, camera, dt, { reducedMotion, action, visualDt = dt }) {
     const { progress, player } = state,
-      p = operatorPlayback(progress, player, c, action, library);
-    const kit = progress.archetype;
+      kit = progress.archetype;
+    const water =
+      !c.boating && !c.flying && (c.mode === "NADO" || c.mode === "SUBMERSO");
+    const medium = c.boating
+      ? "boat"
+      : c.flying
+        ? "air"
+        : water
+          ? "water"
+          : "land";
+    if (lastKit !== kit) {
+      previousMedium = undefined;
+      chestLevel = undefined;
+      fluidYaw = undefined;
+    }
+    if (medium !== previousMedium) {
+      fromMedium = previousMedium;
+      previousMedium = medium;
+      changeAge = fromMedium ? 0 : 1;
+    }
+    changeAge += dt;
+    // Primeiro apoiar as mãos ao entrar na água, abrir os joelhos ao decolar,
+    // frear antes da queda ao desligar F. Um golpe/T nunca espera por esta frase.
+    const bridge =
+      changeAge < 0.2 && !c.boating
+        ? water
+          ? "tread"
+          : c.flying
+            ? "ascent"
+            : fromMedium === "water"
+              ? "tread"
+              : fromMedium === "air" && !c.grounded
+                ? "descent"
+                : null
+        : null;
+    const p = operatorPlayback(progress, player, c, action, library, bridge);
+    if (c.flying || water) visualDt = Math.min(visualDt, 0.1);
     if (lastKit !== kit) {
       for (const id of [
         "civil",
@@ -193,7 +253,8 @@ export function createSpriteOperator({
       clothing: p.appearance === "civil" ? "civilian" : p.appearance,
       skin: p.appearance,
     });
-    const free = !p.effect && (c.flying || p.medium === "water");
+    const free =
+      !p.effect && (c.flying || p.medium === "water" || bridge === p.clip);
     const key = p.skin + ":" + (free ? p.medium : p.clip);
     if (key !== previousKey) seconds = 0;
     else
@@ -277,7 +338,15 @@ export function createSpriteOperator({
     let lift = c.boating ? 0.58 : c.flying ? 0.3 : 0;
     // O tirante da forma ereta cruza a água no peito; não "caminhar" sobre ela.
     if (p.medium === "water") lift = p.effect ? -0.74 : 0;
-    if (p.motionPage && free) lift = 0; // centro físico já calibrado na faixa
+    if ((p.motionPage || p.painted) && free) lift = 0; // centro físico já calibrado na faixa
+    // Mesmo esterno na entrada/saída: levar a figura até a linha d'água sem
+    // misturar dois recortes transparentes. Não desloca cápsula/colisão.
+    const natural = water ? 0.44 : 1.23;
+    chestLevel ??= natural;
+    chestLevel += (natural - chestLevel) * (1 - Math.exp(-dt * 12));
+    if (!reducedMotion && !p.effect)
+      lift += chestLevel - (p.clip === "tread" ? 0.44 : natural);
+    pose.transfer = bridge;
     const strike = p.effect === "strike";
     // Componente da viagem ao longo da lente final. No eixo há encurtamento;
     // de perfil, a mesma subida/descida aparece como rotação de silhueta.

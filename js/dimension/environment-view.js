@@ -46,7 +46,8 @@ void main(){
  float ripple=texture2D(uRipples,pixel*.045+vec2(uTime*.004,-uTime*.002)).r;
  float crossing=texture2D(uRipples,pixel.yx*.033+vec2(-uTime*.003,uTime*.001)).r;
  vec3 N=normalize(vec3(-cos(pixel.x*.12+uTime*.8)*.11+(ripple-.5)*.10,1.0,sin(pixel.y*.10+uTime*.5)*.09+(crossing-.5)*.10));
- vec3 V=normalize(cameraPosition-vWorld);float fresnel=pow(1.0-max(0.0,dot(N,V)),3.0);
+ vec3 eye=cameraPosition-vWorld; float rayLength=length(eye);
+ vec3 V=eye/max(rayLength,.001);float fresnel=pow(1.0-max(0.0,dot(N,V)),3.0);
  vec3 color=mix(uDeep,uShallow,1.0-smoothstep(.2,8.0,depth));
  color*=.94+ripple*.09+crossing*.04;float crest=smoothstep(.65,.80,ripple)*smoothstep(.35,.65,crossing);color+=uReflection*crest*.10;color=mix(color,uReflection,.10+fresnel*.30);
  vec3 halfVector=normalize(normalize(vec3(-.65,.7,-.3))+V);
@@ -58,6 +59,9 @@ void main(){
  float foam=(band*.65+backwash*.16)*(0.45+ripple*.55)*smoothstep(0.0,.14,depth);
  foam*=smoothstep(.38,.68,ripple+crossing*.12);color=mix(color,uFoam,foam);
  float alpha=mix(.62,.91,smoothstep(.2,5.0,depth))+foam*.08;
+ // A profundidade do fundo não é a do braço que acaba de cruzar a superfície.
+ // Preservar a pernada sob a água próxima sem um disco transparente que siga o ator.
+ alpha-=.33*(1.-smoothstep(8.,27.,rayLength))*(1.-fresnel)*smoothstep(.3,3.,depth);
  if(!gl_FrontFacing){color=mix(uDeep,uShallow,.25);alpha=.70;}
  alpha*=1.-uOrbit*smoothstep(72.,104.,length(vWorld.xz));
  gl_FragColor=vec4(color,alpha);
@@ -186,7 +190,7 @@ export function createEnvironment(
   });
   const terrainMaterial = new T.MeshLambertMaterial({
     map: albedo,
-    flatShading: true,
+    flatShading: false,
   });
   function applyTerrainUV(geometry) {
     const p = geometry.attributes.position,

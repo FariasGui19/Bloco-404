@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw
+from reserva_fluidos import civil_swimmer, mare
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,6 +87,8 @@ def swimmer(skin, i):
     # Entrada, apoio, tração e recuperação.
     phase = int(i >= 2)
     im = im.crop((340 * phase, 0, 340 * (phase + 1), 120))
+    if skin == 'civil':
+        im = civil_swimmer(im, phase)
     scale = BASE[skin]['bodyPx'] * 0.92 / 216
     layer = place(im.resize((round(340 * scale), round(120 * scale)), LAN), (140 * scale, 67 * scale))
     beat = (-1, 0.45, 1, -0.4)[i]
@@ -130,7 +133,9 @@ def piston(im, action, beat, cat):
 
 def axial(skin, view, action, beat):
     idx = int(view == 'back') * 2 + int(view == 'right')
-    im = source(skin, 'walk-' + view if skin == 'forma_veloz' else 'views', 0 if skin == 'forma_veloz' else idx)
+    im = source(
+        skin, 'walk-' + view if skin == 'forma_veloz' else 'views', 0 if skin == 'forma_veloz' else idx
+    )
     if skin in X10[1:]:
         if view == 'right':
             im = source(skin, 'bound' if skin == 'forma_veloz' else 'walk-right', 1)
@@ -210,7 +215,9 @@ def axial(skin, view, action, beat):
         for y in range(round(0.275 * h), round(0.69 * h)):
             left = round(
                 w
-                * np.interp(y / h, [0.275, 0.32, 0.44, 0.51, 0.55, 0.69], [0.22, 0.15, 0.20, 0.21, 0.14, 0.15])
+                * np.interp(
+                    y / h, [0.275, 0.32, 0.44, 0.51, 0.55, 0.69], [0.22, 0.15, 0.20, 0.21, 0.14, 0.15]
+                )
             )
             p[y, :left] = 0
             # Amostra horizontal do mesmo tecido no flanco desocultado. A
@@ -371,26 +378,35 @@ def build(name):
             add('civil', 'jab-' + view, [axial('civil', view, 'jab', b) for b in (-0.25, 0.3, 1)])
     else:
         for skin in X10 + SUITS:
+            if skin == 'mare':
+                for view, beat in [
+                    ('front', [0, 4]),
+                    ('back', [1, 5]),
+                    ('right', [0, 2, 4, 6]),
+                    ('backRight', [1, 3, 5, 7]),
+                ]:
+                    for clip, stem in [('swim', 'pull')] + (
+                        [('tread', 'scull')] if view in ('front', 'back') else []
+                    ):
+                        line, fit = mare(clip, view, beat)
+                        actors.setdefault(skin, {})[stem + '-' + view] = [
+                            len(cells),
+                            len(line),
+                            fit,
+                            round(-(FOOT - 128) * fit / PPM, 5),
+                        ]
+                        cells.extend(line)
+                continue
             for view in ('front', 'back'):
                 add(skin, 'pull-' + view, [axial(skin, view, 'pull', b) for b in (-1, 1)])
                 if skin in SUITS:
-                    if skin == 'mare' and view == 'back':
-                        im = source('mare', 'tread-back', 0)
-                        orig = place(im, (im.width * 0.5, im.height * 0.34))
-                        poses = [kick(orig, im.height, b, 0.36) for b in (-1, 1)]
-                    else:
-                        poses = [axial(skin, view, 'scull', b) for b in (-1, 1)]
+                    poses = [axial(skin, view, 'scull', b) for b in (-1, 1)]
                     add(skin, 'scull-' + view, poses)
             add(
                 skin,
                 'pull-right',
                 [beast_side(skin, 'water', i) if skin in X10[1:] else swimmer(skin, i) for i in range(4)],
             )
-        poses = []
-        for i, b in enumerate((-1, 0.5, 1, -0.5)):
-            im = source('mare', 'stroke-quarter' + ('-b' if i >= 2 else ''), 0)
-            poses.append(kick(place(im, (im.width * 0.5, im.height * 0.54)), im.width, b, 0.65))
-        add('mare', 'pull-backRight', poses)
     rows = math.ceil(len(cells) / 8)
     assert rows <= 8
     atlas = Image.new('RGBA', (CELL * 8, CELL * rows))

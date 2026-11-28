@@ -1,5 +1,7 @@
 # Caderno de campo · arte e instrumentos do mundo 3D
 
+> Registro da etapa `405bf90` (112 células). Para os sprites atuais, o relé de cada kit e o comparativo do terreno, veja [Refino em jogo](limiar-refino-em-jogo.md).
+
 **Para jogar sem tocar no save:** sirva o repositório por HTTP, abra o [laboratório do Setor Limiar](setor-limiar-3d.html) e clique em **ENTRAR**, não em *Galeria*. Com o X10 civil, aperte **F** e voe de lado usando **D + Shift**. Depois escolha **Maré Astral**, vista o traje com **T** e entre na água junto ao píer. **Ctrl** mergulha; arrastar a câmera revela a diferença entre perfil e costas. Para experimentar o básico, aproxime-se do anel âmbar na chegada, vire-se para ele e pressione **X**.
 
 ## Onde entraram as dez ilustrações

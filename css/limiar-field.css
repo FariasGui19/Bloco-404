@@ -660,14 +660,6 @@
   #dimension-root .wrist-controls footer {
     display: none;
   }
-  .wrist-controls:after {
-    content: "T · traje";
-    color: var(--mint);
-    font: 9px monospace;
-  }
-  .dimension-status:not([data-link="relay"]) .wrist-controls:after {
-    content: "R / T · forma";
-  }
   .field-vital-row {
     gap: 5px;
   }
@@ -721,4 +713,196 @@
   .mare-next {
     top: 45px;
   }
+}
+
+/* O campo não tem trama de tela por cima do relevo. Reservada à ruptura. */
+#dimension-root[data-mode="3d"] .dimension-scanlines {
+  display: none;
+}
+#dimension-root .dimension-objective {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+}
+#dimension-root .dimension-objective .dimension-prompt {
+  position: static;
+  transform: none;
+  grid-column: 1/-1;
+  width: auto;
+  max-width: none;
+  padding: 4px 0 0;
+  border: 0;
+  border-top: 1px solid #dac39935;
+  color: #f3d59b;
+  background: transparent;
+  text-align: left;
+  font-size: 10px;
+  line-height: 1.3;
+}
+#dimension-root .dimension-prompt:empty {
+  display: none;
+}
+#dimension-root .dimension-status {
+  border-left-color: var(--module-ink, var(--mint));
+}
+#dimension-root .dimension-status[data-link="relay"] {
+  --dial: var(--module-ink);
+}
+#dimension-root .dimension-portrait {
+  position: static;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 40px;
+  border-radius: 3px;
+  object-fit: contain;
+  object-position: center;
+  transform: none;
+  animation: none;
+  image-rendering: pixelated;
+}
+.field-vital-row .dimension-status-text {
+  order: 1;
+}
+#dimension-root .dimension-status:not([data-link="relay"]) .dimension-portrait {
+  order: 2;
+  width: 29px;
+  height: 32px;
+  align-self: flex-start;
+}
+#dimension-root .wrist-dial {
+  position: relative;
+  flex: 0 0 clamp(45px, 4.8vw, 62px);
+}
+#dimension-root .wrist-dial[hidden],
+#dimension-root [data-spatial-key][hidden],
+.dial-insert[hidden] {
+  display: none !important;
+}
+.dial-insert {
+  position: absolute;
+  inset: 28% 30%;
+  width: 40%;
+  height: 44%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.dimension-status[data-link="form"] .dial-hourglass {
+  opacity: 0;
+}
+#dimension-root .nucleo-cards {
+  bottom: calc(100% + 6px);
+  border-color: #819e80;
+  background: #112a25;
+  box-shadow: 0 8px 22px #040d13aa;
+}
+#dimension-root .dimension-nucleo details[open] .nucleo-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 8px;
+}
+#dimension-root .dimension-nucleo button.nucleo-card {
+  padding: 6px 2px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  border: 1px solid #567262;
+  border-radius: 3px;
+  background: #162e29;
+  color: #dbe6da;
+  font: 10px/1.3 monospace;
+}
+#dimension-root .dimension-nucleo button.nucleo-card.selected {
+  border-color: var(--dial);
+  background: #234437;
+}
+#dimension-root .nucleo-card.locked {
+  opacity: 0.65;
+}
+#dimension-root .nucleo-card img {
+  object-fit: contain;
+  width: 76px;
+  height: 46px;
+}
+.wrist-controls details summary {
+  max-width: 100%;
+}
+#dimension-root:not([data-kit="nucleo_dez_forma"]) .arrival-seal::before {
+  animation: none;
+  border: 0;
+}
+@media (pointer: coarse) and (max-width: 740px) {
+  #dimension-root .wrist-controls {
+    min-height: 0;
+  }
+}
+
+#dimension-root[data-kit="nucleo_dez_forma"]
+  .dimension-nucleo
+  details[open]
+  .nucleo-cards {
+  grid-template-columns: 76px 1fr;
+}
+.socket-wheel {
+  position: relative;
+  grid-row: span 2;
+  align-self: center;
+  aspect-ratio: 1;
+  background: url("../assets/sprites/ui/nucleo-roda.png") center/150% auto
+    no-repeat;
+}
+.socket-wheel i {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #c9ffd4;
+  border-radius: 50%;
+  box-shadow: 0 0 7px #85e795;
+}
+.socket-wheel[data-socket="forma_bruta"] i {
+  left: 76%;
+  top: 48%;
+  border-color: #ffd18e;
+}
+#dimension-root .dimension-nucleo .nucleo-card {
+  grid-template-columns: 32px 1fr;
+  gap: 0 4px;
+  text-align: left;
+  align-items: center;
+}
+#dimension-root .dimension-nucleo .nucleo-card img {
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+}
+#dimension-root .nucleo-card small {
+  font: 8px/1.3 monospace;
+  letter-spacing: 0.025em;
+}
+#dimension-root
+  .dimension-objective:has(.dimension-prompt:not(:empty))
+  ~ .dimension-morpher:not([open]) {
+  margin-top: 16px;
+}
+/* Largura suficiente para uma única fileira de movimento: não cruzar os pés
+   do personagem com outra barra no meio do campo. R/T já vivem sob o polegar. */
+@media (pointer: coarse) and (min-width: 741px) and (min-height: 551px) {
+  #dimension-root .dimension-combat-touch {
+    bottom: 110px;
+  }
+  #dimension-root .dimension-status {
+    bottom: 161px;
+    width: 222px;
+  }
+  #dimension-root .wrist-controls footer {
+    display: none;
+  }
+}
+#dimension-root .dimension-nucleo details[open] .nucleo-cards {
+  box-sizing: border-box;
+  width: max(100%, 210px);
+  max-width: calc(100vw - 48px);
 }

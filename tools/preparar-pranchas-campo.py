@@ -1,16 +1,16 @@
-"""Pranchas do primeiro caderno espacial. Matrizes pintadas (não o atlas anterior)
+"""Pranchas de campo do Limiar. Matrizes dos golpes e estudos de voo/nado
 → máscaras de membros, articulações, registro em metros e 10 PNGs leves.
 Reprodução: python3 tools/preparar-pranchas-campo.py [--check].
 """
 
 import argparse
 import json
-import math
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 from rig_campo import Skin
+from rig_fluidos import fluid_rows
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -110,10 +110,10 @@ RIG = {
 # Origem anatômica (x,y) e altura da matriz em texels físicos. Voo/nado giram
 # no peito; no básico, o apoio fica em (128,228) mesmo quando o punho se estende.
 META = {
-    "voo-vetor": ("civil", "air", "right", (54, 40), 141),
-    "voo-lastro": ("civil", "air", "back", (50, 37), 153),
-    "nado-arrasto": ("mare", "water", "right", (57, 54), 105),
-    "nado-esteira": ("mare", "water", "back", (52, 41), 122),
+    "voo-vetor": ("civil", "air", "right"),
+    "voo-lastro": ("civil", "air", "back"),
+    "nado-arrasto": ("mare", "water", "right"),
+    "nado-esteira": ("mare", "water", "back"),
     "pulso-civil": ("civil", "strike", "right", (41, 100), 156),
     "atuador-bio": ("bio_forja", "strike", "backRight", (43, 98), 164),
     "duplo-mare": ("mare", "strike", "frontRight", (46, 99), 158),
@@ -246,80 +246,27 @@ class Puppet:
         return out.rotate(roll, BIC, center=pivot) if roll else out
 
 
-def beat(name, medium, i, row):
-    sin = math.sin(i * math.tau / 8)
-    cos = math.cos(i * math.tau / 8)
-    if medium == "strike":
-        return (
-            [(a[i], b[i] if b else 0) for a, b in SWINGS[name]],
-            (-0.035, -0.09, 0.01, 0.095, 0.11, 0.065, 0.01, -0.027)[i],
-            0,
-        )
-    # Segunda frase no ar é o impulso; na água é o retorno da braçada.
-    if name == "voo-vetor":
-        return (
-            [
-                (10 * cos - 10 * row, 22 * sin - 7 * row),
-                (-17 * sin + 12 * row, 0),
-                (16 * sin + 11 * row, -24 * cos - 7 * row),
-                (-12 * sin, 0),
-            ],
-            0,
-            -9 * row + 3 * sin,
-        )
-    if name == "voo-lastro":
-        return (
-            [
-                (15 * cos + 16 * row, 0),
-                (-15 * cos - 16 * row, 0),
-                (11 * sin + 3 * row, 0),
-                (-9 * sin, 0),
-            ],
-            0,
-            4 * sin,
-        )
-    if name == "nado-arrasto":
-        return (
-            [
-                (-22 + 41 * cos + 8 * row, -32 * sin),
-                (-18 - 29 * cos - 6 * row, 0),
-                (20 * sin, -26 * cos),
-                (18 * -sin, 0),
-            ],
-            0,
-            4 * cos - 3 * row,
-        )
-    return (
-        [
-            (26 * sin - 15 - row * 13, 9 * cos - row * 9),
-            (-27 * cos + 14 + row * 16, -9 * sin),
-            (-16 * sin + row * 9, 0),
-            (16 * sin - row * 7, 0),
-        ],
-        0,
-        (5 + row * 3) * cos,
-    )
-
-
 def build(name):
-    skin, medium, view, origin, px = META[name]
-    p = Puppet(name)
-    pivot = p.pos(origin)
-    raw = []
-    rows = 1 if medium == "strike" else 2
-    for row in range(rows):
-        for i in range(8):
-            im = p.frame(*beat(name, medium, i, row), pivot)
-            # A braçada axial alterna qual mão entra; o tórax está registrado no eixo.
-            if name == "nado-esteira" and i >= 4:
-                im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT).transform(
-                    im.size,
-                    Image.Transform.AFFINE,
-                    (1, 0, SIZE - 2 * pivot[0], 0, 1, 0),
-                    BIC,
-                )
-            raw.append(im)
-    scale = px / p.h
+    skin, medium, view, *ground_ref = META[name]
+    tracks = None
+    if medium == "strike":
+        origin, px = ground_ref
+        p = Puppet(name)
+        pivot = p.pos(origin)
+        raw = [
+            p.frame(
+                [(a[i], b[i] if b else 0) for a, b in SWINGS[name]],
+                (-0.035, -0.09, 0.01, 0.095, 0.11, 0.065, 0.01, -0.027)[i],
+                0,
+                pivot,
+            )
+            for i in range(8)
+        ]
+        scale = px / p.h
+    else:
+        raw, tracks = fluid_rows(SRC, name)
+        pivot, scale = (256, 256), 0.5
+    rows = len(raw) // 8
     bounds = [im.getbbox() for im in raw]
     ground = medium == "strike"
     base = FOOT if ground else 128
@@ -384,6 +331,7 @@ def build(name):
         "medium": medium,
         "view": view,
         "views": COVERAGE.get(name, [view]),
+        **({"tracks": tracks} if tracks else {}),
         "rows": rows,
         "fit": round(fit, 6),
         "dy": 0 if ground else round(centre - (FOOT - base) * fit / PPM, 5),

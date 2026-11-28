@@ -4,14 +4,8 @@ import { fieldCargo, fieldTree, fieldRoutes } from "./field-readout.js";
 import { selectTool, getSelectedTool } from "../game/tools.js";
 import { profileFor } from "./operator-profiles.js";
 import { UNLOCK_STEPS } from "../data/archetype-unlocks.js";
-import { NUCLEO_FORMS } from "../data/nucleo-forms.js";
+import { fieldIdentity, MODULE_ART } from "./field-identity.js";
 const ROOT = new URL("../../assets/sprites/", import.meta.url);
-const MODULE_ART = {
-  nucleo_dez_forma: "nucleo-10x",
-  motor_bio_forja: "motor-bio-forja",
-  mare_astral: "mare-astral",
-  lamina_dominio_anciao: "dominio-anciao",
-};
 export function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -52,18 +46,10 @@ function itemArt(item) {
     : icon(item?.icon ?? "inventario");
 }
 function outfit(state) {
-  const { progress: p, player } = state;
-  const form = NUCLEO_FORMS[player.nucleoForm];
-  const art = form
-    ? `ui/${form.id === "forma_veloz" ? "nucleo-forma-veloz" : "nucleo-quebra-sistemas"}.png`
-    : player.equippedSuit && MODULE_ART[p.archetype]
-      ? `ui/archetypes/${MODULE_ART[p.archetype]}.png`
-      : "operador/operador-dossie.png";
+  const id = fieldIdentity(state);
   return {
-    art,
-    name:
-      form?.name ??
-      (player.equippedSuit ? profileFor(p).name : "Operador civil"),
+    art: id.portrait,
+    name: id.form?.name ?? (id.suited ? id.name : "Operador civil"),
   };
 }
 export function createFieldPages({

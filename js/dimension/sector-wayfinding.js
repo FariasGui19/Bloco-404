@@ -77,10 +77,6 @@ export function createWayfinding({
   const stoneDark = new T.MeshLambertMaterial({ color: 0x6d7a86, flatShading: true });
   const runeOff = new T.MeshBasicMaterial({ color: 0x2c4650 });
   const runeOn = new T.MeshBasicMaterial({ color: 0x9cf7dc });
-  // Lote 11: a trilha usa o piso pintado quando ele está disponível.
-  const trailMat =
-    trailMaterial ??
-    new T.MeshLambertMaterial({ color: 0xa9b4bd, flatShading: true });
   const glowTex = sigilMap ?? glowTexture();
 
   const mesh = (parent, geometry, material, x, y, z) => {
@@ -177,6 +173,7 @@ export function createWayfinding({
       taper = Math.min(1, 0.28 + ends * 0.26);
     const width =
       (halfWidth + Math.sin(i * 0.63) * 0.14 + Math.sin(i * 1.77) * 0.08) * taper;
+    if (i > 0) travelled += Math.hypot(x - px, z - pz);
     for (const side of [1, -1]) {
       const vx = x - tz * width * side,
         vz = z + tx * width * side,
@@ -187,7 +184,6 @@ export function createWayfinding({
     if (i > 0) {
       const a = (i - 1) * 2;
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      travelled += Math.hypot(x - px, z - pz);
     }
     trail.push({ position: { x, z } });
   }
@@ -203,6 +199,9 @@ export function createWayfinding({
   const ribbonMaterial =
     trailMaterial ?? new T.MeshLambertMaterial({ color: 0xa9b4bd, flatShading: true });
   ribbonMaterial.side = T.DoubleSide;
+  ribbonMaterial.polygonOffset = true;
+  ribbonMaterial.polygonOffsetFactor = -1;
+  ribbonMaterial.polygonOffsetUnits = -1;
   const ribbon = new T.Mesh(ribbonGeometry, ribbonMaterial);
   ribbon.name = "limiar-trail";
   ribbon.renderOrder = 1;

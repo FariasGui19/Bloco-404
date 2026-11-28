@@ -22,6 +22,10 @@ await page.click('#sculpt-close'); await page.setViewportSize({width:920,height:
 await page.waitForFunction(()=>window.labDimension.mode==='3d',null,{timeout:120000});
 await page.waitForSelector('.dimension-nucleo:not([hidden])');await page.selectOption('.dimension-quality','0.6');
 assert.equal(await page.locator('.nucleo-card.locked').count(),1);
+await page.locator('.nucleo-selected').click();
+assert(await page.locator('.nucleo-card.locked').isDisabled());
+await page.keyboard.press('Escape');
+assert(await page.evaluate(()=>labDimension.mode==='3d' && !document.querySelector('.dimension-nucleo details').open && document.activeElement.matches('.nucleo-selected')));
 await page.waitForFunction(()=>!document.querySelector('.dimension-nucleo [data-spatial-key="KeyT"]').disabled,null,{timeout:60000});
 await page.locator('.dimension-nucleo [data-spatial-key="KeyT"]').click();
 await page.waitForFunction(()=>!!window.labDimension.runtime.operator.root.userData.identity.form,null,{timeout:60000});
@@ -36,12 +40,14 @@ for(const id of ['motor_bio_forja','mare_astral','lamina_dominio_anciao']) {
  await page.selectOption('#archetype',id);
  await page.waitForFunction(id=>window.labDimension.runtime.operator.root.userData.identity.archetype===id,id,{timeout:60000});
  await page.waitForSelector('.dimension-nucleo[data-mode="relay"]');
- assert.equal(await page.locator('.wrist-dial').isVisible(),true);
+ assert.equal(await page.locator('.wrist-dial').isVisible(),false);
  assert.equal(await page.locator('.dimension-nucleo details').isVisible(),false);
  assert.equal(await page.evaluate(()=>window.labDimension.runtime.operator.root.userData.identity.clothing),'civilian');
  await page.waitForFunction(()=>window.labDimension.runtime.actions.action.remaining===0);
  await page.locator('.dimension-viewport canvas').focus(); await page.keyboard.press('t');
  await page.waitForFunction(()=>window.labDimension.runtime.operator.display.skin!=='civil' && window.labDimension.runtime.operator.display.clip==='idle' && window.labDimension.runtime.actions.action.remaining===0,null,{timeout:60000});
+ await page.waitForFunction(()=>{const im=document.querySelector('.dimension-portrait'); return im.dataset.decoded==='true' && im.src.includes('/ui/archetypes/');});
+ await page.locator('.dimension-status').screenshot({path:`.qa/polish-rele-${id}.png`});
  await page.keyboard.press('t');
  await page.waitForFunction(()=>window.labDimension.runtime.operator.root.userData.identity.clothing==='civilian',null,{timeout:60000});
 }

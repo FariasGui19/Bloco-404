@@ -24,14 +24,14 @@ export function createSector({ environmentProfile, state = null } = {}) {
     profile: environmentProfile,
   });
   const materials = createSectorMaterials();
-  // Lote 12: o chão do setor é um albedo macro (256 px para 256 m) — de perto
-  // lia como mancha. O mesmo detalhe multiplicado da pedra devolve grão ao
-  // chão sem trocar a pintura macro nem somar draw calls.
+  // A macro cobre o mundo inteiro (1024 texels/256 m). Não replicar o
+  // contorno de cada texel nem projetar a trama miúda até o horizonte.
   materials.grain(
     environment.terrainMaterial,
     materials.detailTerrain,
-    30,
-    0.34,
+    25,
+    0.17,
+    environment.bake.size,
   );
   // Uma textura pintada por arquivo, compartilhada entre todos os billboards.
   const billboards = new Map();
@@ -68,7 +68,23 @@ export function createSector({ environmentProfile, state = null } = {}) {
         pos.setXYZ(i, x, y, z);
       }
       environment.applyTerrainUV(geo);
-      geo.computeVertexNormals();
+      // Mesma normal nos dois lados da fronteira de um chunk. Só luz: os
+      // vértices e os triângulos que o controller pisa são os mesmos.
+      const normals = geo.attributes.normal,
+        normal = new T.Vector3(),
+        d = SECTOR.step * 0.5;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i),
+          z = pos.getZ(i);
+        normal
+          .set(
+            rawHeight(x - d, z) - rawHeight(x + d, z),
+            2 * d,
+            rawHeight(x, z - d) - rawHeight(x, z + d),
+          )
+          .normalize();
+        normals.setXYZ(i, normal.x, normal.y, normal.z);
+      }
       geo.computeBoundingSphere();
       const terrain = mesh(geo, terrainMat, group, 0, 0, 0);
       cameraSolids.push(terrain);

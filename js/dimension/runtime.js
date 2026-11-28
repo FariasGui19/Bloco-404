@@ -192,7 +192,8 @@ export function createSpatialWorld({
         if (!masterMorpher.active) onLoadoutChange();
       },
     });
-    let sessionProgress = state.progress;
+    let inputKit = state.progress.archetype,
+      sessionProgress = state.progress;
     masterMorpher = createMasterMorpher(
       state,
       () => {
@@ -202,7 +203,9 @@ export function createSpatialWorld({
           sessionProgress = state.progress;
           sector.syncSession?.(world, wayfinding);
         }
+        inputKit = state.progress.archetype;
         controller.actionBoost = 0;
+        nucleoHUD.update();
         morpherPanel?.update();
         report(
           masterMorpher.active
@@ -221,7 +224,21 @@ export function createSpatialWorld({
       pressed.clear();
       dragPointer = null;
     }
+    function syncInputKit() {
+      if (inputKit === state.progress.archetype) return;
+      inputKit = state.progress.archetype;
+      reset();
+      actions.reset();
+      controller.actionBoost = 0;
+      notice.textContent = "";
+      noticeTime = 0;
+      nucleoHUD.update();
+    }
+    const ownsKey = (code) =>
+      !["KeyR", "KeyF"].includes(code) ||
+      state.progress.archetype === "nucleo_dez_forma";
     function key(e, down) {
+      syncInputKit();
       const field = FIELD_KEYS[e.code];
       if (
         consoleHUD.page ||
@@ -270,6 +287,7 @@ export function createSpatialWorld({
       if (!e.code) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (!ownsKey(e.code)) return;
       if (down) {
         if (e.repeat && !keys.has(e.code)) return;
         if (!keys.has(e.code)) pressed.add(e.code);
@@ -336,28 +354,46 @@ export function createSpatialWorld({
       },
       { ...events, passive: false },
     );
-    for (const button of mount.querySelectorAll("[data-spatial-key]")) {
-      const code = button.dataset.spatialKey;
-      button.addEventListener(
-        "pointerdown",
-        (e) => {
-          e.preventDefault();
-          button.setPointerCapture(e.pointerId);
-          if (!keys.has(code)) pressed.add(code);
-          keys.add(code);
-        },
+    // Delegação: o banco de cartuchos sai de fato do DOM ao trocar de kit.
+    // Um botão recém-instalado pelo Morfador recebe o mesmo teclado/toque.
+    const spatialButton = (e) => e.target.closest?.("button[data-spatial-key]");
+    mount.addEventListener(
+      "pointerdown",
+      (e) => {
+        const b = spatialButton(e);
+        if (!b) return;
+        syncInputKit();
+        const code = b.dataset.spatialKey;
+        if (b.hidden || b.disabled || !ownsKey(code) || consoleHUD.page) return;
+        e.preventDefault();
+        b.setPointerCapture(e.pointerId);
+        if (!keys.has(code)) pressed.add(code);
+        keys.add(code);
+      },
+      events,
+    );
+    mount.addEventListener(
+      "click",
+      (e) => {
+        const b = spatialButton(e);
+        if (!b || e.detail !== 0) return;
+        syncInputKit();
+        if (
+          !b.hidden &&
+          !b.disabled &&
+          !consoleHUD.page &&
+          ownsKey(b.dataset.spatialKey)
+        )
+          pressed.add(b.dataset.spatialKey);
+      },
+      events,
+    );
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+      mount.addEventListener(
+        type,
+        (e) => keys.delete(spatialButton(e)?.dataset.spatialKey),
         events,
       );
-      button.addEventListener(
-        "click",
-        (e) => {
-          if (e.detail === 0 && !consoleHUD.page) pressed.add(code);
-        },
-        events,
-      );
-      for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
-        button.addEventListener(type, () => keys.delete(code), events);
-    }
     const contextLost = (e) => {
       e.preventDefault();
       fail(new Error("Contexto WebGL perdido. Retorno seguro ao 2D."));
@@ -455,8 +491,13 @@ export function createSpatialWorld({
       }
       if (!consoleHUD.page && !document.hidden) masterMorpher.update();
       if (transition.mode === "3d" && !consoleHUD.page && !document.hidden) {
+        syncInputKit();
         actions.update(dt);
-        if (pressed.has("KeyR")) actions.select();
+        if (
+          state.progress.archetype === "nucleo_dez_forma" &&
+          pressed.has("KeyR")
+        )
+          actions.select();
         if (pressed.has("KeyT")) actions.transform();
         if (pressed.has("KeyX")) actions.basic(controller);
         if (pressed.has("KeyJ")) actions.trigger("primary", controller);
@@ -515,7 +556,11 @@ export function createSpatialWorld({
       orbit.resolve(c, dt, {
         reducedMotion,
         combat,
-        stature: state.player.nucleoForm === "forma_bruta" ? 1.28 : 1,
+        stature:
+          state.progress.archetype === "nucleo_dez_forma" &&
+          state.player.nucleoForm === "forma_bruta"
+            ? 1.28
+            : 1,
         entry: smooth,
       });
       // Ambas as entidades leem a câmera FINAL, inclusive após recolhimento por parede.
@@ -561,30 +606,15 @@ export function createSpatialWorld({
           `VIDA ${Math.ceil(state.player.health ?? 0)}/${state.player.maxHealth ?? 0}`;
         el(".field-energy").textContent =
           `ENERGIA ${Math.ceil(state.player.energy ?? 100)}/${state.player.maxEnergy ?? 100}`;
-        // Retrato do operador: muda com o estado real do jogador.
+        // As barras variam; a identidade da ficha não é um carrossel de humor.
         const hpRatio =
             (state.player.health ?? 0) /
             Math.max(1, state.player.maxHealth ?? 100),
           energyRatio =
             (state.player.energy ?? 100) /
-            Math.max(1, state.player.maxEnergy ?? 100),
-          mood =
-            hpRatio < 0.34
-              ? "ferido"
-              : energyRatio < 0.22
-                ? "cansado"
-                : lock || c.speed > 4.4
-                  ? "alerta"
-                  : "neutro",
-          portrait = el(".dimension-portrait"),
-          portraitSrc = new URL(
-            `../../assets/sprites/operador/operador-${mood}.png`,
-            import.meta.url,
-          ).href;
+            Math.max(1, state.player.maxEnergy ?? 100);
         mount.style.setProperty("--hp", `${clamp(hpRatio, 0, 1) * 100}%`);
         mount.style.setProperty("--en", `${clamp(energyRatio, 0, 1) * 100}%`);
-        if (portrait && portrait.getAttribute("src") !== portraitSrc)
-          portrait.src = portraitSrc;
         el(".dimension-flight").textContent =
           `ALT ${(space.sea == null ? c.y : Math.max(0, c.y - space.sea)).toFixed(1)} m   PROF ${Math.max(0, space.sea != null ? space.sea - c.y : 0).toFixed(1)} m   VEL ${(c.speed * 3.6).toFixed(0)} km/h`;
         el(".dimension-heading").textContent =
@@ -612,7 +642,11 @@ export function createSpatialWorld({
           const { field, distance } = nearestField(c, space.fields);
           objective = `ÓRBITA · ${field.name.toUpperCase()} · ${Math.round(distance)} m`;
         }
-        el(".field-goal").textContent = consoleHUD.objective() ?? objective;
+        const pinned = consoleHUD.objective();
+        el(".objective-source").textContent = pinned ? "NO VISOR" : "BALIZA";
+        const goalText = el(".field-goal");
+        goalText.textContent = pinned ?? objective;
+        goalText.title = goalText.textContent;
         el(".dimension-capability").textContent = profileFor(state.progress).fly
           ? `F · voo | espaço / ctrl · altitude${space.orbit ? ` | órbita a ${space.orbit.enter} m` : ""}`
           : profileFor(state.progress).dive
@@ -669,7 +703,9 @@ export function createSpatialWorld({
       dispose,
       controller,
       resonator,
-      closeFieldPanel: consoleHUD.close,
+      // O manager intercepta Esc antes do teclado do mundo. Fechar somente
+      // a camada que está em foco: caderno → encaixe → retorno ao 2D.
+      closeFieldPanel: () => consoleHUD.close() || nucleoHUD.closeSelector(),
       masterMorpher,
       actions,
       camera,

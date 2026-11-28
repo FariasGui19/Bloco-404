@@ -1,4 +1,6 @@
 import * as T from "../vendor/three.module.js";
+import { ATLAS_LAYOUT } from "./sprite-strips.js";
+import { spriteTexture, protectAtlasMips } from "./sprite-sampling.js";
 
 const ANGLES = {
   front: 0,
@@ -36,13 +38,6 @@ export function sampleCell(clip, direction, seconds, phase) {
       ? Math.min(n - 1, Math.floor(Math.max(0, phase) * n))
       : Math.floor(Math.max(0, seconds) * (t.fps ?? clip.fps ?? 1)) % n;
   return t.frames[i];
-}
-function pixelTexture(texture) {
-  texture.colorSpace = T.SRGBColorSpace;
-  texture.magFilter = texture.minFilter = T.NearestFilter;
-  texture.generateMipmaps = false;
-  texture.needsUpdate = true;
-  return texture;
 }
 function emergencyCutout() {
   // Synchronous, transparent civil sprite even on the first frame / total HTTP failure.
@@ -88,7 +83,7 @@ function emergencyCutout() {
       );
     }),
   );
-  return pixelTexture(new T.DataTexture(data, 10, rows.length));
+  return spriteTexture(new T.DataTexture(data, 10, rows.length), false);
 }
 // One owner per world. UVs live on each quad, never on a shared texture.
 export function createAtlasStore(
@@ -107,7 +102,7 @@ export function createAtlasStore(
       if (img) {
         img.onload = () => {
           if (!disposed && img.width > 0 && img.height > 0) {
-            e.texture = pixelTexture(new T.Texture(img));
+            e.texture = spriteTexture(new T.Texture(img));
             e.status = "ready";
           } else e.status = "error";
         };
@@ -156,13 +151,14 @@ export function createSpriteEntity({
     new T.PlaneGeometry(1, 1),
     new T.MeshBasicMaterial({
       map: store.emergency,
-      alphaTest: 0.42,
+      alphaTest: ATLAS_LAYOUT.cutoff / 255,
       transparent: false,
       depthTest: true,
       depthWrite: true,
       toneMapped: false,
     }),
   );
+  const footprint = protectAtlasMips(quad.material);
   quad.name = "atlas-cutout";
   root.add(facing);
   facing.add(pose);
@@ -208,8 +204,7 @@ export function createSpriteEntity({
     marker: "contact",
   };
   let lastTexture,
-    lastCols,
-    lastRows,
+    lastDef,
     azimuth = 0;
   function show(def, name, id, texture, options, angle) {
     const clip = def?.clips?.[name];
@@ -220,20 +215,34 @@ export function createSpriteEntity({
     if (!track?.frames?.length) return false;
     const cell = sampleCell(clip, view, options.seconds ?? 0, options.phase),
       flip = !!track.flip;
-    if (!Number.isInteger(cell) || cell < 0 || cell >= def.cols * def.rows)
+    // Slots transparentes no fim da última linha não são frames. Uma resposta
+    // HTTP 200 com a folha antiga/em tamanho errado também aciona o fallback.
+    const { width, height } = texture.image;
+    if (
+      !Number.isInteger(cell) ||
+      cell < 0 ||
+      cell >= (def.count ?? def.cols * def.rows) ||
+      cell >= def.cols * def.rows ||
+      width % def.cols ||
+      height % def.rows ||
+      (def.cellSize &&
+        (width !== def.cols * def.cellSize ||
+          height !== def.rows * def.cellSize))
+    )
       return false;
     if (
       cell !== display.cell ||
       flip !== display.flip ||
       texture !== lastTexture ||
-      lastCols !== def.cols ||
-      lastRows !== def.rows
+      lastDef !== def
     ) {
       const uv = quad.geometry.attributes.uv;
       const cx = cell % def.cols,
         cy = Math.floor(cell / def.cols),
-        du = 0.5 / texture.image.width,
-        dv = 0.5 / texture.image.height;
+        // Uma célula registrada mapeia borda→borda: o centro de cada texel
+        // cai no centro do pixel correspondente. Inset só para ficha sem guarda.
+        du = def.gutter ? 0 : 0.5 / width,
+        dv = def.gutter ? 0 : 0.5 / height;
       const l = cx / def.cols + du,
         r = (cx + 1) / def.cols - du,
         top = 1 - cy / def.rows - dv,
@@ -244,10 +253,12 @@ export function createSpriteEntity({
       uv.setXY(3, flip ? l : r, bottom);
       uv.needsUpdate = true;
       quad.material.map = lastTexture = texture;
-      lastCols = def.cols;
-      lastRows = def.rows;
+      lastDef = def;
+      footprint.value =
+        2 ** Math.floor(Math.log2(Math.max(1, def.gutter ?? 1)));
     }
-    const size = (def.scale ?? 1) * (clip.scale ?? 1),
+    const size =
+        (def.scale ?? 1) * (def.cellScale?.[cell] ?? 1) * (clip.scale ?? 1),
       anchor = clip.anchor ?? def.anchor ?? DEFAULT.anchor;
     const offset = track.offset ?? clip.offset ?? def.offset ?? zero;
     const aspect =

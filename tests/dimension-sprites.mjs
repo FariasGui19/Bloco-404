@@ -12,6 +12,11 @@ import {
   nearestView,
   sampleCell,
 } from "../js/dimension/sprite-entity.js";
+import {
+  STRIPS,
+  ATLAS_LAYOUT as layout,
+} from "../js/dimension/sprite-strips.js";
+import { limiarBufferSize } from "../js/dimension/sprite-sampling.js";
 import { createSpriteOperator } from "../js/dimension/sprite-operator.js";
 import { createOperatorActions } from "../js/dimension/operator-actions.js";
 import { SpatialController } from "../js/dimension/controller.js";
@@ -52,14 +57,25 @@ test("índice aponta dentro de PNGs RGBA reais, poses direcionais não viram rel
     assert.equal(png[25], 6);
     assert.deepEqual(
       [png.readUInt32BE(16), png.readUInt32BE(20)],
-      [def.cols * 128, def.rows * 128],
+      [def.cols * layout.cell, def.rows * layout.cell],
     );
+    let end = 0;
+    for (const [start, length] of Object.values(STRIPS[id].strips)) {
+      assert.equal(start, end, `${id}: sobreposição ou lacuna`);
+      assert(length > 0 && Number.isInteger(length));
+      end += length;
+    }
+    assert.equal(end, def.count);
+    assert(end <= def.cols * def.rows && end > (def.rows - 1) * def.cols);
+    assert.equal(def.cellSize, 256);
+    assert.equal(def.gutter, 16);
+    assert.equal(def.anchor[1], 228 / 256);
     for (const clip of Object.values(def.clips))
       for (const v of Object.values(clip.views))
         assert.ok(
           v.frames.length &&
             v.frames.every(
-              (n) => Number.isInteger(n) && n >= 0 && n < def.cols * def.rows,
+              (n) => Number.isInteger(n) && n >= 0 && n < def.count,
             ),
           id,
         );
@@ -114,7 +130,8 @@ test("quadrantes relativos, 3/4, histerese, UVs e sombra independentes entre dua
     "backRight",
   );
   assert.equal(entity.quad.material.map.magFilter, T.NearestFilter);
-  assert.equal(entity.quad.material.map.minFilter, T.NearestFilter);
+  assert.equal(entity.quad.material.map.minFilter, T.LinearMipmapLinearFilter);
+  assert(entity.quad.material.map.generateMipmaps);
   assert(
     !entity.quad.material.transparent &&
       entity.quad.material.alphaTest > 0.3 &&
@@ -157,6 +174,7 @@ test("404, clipe/célula inexistentes e resposta tardia têm fallback visível s
       clips: {
         ...catalog.civil.clips,
         bad: { fps: 2, views: { front: { frames: [9999] } } },
+        tail: { views: { front: { frames: [catalog.civil.count] } } },
       },
     },
   };
@@ -165,6 +183,19 @@ test("404, clipe/célula inexistentes e resposta tardia têm fallback visível s
     invalid.update(c, camera, { skin: "civil", clip: "bad" }).clip,
     "idle",
   );
+  assert.equal(
+    invalid.update(c, camera, { skin: "civil", clip: "tail" }).clip,
+    "idle",
+  );
+  const stale = createSpriteEntity({
+    store,
+    catalog: { ...catalog, mare: { ...catalog.mare, cellSize: 128 } },
+  });
+  assert.equal(
+    stale.update(c, camera, { skin: "mare", clip: "walk" }).skin,
+    "civil",
+  );
+  stale.dispose();
   let pending;
   const late = createAtlasStore(() => (pending = { width: 512, height: 512 }));
   const fallback = createSpriteEntity({ store: late, catalog });
@@ -311,5 +342,67 @@ test("o loop usa segundos visuais, a aterrissagem usa velocidade física, e moti
   draw(0.016, 0.016, true);
   assert.deepEqual([op.pose.lean, op.pose.stretch, op.pose.bob], [0, 1, 0]);
   op.dispose();
+  store.dispose();
+});
+
+test("escala em metros segue a faixa sem deslocar a âncora; nearest de tela só na grade física inteira", () => {
+  const { store } = images(),
+    actor = createSpriteEntity({ store, catalog });
+  const c = { x: 0, y: 0, z: 24, yaw: 0 };
+  for (const [skin, key] of [
+    ["forma_bruta", "hit"],
+    ["civil", "swim"],
+    ["forma_veloz", "idle"],
+  ]) {
+    const def = catalog[skin];
+    const { cell } = actor.update(c, camera, { skin, clip: key, phase: 0 });
+    const size = def.scale * def.cellScale[cell];
+    assert.equal(actor.quad.parent.scale.y, size);
+    assert.equal(actor.quad.parent.scale.x, size);
+    assert.equal(actor.quad.position.y + 0.5, def.anchor[1]);
+    const u = cell % def.cols,
+      v = Math.floor(cell / def.cols);
+    const expected = [
+      u / def.cols,
+      1 - v / def.rows,
+      (u + 1) / def.cols,
+      1 - v / def.rows,
+      u / def.cols,
+      1 - (v + 1) / def.rows,
+      (u + 1) / def.cols,
+      1 - (v + 1) / def.rows,
+    ];
+    actor.quad.geometry.attributes.uv.array.forEach((n, i) =>
+      assert(Math.abs(expected[i] - n) < 1e-6),
+    );
+  }
+  assert(catalog.forma_bruta.bodyHeight > catalog.civil.bodyHeight * 1.25);
+  assert(catalog.forma_veloz.bodyHeight < catalog.civil.bodyHeight * 0.88);
+  assert.deepEqual(limiarBufferSize(960, 640, 1, 0.85), {
+    w: 816,
+    h: 544,
+    integer: false,
+  });
+  assert.deepEqual(limiarBufferSize(960, 640, 1, 0.6), {
+    w: 576,
+    h: 384,
+    integer: false,
+  });
+  assert.deepEqual(limiarBufferSize(390, 844, 3, 1), {
+    w: 780,
+    h: 1688,
+    integer: false,
+  });
+  assert.deepEqual(limiarBufferSize(390, 844, 2, 1), {
+    w: 780,
+    h: 1688,
+    integer: true,
+  });
+  assert.deepEqual(limiarBufferSize(3840, 2160, 2, 1), {
+    w: 2560,
+    h: 1440,
+    integer: true,
+  });
+  actor.dispose();
   store.dispose();
 });

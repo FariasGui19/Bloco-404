@@ -8,6 +8,7 @@ import { navigationBearing } from "./sector-layout.js";
 import * as T from "../vendor/three.module.js";
 import { createSector } from "./sector-scene.js";
 import { createWayfinding } from "./sector-wayfinding.js";
+import { limiarBufferSize } from "./sprite-sampling.js";
 import { createFootfall } from "./footfall.js";
 import { createAtlasStore } from "./sprite-entity.js";
 import { createSpriteOperator, createNexoSurveyor } from "./sprite-operator.js";
@@ -274,12 +275,17 @@ export function createSpatialWorld({
     );
     function resize() {
       const scale = Number(el(".dimension-quality").value);
-      renderer.setSize(
-        Math.max(1, innerWidth * scale),
-        Math.max(1, innerHeight * scale),
-        false,
+      const width = viewport.clientWidth || innerWidth,
+        height = viewport.clientHeight || innerHeight;
+      const { w, h, integer } = limiarBufferSize(
+        width,
+        height,
+        window.devicePixelRatio || 1,
+        scale,
       );
-      camera.aspect = innerWidth / innerHeight;
+      renderer.setSize(w, h, false);
+      renderer.domElement.classList.toggle("limiar-integer-zoom", integer);
+      camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }
     window.addEventListener("resize", resize, events);

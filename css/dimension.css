@@ -86,9 +86,12 @@ body.dimension-active {
   inset: 0;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
   touch-action: none;
 }
+/* Amostrar o buffer 3D uma vez. Nearest na ampliação fracionária criava
+   colunas de larguras diferentes. Baía, canvas 2D e HUD têm regras próprias. */
+.dimension-viewport > canvas { image-rendering: auto; }
+.dimension-viewport > canvas.limiar-integer-zoom { image-rendering: pixelated; }
 .dimension-viewport:after {
   content: "";
   position: absolute;

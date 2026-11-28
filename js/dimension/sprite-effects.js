@@ -45,6 +45,16 @@ export function createSpriteEffects(scene) {
       toneMapped: false,
     }),
   );
+  // Points sem máscara eram quadrados cheios junto ao contorno durante T/J.
+  // Uma pluma circular no próprio ponto; nenhuma folha ou draw call adicional.
+  dust.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <alphatest_fragment>",
+      `vec2 p = gl_PointCoord - 0.5;
+       diffuseColor.a *= 1.0 - smoothstep(0.065, 0.25, dot(p,p));
+       #include <alphatest_fragment>`,
+    );
+  };
   dust.frustumCulled = false;
   root.add(dust);
   const launch = new T.Vector3(),

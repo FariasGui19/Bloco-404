@@ -1,11 +1,20 @@
 // Contrato do renderizador: célula 0 no alto/esquerda, âncora medida a partir
 // do alto. Direções descrevem o que o observador vê, não os eixos do mapa.
 import { NUCLEO_FORMS } from "../data/nucleo-forms.js";
-import { STRIPS } from "./sprite-strips.js";
+import { ATLAS_LAYOUT, STRIPS } from "./sprite-strips.js";
 import { TRANSFORM_SHEETS } from "../data/transform-animation.js";
 
 export const SPRITE_CATALOG = {};
-for (const [skin, { cols, rows, strips }] of Object.entries(STRIPS)) {
+for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
+  STRIPS,
+)) {
+  // Desfaz o ajuste necessário para guardar a faixa mais larga sem amputar
+  // armas/caudas. Vale também quando um clipe combina frames de várias faixas.
+  const cellScale = new Float32Array(count).fill(1);
+  for (const [key, zoom] of Object.entries(fit)) {
+    const [start, length] = strips[key];
+    cellScale.fill(zoom, start, start + length);
+  }
   const frame = (name, ...indices) => {
     const [start, count] = strips[name] ?? [0, 0];
     return {
@@ -35,6 +44,7 @@ for (const [skin, { cols, rows, strips }] of Object.entries(STRIPS)) {
     front: frame(name, 0),
     right: frame(name, 1),
     back: frame(name, 2),
+    left: frame(name, 3),
   });
   const stripsFor = (name) => ({
     front: frame(name + "-front"),
@@ -44,12 +54,13 @@ for (const [skin, { cols, rows, strips }] of Object.entries(STRIPS)) {
   const join = (...tracks) => ({ frames: tracks.flatMap((t) => t.frames) });
   const clips = {};
   if (skin === "nexo") {
-    clips.idle = clip(1, { ...views("views"), left: frame("views", 3) });
+    clips.idle = clip(1, views("views"));
     clips.wave = one("gestures", 0);
     clips.tablet = clip(1, {
       ...clips.idle.views,
       right: frame("gestures", 1),
       frontRight: frame("gestures", 1),
+      back: frame("gestures", 2),
     });
   } else if (skin === "civil") {
     clips.idle = clip(1, views("views"));
@@ -58,6 +69,7 @@ for (const [skin, { cols, rows, strips }] of Object.entries(STRIPS)) {
       ["front", 0],
       ["right", 1],
       ["back", 2],
+      ["left", 3],
     ])
       walking[dir] = join(frame("views", i), frame("steps", i));
     clips.walk = clip(6, walking);
@@ -111,9 +123,14 @@ for (const [skin, { cols, rows, strips }] of Object.entries(STRIPS)) {
           )
         : views("views"),
     );
+    if (veloz) {
+      // O primeiro perfil da passada tem as garras em y=215. Na corrida
+      // preserva-se a suspensão; congelado como idle, o apoio é no chão.
+      const planted = [0, (215 - ATLAS_LAYOUT.foot) / ATLAS_LAYOUT.ppm];
+      clips.idle.views.right.offset = clips.idle.views.left.offset = planted;
+    }
     if (brute) {
       // A marreta acompanha a mão: a folha parada tem os dois perfis desenhados.
-      clips.idle.views.left = frame("views", 3);
       clips.idle.views.frontRight = frame("walk-right", 3);
       clips.idle.views.frontLeft = {
         ...clips.idle.views.frontRight,
@@ -217,8 +234,13 @@ for (const [skin, { cols, rows, strips }] of Object.entries(STRIPS)) {
     ).href,
     cols,
     rows,
-    scale: skin === "forma_bruta" ? 3.55 : skin === "forma_veloz" ? 2.25 : 2.9,
-    anchor: [0.5, 116 / 128],
+    count,
+    cellSize: ATLAS_LAYOUT.cell,
+    gutter: ATLAS_LAYOUT.gutter,
+    bodyHeight: bodyPx / ATLAS_LAYOUT.ppm,
+    scale: ATLAS_LAYOUT.cell / ATLAS_LAYOUT.ppm,
+    cellScale,
+    anchor: [0.5, ATLAS_LAYOUT.foot / ATLAS_LAYOUT.cell],
     offset: [0, 0],
     clips,
   };

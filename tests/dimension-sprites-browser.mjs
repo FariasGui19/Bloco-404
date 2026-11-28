@@ -52,50 +52,37 @@ else {
     const url = `${process.env.PREVIEW_ORIGIN ?? "http://127.0.0.1:8000"}/docs/setor-limiar-3d.html`;
     await page.goto(url);
     const storage = await page.evaluate(() => JSON.stringify(localStorage));
-    const cells = await page.evaluate(async () => {
-      const { SPRITE_CATALOG } = await import(
-        "/js/dimension/sprite-catalog.js"
+    const { cells, footprints } = await page.evaluate(async () => {
+      const { auditCells, auditMipGuard } = await import(
+        "/tests/fixtures/limiar-atlas-audit.js"
       );
-      let count = 0;
-      for (const def of Object.values(SPRITE_CATALOG)) {
-        const canvas = document.createElement("canvas"),
-          art = await createImageBitmap(await (await fetch(def.url)).blob());
-        canvas.width = art.width;
-        canvas.height = art.height;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(art, 0, 0);
-        art.close();
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-        for (const cell of new Set(
-          Object.values(def.clips).flatMap((clip) =>
-            Object.values(clip.views).flatMap((t) => t.frames),
-          ),
-        )) {
-          let ink = 0;
-          const x0 = 128 * (cell % def.cols),
-            y0 = 128 * Math.floor(cell / def.cols);
-          for (let y = y0; y < y0 + 128; y++)
-            for (let x = x0; x < x0 + 128; x++) {
-              const a = pixels[(y * canvas.width + x) * 4 + 3];
-              if (a !== 0 && a !== 255)
-                throw Error("alpha não recortado: " + def.url);
-              if (a) ink++;
-            }
-          if (ink < 60 || ink > 14500)
-            throw Error("célula vazia/opaca: " + def.url + "#" + cell);
-          count++;
-        }
-      }
-      return count;
+      return { cells: await auditCells(), footprints: await auditMipGuard() };
     });
-    assert(cells > 190);
+    assert.equal(cells.filled, 272);
+    assert.equal(cells.used, 266);
+    assert.equal(cells.empty, 16);
+    assert(cells.minGutter >= 16);
     await page.click("#enter");
     await page.waitForFunction(
       () =>
         window.labDimension.mode === "3d" &&
         !window.labDimension.runtime.operator.display.fallback,
     );
-    await page.selectOption(".dimension-quality", "0.6");
+    for (const [quality, w, h, css] of [
+      ["1", 960, 640, "pixelated"],
+      ["0.85", 816, 544, "auto"],
+      ["0.6", 576, 384, "auto"],
+    ]) {
+      await page.selectOption(".dimension-quality", quality);
+      const buffer = await page
+        .locator(".dimension-viewport canvas")
+        .evaluate((c) => [
+          c.width,
+          c.height,
+          getComputedStyle(c).imageRendering,
+        ]);
+      assert.deepEqual(buffer, [w, h, css]);
+    }
     await page.locator(".dimension-viewport canvas").focus();
     await page.evaluate(() => {
       window.r = window.labDimension.runtime;
@@ -361,7 +348,7 @@ else {
     assert.equal(await page.locator(".dimension-viewport canvas").count(), 0);
     console.log(
       "Sprites WebGL2: células RGBA, órbita/direção/contato, T com áudio opt-in, casts, nado, voo→espaço→retorno e 404 OK.",
-      { cells, played, orbital, blocked },
+      { cells, footprints, played, orbital, blocked },
     );
   } finally {
     await browser.close();

@@ -19,7 +19,7 @@ aberto em Three.js local. **Esc** retorna ao mesmo ponto do 2D.
 O operador, as duas formas do X10, os trajes e NEXO-04 usam **sprites direcionais no mundo 3D**.
 Há voo do Núcleo X10 (**F**, espaço/Ctrl, Shift para turbo), órbita navegável acima de 96 m,
 mergulho livre da Maré Astral, plataformas, escalada, barco pilotável, farol e Núcleo de Âncora.
-[Como jogar, registrar sprites/formas/habilidades e testar](docs/limiar-entidades-orbita.md).
+[Como jogar, registrar sprites/formas/habilidades e testar](docs/limiar-entidades-orbita.md) · [Foco 1: antes/depois no jogo e escala das formas](docs/limiar-sprites-foco-1.md).
 No [laboratório sem save](docs/setor-limiar-3d.html), **ENTRAR** abre o mundo jogável;
 **GALERIA 3B.2** preserva os modelos esculpidos históricos.
 

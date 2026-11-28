@@ -1,4 +1,5 @@
 import { ABILITY_ART, SPRITE_CATALOG, operatorSkin } from "./sprite-catalog.js";
+import { MOTION_CATALOG } from "./motion-catalog.js";
 import { createSpriteEntity } from "./sprite-entity.js";
 import { createSpriteEffects } from "./sprite-effects.js";
 import { NUCLEO_FORMS } from "../data/nucleo-forms.js";
@@ -51,11 +52,21 @@ export function operatorPlayback(progress, player, c, action) {
           ? "dive"
           : "swim";
   else if (c.flying)
-    clip = boosted ? "boostFlight" : moving ? "flight" : "hover";
+    clip = boosted
+      ? "boostFlight"
+      : !moving
+        ? "hover"
+        : Math.abs(c.vy) > 1 &&
+            Math.abs(c.vy) >
+              1.35 * Math.hypot(c.travelX ?? c.vx, c.travelZ ?? c.vz)
+          ? c.vy > 0
+            ? "ascent"
+            : "descent"
+          : "flight";
   else if (state === "rise" || state === "fall") clip = state;
   else if (state !== "boat" && state !== "idle")
     clip = boosted ? "boost" : "walk";
-  if (!SPRITE_CATALOG[skin]?.clips[clip])
+  if (!MOTION_CATALOG[skin]?.[clip] && !SPRITE_CATALOG[skin]?.clips[clip])
     clip = swimming ? "swim" : c.flying ? "flight" : "idle";
   const active =
     action?.remaining > 0 &&
@@ -75,6 +86,13 @@ export function operatorPlayback(progress, player, c, action) {
           phase = t / 0.56;
         } else phase = (t - 0.56) / 0.44;
       }
+    } else if (action.id === "basic") {
+      clip = "basic";
+      effect = "strike";
+      // O instante de contato da marreta chega mais tarde que o da garra.
+      const beat = action.contactAt;
+      phase =
+        u < beat ? (0.4 * u) / beat : 0.4 + (0.6 * (u - beat)) / (1 - beat);
     } else if (ABILITY_ART[action.id]) {
       const art = ABILITY_ART[action.id];
       // O uso rápido sem traje tem a execução momentânea do kit, não equipa o traje.
@@ -82,11 +100,32 @@ export function operatorPlayback(progress, player, c, action) {
         skin = TRANSFORM_SHEETS[progress.archetype]?.suit || "civil";
       clip = art[action.variant ?? 0];
       effect = art[3];
-      if (!SPRITE_CATALOG[skin]?.clips[clip]) clip = "pulse";
+      if (!MOTION_CATALOG[skin]?.[clip] && !SPRITE_CATALOG[skin]?.clips[clip])
+        clip = "pulse";
     } else if (action.id === "select" || action.id === "interact")
       clip = effect = action.id;
   }
-  return { appearance, skin, clip, phase, effect, u, medium, state, moving };
+  const motionPage = MOTION_CATALOG[skin]?.[clip];
+  const backupClip = SPRITE_CATALOG[skin]?.clips[clip]
+    ? clip
+    : swimming
+      ? "swim"
+      : c.flying
+        ? "flight"
+        : "idle";
+  return {
+    appearance,
+    skin,
+    clip,
+    phase,
+    effect,
+    u,
+    medium,
+    state,
+    moving,
+    motionPage,
+    backupClip,
+  };
 }
 export function createSpriteOperator({ scene, state, store, sound }) {
   const entity = createSpriteEntity({
@@ -107,7 +146,8 @@ export function createSpriteOperator({ scene, state, store, sound }) {
     lastVx = 0,
     lastVz = 0,
     serial = null,
-    lastKit;
+    lastKit,
+    fluidYaw;
   function animate(c, camera, dt, { reducedMotion, action, visualDt = dt }) {
     const { progress, player } = state,
       p = operatorPlayback(progress, player, c, action);
@@ -128,11 +168,17 @@ export function createSpriteOperator({ scene, state, store, sound }) {
       clothing: p.appearance === "civil" ? "civilian" : p.appearance,
       skin: p.appearance,
     });
-    const key = p.skin + ":" + p.clip;
+    const free = !p.effect && (c.flying || p.medium === "water");
+    const key = p.skin + ":" + (free ? p.medium : p.clip);
     if (key !== previousKey) seconds = 0;
     else
       seconds +=
-        visualDt * (p.clip === "walk" ? clamp(c.speed / 6, 0.65, 1.65) : 1);
+        visualDt *
+        (p.clip === "walk"
+          ? clamp(c.speed / 6, 0.65, 1.65)
+          : free
+            ? 0.85 + Math.min(0.4, c.speed * 0.025)
+            : 1);
     previousKey = key;
     const a = 1 - Math.exp(-dt * 12);
     if (!grounded && c.grounded)
@@ -150,9 +196,27 @@ export function createSpriteOperator({ scene, state, store, sound }) {
     lastVx = vx;
     lastVz = vz;
     pose.state = p.state;
+    const planar = Math.hypot(vx, vz);
+    const heading = free && planar > 0.28 ? Math.atan2(vx, vz) : c.yaw;
+    fluidYaw ??= c.yaw;
+    fluidYaw = free
+      ? fluidYaw +
+        Math.atan2(Math.sin(heading - fluidYaw), Math.cos(heading - fluidYaw)) *
+          a
+      : c.yaw;
+    const flank = Math.sin(fluidYaw - yaw);
+    // Projeção do curso no plano da câmera final: mergulhar para a esquerda
+    // inclina para o lado oposto ao mesmo mergulho visto da outra margem.
+    const elevation = Math.atan2(
+      camera.position.y - c.y,
+      Math.hypot(camera.position.x - c.x, camera.position.z - c.z),
+    );
+    const up =
+      c.vy * Math.cos(elevation) -
+      (vx * Math.sin(yaw) + vz * Math.cos(yaw)) * Math.sin(elevation);
     const climbing =
-      c.flying || p.medium === "water"
-        ? Math.sign(lateral) * clamp(c.vy * 0.037, -0.35, 0.35)
+      free && p.moving
+        ? flank * clamp(Math.atan2(up, Math.max(2, planar)), -0.52, 0.52)
         : 0;
     pose.lean = reducedMotion
       ? 0
@@ -162,15 +226,16 @@ export function createSpriteOperator({ scene, state, store, sound }) {
           a;
     const breath =
       p.state === "idle" && !p.effect ? 0.009 * Math.sin(seconds * 2.6) : 0;
-    pose.stretch = reducedMotion
-      ? 1
-      : pose.stretch +
-        (1 +
-          breath +
-          Math.min(0.1, Math.abs(c.vy) * 0.012) -
-          impact -
-          pose.stretch) *
-          a;
+    pose.stretch =
+      reducedMotion || free
+        ? 1
+        : pose.stretch +
+          (1 +
+            breath +
+            Math.min(0.1, Math.abs(c.vy) * 0.012) -
+            impact -
+            pose.stretch) *
+            a;
     const stride = Math.sin(seconds * Math.PI * 6);
     pose.bob = reducedMotion
       ? 0
@@ -182,22 +247,27 @@ export function createSpriteOperator({ scene, state, store, sound }) {
     let lift = c.boating ? 0.58 : c.flying ? 0.3 : 0;
     // O tirante da forma ereta cruza a água no peito; não "caminhar" sobre ela.
     if (p.medium === "water") lift = p.effect ? -0.74 : 0;
+    if (p.motionPage && free) lift = 0; // centro físico já calibrado na faixa
+    const strike = p.effect === "strike";
     entity.update(c, camera, {
       ...p,
       seconds,
-      lean: pose.lean,
+      visualYaw: strike ? action.yaw : fluidYaw,
+      lean:
+        pose.lean +
+        (!reducedMotion && strike
+          ? -0.11 * Math.sin(action.yaw - yaw) * Math.sin(Math.PI * p.u)
+          : 0),
       bob: pose.bob + lift,
       stretch: pose.stretch,
-      foreshorten:
-        (c.flying || p.medium === "water") && !p.effect
-          ? 1 - Math.min(0.16, c.speed * 0.006)
-          : 1,
+
       radius: p.appearance === "forma_bruta" ? 0.72 : 0.47,
     });
     if (p.effect && action.serial !== serial) {
       serial = action.serial;
       if (p.effect === "transform")
         sound(action.returning ? "revert" : "transform");
+      else if (strike) sound("swing");
       else if (ABILITY_ART[action.id])
         sound(
           ["scan", "ward", "link", "tide", "echo"].includes(p.effect)
@@ -208,8 +278,12 @@ export function createSpriteOperator({ scene, state, store, sound }) {
     effects.update(c, dt, {
       ...p,
       serial: action.serial,
-      accent:
-        p.appearance === "forma_bruta" ? 0xffba4d : profileFor(progress).accent,
+      strike: strike ? action : null,
+      accent: strike
+        ? Number.parseInt(action.stats.color.slice(1), 16)
+        : p.appearance === "forma_bruta"
+          ? 0xffba4d
+          : profileFor(progress).accent,
       reduced: reducedMotion,
     });
   }

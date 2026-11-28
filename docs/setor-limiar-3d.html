@@ -126,6 +126,13 @@
           font-size: 8px;
         }
       }
+      /* Durante a exploração restam só os controles úteis ao laboratório. */
+      .dimension-active #lab { top:20px; font-size: 0; width: max-content; padding: 3px; }
+      .dimension-active #lab :is(#enter,a) { display:none; }
+      @media (max-width:839px) {
+        .dimension-active #lab { top:82px; left:auto; right:10px; transform:none; }
+        .dimension-active #lab select,.dimension-active #lab button { font-size:9px; padding:3px; }
+      }
     </style>
   </head>
   <body>

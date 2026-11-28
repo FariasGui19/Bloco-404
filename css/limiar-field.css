@@ -1,0 +1,784 @@
+/* Instrumentação do Setor Limiar. A Baía continua dona da sua viewport. */
+#dimension-root {
+  --ink: #e3f2e9;
+  --mint: #9cf1cb;
+  --signal: #f6ce83;
+  --glass: linear-gradient(115deg, #132b34f7, #182732eb);
+  --rim: #91cbb74d;
+}
+#dimension-root .dimension-header {
+  inset: 16px 20px auto;
+  z-index: 8;
+  align-items: flex-start;
+  pointer-events: none;
+  gap: 6px;
+}
+.field-brand,
+.field-dock,
+.field-help article,
+.dimension-status,
+.dimension-objective {
+  background: var(--glass);
+  color: var(--ink);
+}
+.field-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-left: 2px solid var(--mint);
+  padding: 6px 12px;
+}
+.field-brand i {
+  font: 32px/1 serif;
+  color: var(--mint);
+}
+.field-brand small,
+.field-mast small,
+.field-kicker,
+.field-rail > small {
+  display: block;
+  color: #98c6bb;
+  font:
+    9px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 0.14em;
+}
+.field-brand b {
+  font:
+    600 16px/1.2 system-ui,
+    sans-serif;
+  letter-spacing: 0.02em;
+}
+#dimension-root .dimension-settings {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: row;
+  gap: 4px;
+  background: #132630ef;
+  color: var(--ink);
+  padding: 4px;
+  border: 1px solid var(--rim);
+  font: 10px monospace;
+}
+#dimension-root .dimension-settings :is(button, select, summary) {
+  border: 0;
+  padding: 8px;
+  background: transparent;
+  font: 10px monospace;
+}
+.field-help summary {
+  cursor: pointer;
+  list-style: none;
+}
+.field-help article {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  width: min(310px, 92vw);
+  padding: 14px 18px;
+  line-height: 1.65;
+  white-space: normal;
+  border: 1px solid var(--rim);
+}
+.field-help hr {
+  border: 0;
+  border-top: 1px solid var(--rim);
+}
+.field-help .dimension-heading,
+.field-help .dimension-performance {
+  display: block;
+  border: 0;
+  padding: 0;
+  font-size: 9px;
+  white-space: normal;
+}
+#dimension-root .dimension-objective {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  top: 70px;
+  left: 20px;
+  right: auto;
+  width: max-content;
+  max-width: min(440px, 90vw);
+  padding: 6px 11px;
+  border: 0;
+  border-left: 2px solid var(--signal);
+  border-radius: 0;
+}
+.dimension-objective small {
+  color: var(--signal);
+  font: 9px monospace;
+  letter-spacing: 0.08em;
+}
+.field-goal {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font:
+    600 12px/1.5 system-ui,
+    sans-serif;
+}
+#dimension-root .dimension-status {
+  left: 20px;
+  bottom: 18px;
+  z-index: 5;
+  display: grid;
+  gap: 5px;
+  width: 248px;
+  padding: 11px 13px;
+  border: 1px solid var(--rim);
+  border-left: 2px solid var(--mint);
+}
+.field-vital-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+#dimension-root .dimension-portrait {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+}
+#dimension-root .dimension-status-text {
+  gap: 1px;
+}
+#dimension-root .dimension-suit {
+  font:
+    600 13px/1.3 system-ui,
+    sans-serif;
+  letter-spacing: 0.05em;
+}
+#dimension-root .dimension-level,
+.field-active {
+  font:
+    9px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 0.05em;
+  color: #a8d5c6;
+}
+#dimension-root .dimension-vitals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font: clamp(9px, 2.1vw, 10px) / 1.3 monospace;
+  color: var(--ink);
+  white-space: normal;
+}
+.dimension-vitals > span {
+  white-space: nowrap;
+}
+.field-bars {
+  display: flex;
+  gap: 4px;
+}
+.field-bars i {
+  width: 50%;
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--mint) var(--hp),
+    #405557 var(--hp)
+  );
+}
+.field-bars i + i {
+  background: linear-gradient(
+    to right,
+    var(--signal) var(--en),
+    #405557 var(--en)
+  );
+}
+#dimension-root .dimension-nucleo {
+  position: relative;
+  inset: auto;
+  width: auto;
+  padding: 4px 0 0;
+  color: var(--ink);
+  background: none;
+  box-shadow: none;
+  border: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px;
+}
+#dimension-root .dimension-nucleo[hidden] {
+  display: none;
+}
+.dimension-nucleo details {
+  min-width: 0;
+  font: 10px/1.4 monospace;
+}
+.dimension-nucleo summary {
+  cursor: pointer;
+  color: var(--signal);
+}
+.dimension-nucleo .nucleo-cards {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  background: #142832;
+  border: 1px solid var(--rim);
+  padding: 5px;
+  z-index: 2;
+}
+.dimension-nucleo details:not([open]) .nucleo-cards {
+  display: none;
+}
+#dimension-root .nucleo-card img {
+  height: 34px;
+}
+.dimension-nucleo .nucleo-state {
+  margin: 0;
+  font: 8px/1.3 monospace;
+  text-align: right;
+  color: #abd0bf;
+}
+#dimension-root .dimension-nucleo progress {
+  grid-column: 1/-1;
+  height: 3px;
+}
+#dimension-root .dimension-nucleo footer {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 4px;
+  margin: 3px 0 0;
+}
+#dimension-root .dimension-nucleo button {
+  font: 9px monospace;
+  padding: 5px 3px;
+}
+#dimension-root .dimension-nucleo::after {
+  content: none;
+}
+#dimension-root > .dimension-navigation {
+  display: none;
+}
+.field-dock {
+  position: absolute;
+  z-index: 5;
+  right: 20px;
+  bottom: 18px;
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--rim);
+}
+#dimension-root .field-dock button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font:
+    600 12px system-ui,
+    sans-serif;
+}
+#dimension-root .field-dock button:hover,
+.field-help summary:hover {
+  background: #33534f;
+}
+.field-dock kbd {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid #8bd3b77a;
+  border-radius: 50%;
+  color: var(--mint);
+  font: 10px monospace;
+}
+#dimension-root .dimension-prompt,
+.dimension-notice {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(440px, 90vw);
+  background: #152930eb;
+  color: var(--signal);
+  padding: 6px 11px;
+  margin: 0;
+  text-align: center;
+  border: 1px solid #f4d99c45;
+  font: 11px/1.4 monospace;
+  pointer-events: none;
+}
+#dimension-root .dimension-prompt {
+  bottom: 72px;
+}
+.dimension-notice {
+  top: 118px;
+  color: var(--ink);
+}
+.dimension-prompt:empty,
+.dimension-notice:empty {
+  display: none;
+}
+#dimension-root .dimension-morpher:not([open]) {
+  top: 106px;
+  left: 20px;
+  width: max-content;
+  max-width: 50vw;
+}
+.dimension-morpher:not([open]) summary b {
+  display: inline;
+}
+/* Mesa em primeiro plano: porão em cápsulas, árvore como circuito e carta local.
+   É um dialog nativo, não outro canvas sobrepondo o jogo. */
+.field-console {
+  --tint: #96ebc9;
+  width: min(690px, 94vw);
+  max-height: min(76dvh, 720px);
+  padding: 0;
+  overflow: hidden;
+  color: #e3f2e9;
+  background:
+    repeating-radial-gradient(
+      ellipse at 110% -40%,
+      transparent 0 24px,
+      #c1ffdf07 25px 26px,
+      transparent 27px 56px
+    ),
+    linear-gradient(135deg, #17373cfa, #101e2afa 62%);
+  border: 1px solid #82b7ad;
+  border-top: 3px solid var(--tint);
+  box-shadow: 0 20px 85px #030c16b0;
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+}
+.field-console[open] {
+  display: flex;
+  flex-direction: column;
+}
+.field-console[data-page="tree"] {
+  --tint: #c6b5ff;
+}
+.field-console[data-page="routes"] {
+  --tint: #f2cb82;
+}
+.field-console::backdrop {
+  background: #0918208c;
+}
+.field-mast {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px 20px 11px;
+}
+.field-index {
+  border: 1px solid var(--tint);
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  font: 16px monospace;
+  color: var(--tint);
+}
+.field-mast h2 {
+  margin: 0;
+  color: #f1f5ec;
+  font:
+    600 clamp(20px, 4vw, 28px) / 1.3 system-ui,
+    sans-serif;
+}
+#dimension-root [data-field-close] {
+  margin-left: auto;
+  min-width: 34px;
+  font: 20px/1 monospace;
+  padding: 6px;
+}
+.field-tabs,
+.field-body,
+.field-console > footer {
+  padding-inline: 20px;
+}
+.field-tabs {
+  display: flex;
+  gap: 5px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #93b7ad4a;
+}
+#dimension-root .field-tabs button {
+  font: 11px monospace;
+}
+#dimension-root .field-console [aria-pressed="true"] {
+  border-color: var(--tint);
+  color: var(--tint);
+  background: #314447;
+}
+.field-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: 14px;
+  min-height: 12rem;
+  scrollbar-color: #57817c #152833;
+}
+.field-body:has(.field-rail) {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.78fr) minmax(0, 1.65fr);
+  gap: 16px;
+  align-content: start;
+}
+.field-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+#dimension-root .field-channel {
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-left: 2px solid #607a7c;
+  background: #192e37;
+  overflow-wrap: anywhere;
+}
+.field-channel small,
+.field-channel strong {
+  display: block;
+  font: 9px/1.4 monospace;
+}
+.field-channel strong {
+  font:
+    600 12px/1.4 system-ui,
+    sans-serif;
+}
+.field-station {
+  border: 1px solid #85ac9f45;
+  background: #12272bd9;
+  padding: 12px 15px;
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.field-station h3 {
+  font:
+    600 16px/1.3 system-ui,
+    sans-serif;
+  margin: 0.3em 0;
+}
+.field-station p {
+  margin: 0.5em 0;
+  color: #c8dad6;
+}
+.field-kicker {
+  color: var(--tint, #9de1c5);
+}
+.field-scope {
+  width: 86px;
+  height: 86px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px dashed #6a998e;
+  background: radial-gradient(
+    circle,
+    #a6f9d519 49%,
+    #6ba89a44 50% 51%,
+    transparent 52%
+  );
+  margin: 0 auto 10px;
+}
+.field-scope img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.field-meter {
+  display: block;
+  width: 100%;
+  height: 5px;
+  accent-color: var(--tint);
+  margin-block: 5px;
+}
+.field-circuit {
+  margin: 8px 8px 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--tint);
+}
+.field-branch {
+  position: relative;
+  padding: 6px 9px;
+  border-bottom: 1px solid #76958f4a;
+}
+.field-branch summary {
+  cursor: pointer;
+  font:
+    600 12px/1.6 system-ui,
+    sans-serif;
+}
+.field-circuit .field-branch:before {
+  content: "";
+  position: absolute;
+  left: -18px;
+  top: 13px;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: var(--tint);
+}
+.field-branch ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+}
+.field-branch li {
+  background: #203940;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.field-branch small {
+  display: block;
+  color: #b7ccca;
+}
+.field-rack button {
+  margin: 3px;
+}
+.field-console[open] .dimension-navigation {
+  display: grid;
+  position: static;
+  grid-template-columns: 104px 1fr;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid var(--rim);
+  padding-top: 10px;
+}
+.field-console .dimension-map {
+  width: 96px;
+  height: 96px;
+  grid-row: span 2;
+}
+.field-console .dimension-trail,
+.field-console .dimension-landmark-list {
+  display: grid;
+  width: auto;
+  min-width: 0;
+  gap: 2px;
+}
+.field-console > footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 7px;
+  border-top: 1px solid var(--rim);
+  color: #bbd6ca;
+  font: 9px monospace;
+}
+.field-console > footer i {
+  width: 6px;
+  height: 6px;
+  background: var(--tint);
+  border-radius: 50%;
+}
+.field-console > footer span:last-child {
+  margin-left: auto;
+}
+@media (max-width: 740px) {
+  #dimension-root .dimension-header {
+    inset: 8px 10px auto;
+  }
+  .field-brand {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .field-brand i {
+    font-size: 22px;
+  }
+  .field-brand small {
+    font-size: 7px;
+  }
+  .field-brand b {
+    font-size: 13px;
+  }
+  #dimension-root .dimension-settings :is(button, select, summary) {
+    padding: 6px 4px;
+    font-size: 9px;
+  }
+  .field-help summary span {
+    display: none;
+  }
+  #dimension-root .dimension-objective {
+    left: 10px;
+    top: 50px;
+  }
+  #dimension-root .dimension-morpher:not([open]) {
+    left: 10px;
+    top: 104px;
+  }
+  #dimension-root .dimension-status {
+    left: 10px;
+    bottom: 62px;
+    width: 218px;
+    padding: 7px 10px;
+  }
+  .field-dock {
+    bottom: 8px;
+    right: 10px;
+  }
+  .dimension-notice {
+    top: 140px;
+  }
+  #dimension-root .dimension-prompt {
+    bottom: 48px;
+  }
+}
+@media (pointer: coarse) {
+  #dimension-root .field-dock {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    justify-content: center;
+  }
+  #dimension-root .field-dock button {
+    min-height: 40px;
+    padding: 5px;
+    flex: 1;
+    justify-content: center;
+  }
+  #dimension-root .dimension-touch {
+    left: 10px;
+    right: 10px;
+    bottom: 62px;
+    gap: 5px;
+    z-index: 5;
+  }
+  #dimension-root .dimension-touch > div {
+    max-width: 54%;
+    gap: 3px;
+    align-content: end;
+  }
+  #dimension-root .dimension-touch button {
+    min-width: 34px;
+    min-height: 40px;
+    padding: 6px;
+    font: 10px monospace;
+  }
+  #dimension-root .dimension-combat-touch {
+    left: 10px;
+    right: 10px;
+    bottom: 154px;
+    gap: 2px;
+  }
+  #dimension-root .dimension-combat-touch button {
+    min-height: 42px;
+    font: 9px monospace;
+    padding: 2px;
+  }
+  #dimension-root .dimension-status {
+    bottom: 207px;
+    width: 202px;
+    padding: 6px 9px;
+  }
+  #dimension-root .dimension-prompt {
+    bottom: 200px;
+    right: 8px;
+    left: auto;
+    transform: none;
+    max-width: 40vw;
+    font-size: 9px;
+  }
+}
+@media (max-width: 520px) {
+  .field-console {
+    width: 96vw;
+    max-height: 85dvh;
+  }
+  .field-mast,
+  .field-body,
+  .field-tabs,
+  .field-console > footer {
+    padding-inline: 10px;
+  }
+  .field-tabs {
+    gap: 3px;
+  }
+  #dimension-root .field-tabs button {
+    padding: 8px 4px;
+    flex: 1;
+    font-size: 10px;
+  }
+  .field-body:has(.field-rail) {
+    display: block;
+  }
+  .field-rail {
+    flex-direction: row;
+    overflow: auto;
+    max-height: 94px;
+    margin-bottom: 8px;
+  }
+  .field-rail > small {
+    display: none;
+  }
+  #dimension-root .field-channel {
+    min-width: 114px;
+  }
+  .field-station {
+    padding: 10px;
+  }
+}
+@media (pointer: coarse) and (max-height: 550px) {
+  #dimension-root .dimension-status {
+    bottom: 105px;
+    width: 170px;
+  }
+  .field-vital-row .dimension-portrait,
+  .dimension-nucleo details,
+  .dimension-nucleo .nucleo-state {
+    display: none;
+  }
+  #dimension-root .dimension-touch {
+    bottom: 56px;
+  }
+  .field-dock {
+    max-width: 360px;
+    margin: auto;
+  }
+  #dimension-root .dimension-combat-touch {
+    left: auto;
+    width: 55%;
+    bottom: 104px;
+  }
+  .dimension-prompt {
+    display: none;
+  }
+}
+
+/* No telefone alto o status fica acima da linha de visão, não sobre as pernas
+   do nadador. R/T continuam na barra acionável pelos polegares. */
+@media (pointer: coarse) and (min-height: 600px) and (max-width: 740px) {
+  #dimension-root .dimension-status {
+    top: 86px;
+    bottom: auto;
+    left: 10px;
+    width: min(46vw, 206px);
+  }
+  body:has(#lab) #dimension-root .dimension-status {
+    top: 119px;
+  }
+  #dimension-root .dimension-morpher:not([open]) {
+    left: auto;
+    right: 10px;
+    top: 119px;
+    width: min(43vw, 164px);
+  }
+  #dimension-root .dimension-nucleo footer {
+    display: none;
+  }
+  #dimension-root .nucleo-cards {
+    top: 100%;
+    bottom: auto;
+  }
+  #dimension-root .dimension-prompt {
+    bottom: 202px;
+  }
+}

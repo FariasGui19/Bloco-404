@@ -292,11 +292,24 @@ export function createSpriteEntity({
       dz = camera.position.z - body.z;
     if (dx * dx + dz * dz > 0.015) azimuth = Math.atan2(dx, dz);
     facing.quaternion.copy(camera.quaternion);
-    const angle = (body.yaw ?? 0) - azimuth;
+    const angle = (options.visualYaw ?? body.yaw ?? 0) - azimuth;
     const def = catalog[options.skin],
       tex = store.get(def?.url);
+    const extra = options.motionPage;
+    const fromExtra =
+      extra &&
+      show(
+        extra,
+        options.clip,
+        options.skin,
+        store.get(extra.url),
+        options,
+        angle,
+      );
+    const backup = options.backupClip ?? options.clip;
     if (
-      !show(def, options.clip, options.skin, tex, options, angle) &&
+      !fromExtra &&
+      !show(def, backup, options.skin, tex, options, angle) &&
       !show(def, "idle", options.skin, tex, options, angle)
     ) {
       const fallback = catalog[base],
@@ -307,6 +320,8 @@ export function createSpriteEntity({
       )
         show(DEFAULT, "idle", "embedded", store.emergency, options, angle);
     }
+    display.page = fromExtra ? extra.page : "base";
+    if (extra && !fromExtra) display.fallback = true;
     const medium = options.medium ?? "land",
       water = medium === "water",
       orbital = medium === "space";

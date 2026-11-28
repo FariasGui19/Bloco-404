@@ -17,6 +17,7 @@ import {
   getBioDashProfile,
   toggleArchetypeSuit,
 } from "../game/ability-context.js";
+import { getDerivedStats } from "../game/rpg.js";
 const PROFILES = {
   bio_dash: {
     name: "PROPULSOR DE IMPULSO",
@@ -71,8 +72,15 @@ const PROFILES = {
     duration: 0.8,
   },
 };
-export function createOperatorActions(state, notify = () => {}) {
+export function createOperatorActions(
+  state,
+  notify = () => {},
+  contact = () => {},
+) {
   let selected = null,
+    cooldown = 0,
+    chain = 0,
+    chainWindow = 0,
     sequence = 0,
     serial = 0;
   const action = { remaining: 0, duration: 1, id: null };
@@ -154,6 +162,45 @@ export function createOperatorActions(state, notify = () => {}) {
     );
     return ok;
   }
+  function basic(c) {
+    const { progress, player } = state;
+    if (
+      cooldown > 0 ||
+      (action.remaining > 0 && action.id !== "select") ||
+      c.boating ||
+      player.health === 0
+    )
+      return false;
+    const stats =
+      getDerivedStats(progress, player) ??
+      getDerivedStats(progress, null, "nucleo_dez_forma");
+    const duration = 0.32 + stats.windup * 0.6;
+    const heavy = player.nucleoForm === "forma_bruta";
+    const style = heavy
+      ? "hammer"
+      : player.nucleoForm === "forma_veloz"
+        ? "claw"
+        : ({
+            lamina_dominio_anciao: "edge",
+            motor_bio_forja: "drive",
+            mare_astral: "double",
+          }[progress.archetype] ?? "palm");
+    const strained = ++chain >= stats.strain.hits;
+    cooldown = stats.cooldown + (strained ? stats.strain.extra : 0);
+    chainWindow = strained ? 0 : 1.3;
+    begin({
+      id: "basic",
+      stats,
+      style,
+      yaw: c.yaw,
+      duration,
+      remaining: duration,
+      contactAt: heavy ? 0.54 : 0.36,
+      contacted: false,
+    });
+    chargeFormHit(player); // mesma economia de pistão que no 2D; zero energia/habilidade
+    return true;
+  }
   function trigger(slot, c) {
     const { progress, player } = state,
       kit = ARCHETYPE_KITS[progress.archetype];
@@ -211,11 +258,15 @@ export function createOperatorActions(state, notify = () => {}) {
     action,
     reset() {
       selected = null;
-      sequence = 0;
+      cooldown = chainWindow = chain = sequence = 0;
       for (const key of Object.keys(action)) delete action[key];
       Object.assign(action, { remaining: 0, duration: 1, id: null });
     },
+    syncSelection() {
+      selected = null;
+    },
     available,
+    basic,
     presentInteraction() {
       if (action.remaining > 0) return false;
       begin({ id: "interact", duration: 0.7, remaining: 0.7 });
@@ -229,7 +280,21 @@ export function createOperatorActions(state, notify = () => {}) {
     },
     update(dt) {
       const p = state.player;
+      cooldown = Math.max(0, cooldown - dt);
+      chainWindow = Math.max(0, chainWindow - dt);
+      if (!chainWindow) chain = 0;
+      const playing = action.remaining > 0;
       action.remaining = Math.max(0, action.remaining - dt);
+      if (
+        playing &&
+        action.id === "basic" &&
+        !action.contacted &&
+        action.archetype === state.progress.archetype &&
+        1 - action.remaining / action.duration >= action.contactAt
+      ) {
+        action.contacted = true;
+        contact(action);
+      }
       if (p.ability?.cooldowns)
         for (const id of Object.keys(p.ability.cooldowns))
           p.ability.cooldowns[id] = Math.max(0, p.ability.cooldowns[id] - dt);
@@ -240,7 +305,13 @@ export function createOperatorActions(state, notify = () => {}) {
         if (p.ability.effect.timeLeft <= 0) p.ability.effect = null;
       }
       const before = p.nucleoForm;
-      updateNucleoForm(state.progress, p, dt, true);
+      // Se o custo esvaziou o pistão, entregar o último contato antes da volta nativa.
+      updateNucleoForm(
+        state.progress,
+        p,
+        dt,
+        action.id !== "basic" || action.remaining === 0,
+      );
       if (before !== p.nucleoForm)
         begin({
           id: "transform",
@@ -250,6 +321,19 @@ export function createOperatorActions(state, notify = () => {}) {
           from: before,
           to: p.nucleoForm ?? null,
         });
+    },
+    activeLabel() {
+      if (action.remaining > 0 && action.id === "basic")
+        return action.stats.label;
+      if (action.remaining > 0 && PROFILES[action.id])
+        return PROFILES[action.id].name;
+      const form = NUCLEO_FORMS[state.player.nucleoForm];
+      if (form) return form.name;
+      const q = ARCHETYPE_KITS[state.progress.archetype]?.q;
+      const body = state.player.equippedSuit ? "TRAJE" : "CIVIL";
+      return q && state.progress.abilities?.includes(q)
+        ? `${body} · J ${PROFILES[q].name}`
+        : body;
     },
     label() {
       const p = state.player;

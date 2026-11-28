@@ -48,15 +48,89 @@ export function createSpriteEffects(scene) {
   // Points sem máscara eram quadrados cheios junto ao contorno durante T/J.
   // Uma pluma circular no próprio ponto; nenhuma folha ou draw call adicional.
   dust.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <alphatest_fragment>",
-      `vec2 p = gl_PointCoord - 0.5;
-       diffuseColor.a *= 1.0 - smoothstep(0.065, 0.25, dot(p,p));
+    shader.vertexShader =
+      "attribute float bubble; varying float vBubble;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n vBubble = bubble;",
+      );
+    shader.fragmentShader =
+      "varying float vBubble;\n" +
+      shader.fragmentShader.replace(
+        "#include <alphatest_fragment>",
+        `vec2 p = gl_PointCoord - 0.5;
+       float rr = dot(p,p);
+       diffuseColor.a *= (1.0 - smoothstep(0.16, 0.25, rr)) * mix(1., .25+.75*smoothstep(.06,.14,rr),vBubble);
+       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.52,.9,1.),vBubble);
        #include <alphatest_fragment>`,
-    );
+      );
   };
+  const bubbles = new T.BufferAttribute(new Float32Array(capacity), 1).setUsage(
+    T.DynamicDrawUsage,
+  );
+  geo.setAttribute("bubble", bubbles);
   dust.frustumCulled = false;
   root.add(dust);
+  // Quatro frentes de onda para toda a cena, em uma chamada instanciada.
+  // Ficam onde a braçada/propulsão ocorreu; orbitar não gira o rastro.
+  const wake = new T.InstancedMesh(
+    new T.RingGeometry(0.94, 1, 32),
+    luminous(),
+    4,
+  );
+  wake.frustumCulled = false;
+  wake.visible = false;
+  root.add(wake);
+  const rings = Array.from({ length: 4 }, () => ({
+    age: 2,
+    frame: new T.Object3D(),
+  }));
+  const axis = new T.Vector3(0, 0, 1),
+    thrust = new T.Vector3(),
+    fade = new T.Color();
+  let nextRing = 0,
+    wakeTime = 0;
+  function currents(c, dt, water, aerial, reduced, moving) {
+    const surface = water && c.mode === "NADO" && c.y > -0.85;
+    wakeTime -= dt;
+    if (!reduced && (surface || (aerial && c.boosting)) && wakeTime <= 0) {
+      const r = rings[nextRing++ % rings.length],
+        f = r.frame;
+      r.age = 0;
+      r.water = surface;
+      wakeTime = surface ? (moving ? 0.32 : 0.78) : 0.16;
+      thrust
+        .set(c.travelX ?? c.vx ?? 0, c.vy || 0, c.travelZ ?? c.vz ?? 0)
+        .normalize();
+      f.position.set(c.x, surface ? 0.075 : c.y + 0.48, c.z);
+      if (surface) f.rotation.set(-Math.PI / 2, 0, 0);
+      else {
+        f.position.addScaledVector(thrust, -0.65);
+        f.quaternion.setFromUnitVectors(
+          axis,
+          thrust.lengthSq() ? thrust : axis,
+        );
+      }
+    }
+    let n = 0;
+    for (const r of rings) {
+      r.age = reduced ? 2 : r.age + dt;
+      const u = r.age / (r.water ? 0.92 : 0.36);
+      if (u >= 1) continue;
+      const size = r.water ? 0.32 + 0.9 * u : 0.2 + 0.31 * u;
+      r.frame.scale.set(size, size * (r.water ? 0.85 : 1), 1);
+      r.frame.updateMatrix();
+      wake.setMatrixAt(n, r.frame.matrix);
+      fade.setHex(r.water ? 0x87dae2 : 0xa9fbd0).multiplyScalar((1 - u) * 0.55);
+      wake.setColorAt(n++, fade);
+    }
+    wake.count = n;
+    wake.visible = n > 0;
+    if (n) {
+      wake.instanceMatrix.needsUpdate = true;
+      wake.instanceColor.needsUpdate = true;
+    }
+  }
   const launch = new T.Vector3(),
     dir = new T.Vector3();
   let emitted = 0,
@@ -65,7 +139,7 @@ export function createSpriteEffects(scene) {
   function update(
     c,
     dt,
-    { effect, u, serial, accent, reduced, moving, medium },
+    { effect, u, serial, accent, reduced, moving, medium, strike },
   ) {
     const assembly = effect === "transform",
       impact = effect === "impact",
@@ -75,7 +149,8 @@ export function createSpriteEffects(scene) {
     const water = medium === "water",
       aerial = medium === "air" || medium === "space";
     at.position.set(c.x, c.y, c.z);
-    at.rotation.y = c.yaw;
+    at.rotation.y = strike?.yaw ?? c.yaw;
+    currents(c, dt, water, aerial, reduced, moving);
     if (effect && serial !== lastSerial) {
       lastSerial = serial;
       launch.set(c.x, c.y + 1.05, c.z);
@@ -127,15 +202,47 @@ export function createSpriteEffects(scene) {
       bolt.scale.set(1, 0.85, 2);
       bolt.material.opacity = 0.3 + 0.6 * envelope;
     }
+    if (strike) {
+      const t = (u - strike.contactAt) / 0.44;
+      const active = t >= -0.24 && t < 1,
+        twin = strike.style === "double";
+      const beat = twin && t > 0.46 ? (t - 0.46) * 2 : t;
+      arc.visible = active;
+      wave.visible = false;
+      if (active) {
+        const sweep = ["edge", "claw", "double"].includes(strike.style);
+        arc.position.set(
+          0,
+          water ? 0.45 : 1.05,
+          0.47 + 0.46 * Math.sin(Math.max(0, t) * Math.PI),
+        );
+        arc.rotation.set(
+          sweep ? -1.1 : 0.3,
+          sweep ? 0 : 0.56 - beat * 0.34,
+          sweep ? 1.2 - beat * 3 : beat * 0.6,
+        );
+        arc.scale.setScalar(
+          (strike.style === "hammer" ? 0.98 : sweep ? 0.78 : 0.45) +
+            0.13 * Math.max(0, t),
+        );
+        arc.material.opacity = (reduced ? 0.3 : 0.78) * (1 - Math.max(0, t));
+      }
+    }
     const trail =
       !reduced &&
       (assembly ||
         jets ||
         impact ||
-        (moving &&
-          (c.boosting || c.dash > 0 || c.actionBoost > 0 || water || aerial)));
+        water ||
+        aerial ||
+        (moving && (c.boosting || c.dash > 0 || c.actionBoost > 0)));
     accumulator = trail
-      ? Math.min(4, accumulator + dt * (assembly ? 37 : water ? 12 : 25))
+      ? Math.min(
+          4,
+          accumulator +
+            dt *
+              (assembly ? 37 : !moving ? 6 : water ? 13 : c.boosting ? 38 : 22),
+        )
       : 0;
     while (accumulator >= 1) {
       accumulator--;
@@ -152,7 +259,23 @@ export function createSpriteEffects(scene) {
       p.vz =
         (assembly ? -1 : 1) * Math.sin(a) * (impact ? 2 : 0.4) -
         (c.vz || 0) * 0.09;
-      p.vy = water ? 0.9 : assembly ? 0.7 : aerial ? -0.32 : 0.15;
+      p.bubble = water && !assembly;
+      if ((water || aerial) && !assembly) {
+        const back = moving ? -0.52 : 0,
+          side = (i % 2 ? 1 : -1) * (aerial ? 0.22 : 0.29);
+        p.x = c.x + Math.sin(c.yaw) * back + Math.cos(c.yaw) * side;
+        p.z = c.z + Math.cos(c.yaw) * back - Math.sin(c.yaw) * side;
+        p.y = c.y + (water ? 0.14 : 0.46) + 0.055 * Math.sin(a);
+        p.vx -= 0.15 * (c.travelX ?? c.vx ?? 0);
+        p.vz -= 0.15 * (c.travelZ ?? c.vz ?? 0);
+      }
+      p.vy = water
+        ? 0.65 + (i % 4) * 0.16
+        : assembly
+          ? 0.7
+          : aerial
+            ? -0.52 - Math.max(0, c.vy) * 0.19
+            : 0.15;
       p.life = 0.24 + (i % 5) * 0.075;
     }
     let count = 0;
@@ -162,19 +285,25 @@ export function createSpriteEffects(scene) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
+      if (p.bubble && p.y > 0.1) {
+        p.life = 0;
+        continue;
+      }
+      bubbles.setX(count, p.bubble ? 1 : 0);
       coords.setXYZ(count++, p.x, p.y, p.z);
     }
     dust.visible = count > 0;
     geo.setDrawRange(0, count);
-    if (count) coords.needsUpdate = true;
+    if (count) coords.needsUpdate = bubbles.needsUpdate = true;
   }
   function dispose() {
     root.removeFromParent();
-    for (const o of [wave, arc, bolt, dust]) {
+    wake.dispose();
+    for (const o of [wave, arc, bolt, dust, wake]) {
       o.geometry.dispose();
       o.material.dispose();
     }
     lamp.dispose();
   }
-  return { update, dispose, wave, arc, bolt, lamp, dust };
+  return { update, dispose, wave, arc, bolt, lamp, dust, wake };
 }

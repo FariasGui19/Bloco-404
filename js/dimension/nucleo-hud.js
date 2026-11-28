@@ -6,7 +6,7 @@ export function createNucleoHUD(mount, state, actions) {
   const panel = document.createElement('section');
   panel.className = 'dimension-nucleo';
   panel.setAttribute('aria-label', 'Bracelete X10');
-  panel.innerHTML = `<header><span>B404 / NÚCLEO</span><b>X10</b></header><div class="nucleo-cards"></div><p class="nucleo-state" role="status" aria-live="polite"></p><progress max="1" value="1" aria-label="Duração ou recarga da forma"></progress><footer><button type="button" data-spatial-key="KeyR">R · SELECIONAR</button><button type="button" data-spatial-key="KeyT">T · TRANSFORMAR</button></footer>`;
+  panel.innerHTML = `<details><summary class="nucleo-selected">Sintonia X10</summary><div class="nucleo-cards"></div></details><p class="nucleo-state" role="status" aria-live="polite"></p><progress max="1" value="1" aria-label="Duração ou recarga da forma"></progress><footer><button type="button" data-spatial-key="KeyR">R · SELECIONAR</button><button type="button" data-spatial-key="KeyT">T · TRANSFORMAR</button></footer>`;
   const cards = panel.querySelector('.nucleo-cards');
   const entries = Object.values(NUCLEO_FORMS).map(form => {
     const card = document.createElement('div');
@@ -18,7 +18,7 @@ export function createNucleoHUD(mount, state, actions) {
     const badge = document.createElement('small'); card.append(badge); cards.append(card);
     return { form, card, badge };
   });
-  mount.append(panel);
+  (mount.querySelector('.dimension-status') ?? mount).append(panel);
   let lastStatus = '';
   return {
     update() {
@@ -28,6 +28,7 @@ export function createNucleoHUD(mount, state, actions) {
       const player = state.player, runtime = player.nucleoRuntime ?? {};
       const available = actions.available();
       const selected = actions.selected ?? getSelectedNucleoForm(state.progress)?.id;
+      panel.querySelector(".nucleo-selected").textContent=`X10 · ${NUCLEO_FORMS[selected]?.name ?? "Sintonia"}`;
       entries.forEach(({ form, card, badge }) => {
         const unlocked = available.some(f => (typeof f === 'string' ? f : f.id) === form.id);
         card.classList.toggle('selected', selected === form.id);

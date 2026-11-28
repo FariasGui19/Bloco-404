@@ -214,6 +214,31 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
     );
   }
   if (clips.walk) {
+    // O básico tem preparação, contato e recolhimento. Não usar o Q civil:
+    // aquela faixa contém a montagem da criatura, não um golpe sem traje.
+    clips.basic = clip(
+      1,
+      Object.fromEntries(
+        Object.entries(clips.hit?.views ?? clips.walk.views).map(([dir, t]) => {
+          const f = t.frames,
+            ready = clips.idle.views[dir]?.frames[0] ?? f[0];
+          return [
+            dir,
+            {
+              ...t,
+              frames: [
+                ready,
+                f[0],
+                f[Math.floor(f.length / 2)],
+                f.at(-1),
+                ready,
+              ],
+            },
+          ];
+        }),
+      ),
+    );
+
     const airborne = (phase) =>
       clip(
         1,

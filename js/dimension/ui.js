@@ -14,7 +14,9 @@ export function initDimensionModule({
   const style = document.createElement("link");
   style.rel = "stylesheet";
   style.href = new URL("../../css/dimension.css", import.meta.url).href;
-  document.head.append(style);
+  const fieldStyle = document.createElement("link");
+  fieldStyle.rel="stylesheet"; fieldStyle.href=new URL("../../css/limiar-field.css",import.meta.url).href;
+  document.head.append(style,fieldStyle);
   const entry = document.createElement("button");
   entry.id = "dimension-entry";
   entry.type = "button";
@@ -27,15 +29,14 @@ export function initDimensionModule({
   root.hidden = true;
   root.setAttribute("aria-label", "Setor Limiar — evolução dimensional");
   root.innerHTML = `<div class="dimension-viewport"></div><div class="dimension-scanlines" aria-hidden="true"></div>
- <header class="dimension-header"><div class="dimension-brand">BLOCO <b>404</b> <span>EVOLUÇÃO DIMENSIONAL / 01</span></div><div class="dimension-heading">N · 000° · S</div><button class="dimension-exit" type="button">ESC · VOLTAR AO 2D</button></header>
- <div class="dimension-title"><span>ARQUIPÉLAGO DAS ROTAS PERDIDAS</span><h1>SETOR LIMIAR</h1><p>Além do plano. A mesma consciência.</p></div>
- <aside class="dimension-status"><img class="dimension-portrait" alt="Retrato do operador" width="66" height="66" src="/assets/sprites/operador/operador-neutro.png"><div class="dimension-status-text"><span class="dimension-label">OPERADOR / ECO ATIVO</span><strong class="dimension-suit"></strong><span class="dimension-level"></span><div class="dimension-rule"></div><span class="dimension-vitals"></span><span class="dimension-flight"></span><small class="dimension-performance"></small></div></aside>
- <aside class="dimension-navigation"><canvas class="dimension-map" width="144" height="144" aria-label="Minimapa: A âncora, F farol, R ruínas, P píer, O anel; operador branco"></canvas><div class="dimension-trail" aria-label="Trilha do Limiar"><span class="dimension-trail-label">TRILHA DO LIMIAR</span><div class="dimension-trail-track" aria-hidden="true"></div><span class="dimension-trail-next" aria-live="polite">PILAR 1</span></div><div class="dimension-landmark-list" aria-label="Marcos do setor"></div></aside>
+ <header class="dimension-header"><div class="field-brand"><i aria-hidden="true">◇</i><div><small>B404 / CARTOGRAFIA</small><b>Setor Limiar</b></div></div><div class="dimension-settings"><details class="field-help"><summary aria-label="Controles e telemetria">? <span>Guia</span></summary><article><b>Controles de campo</b><p>WASD · mover<br>Arraste · orbitar / roda · zoom<br>Espaço · pular / Shift · impulso<br>E · interagir / Q · mirar âncora<br>X · ataque básico</p><p class="dimension-capability"></p><p class="dimension-actions"></p><hr><span class="dimension-heading"></span><p class="dimension-flight"></p><small class="dimension-performance"></small></article></details><button class="dimension-sound" type="button" aria-pressed="false">ÁUDIO: OFF</button><label><select class="dimension-quality" aria-label="Resolução 3D"><option value="0.6">60%</option><option value="0.85" selected>85%</option><option value="1">100%</option></select></label><button class="dimension-exit" type="button">ESC · 2D</button></div></header>
+ <aside class="dimension-status"><div class="field-vital-row"><img class="dimension-portrait" alt="Retrato do operador" width="44" height="44"><div class="dimension-status-text"><small class="dimension-level"></small><strong class="dimension-suit"></strong><span class="field-active"></span></div></div><div class="dimension-vitals"><span class="field-health"></span> <span class="field-energy"></span></div><div class="field-bars" aria-hidden="true"><i></i><i></i></div></aside>
+ <aside class="dimension-navigation" aria-label="Carta local"><canvas class="dimension-map" width="144" height="144" aria-label="Carta dos marcos do setor e posição do operador"></canvas><div class="dimension-trail"><span class="dimension-trail-label">TRILHA DO LIMIAR</span><div class="dimension-trail-track" aria-hidden="true"></div><span class="dimension-trail-next"></span></div><div class="dimension-landmark-list" aria-label="Marcos do setor"></div></aside>
  <div class="dimension-rupture" role="status"><small>FREQUÊNCIA 66.6 // DESCOMPRESSÃO</small><strong>CONTENÇÃO DIMENSIONAL ROMPIDA</strong><span>ESPAÇO TRIDIMENSIONAL DESBLOQUEADO</span></div>
- <div class="dimension-objective"><span>OBJETIVO EXPERIMENTAL</span><p class="dimension-notice" aria-live="polite">Alcance o Núcleo de Âncora no cume. O plano isométrico era uma contenção para estabilizar a consciência do operador.</p></div>
- <div class="dimension-prompt"></div>
- <footer class="dimension-footer"><div><b>WASD</b> mover &nbsp; <b>ARRASTAR MOUSE</b> orbitar &nbsp; <b>RODA</b> zoom &nbsp; <b>ESPAÇO</b> pular &nbsp; <b>SHIFT</b> impulso/turbo &nbsp; <b>Q</b> mirar âncora<br><span class="dimension-capability"></span><br><span class="dimension-actions"></span></div><div class="dimension-settings"><button class="dimension-sound" type="button" aria-pressed="false">ÁUDIO: OFF</button><label>RESOLUÇÃO <select class="dimension-quality"><option value="0.6">RETRÔ 60%</option><option value="0.85" selected>EQUILÍBRIO 85%</option><option value="1">NATIVA</option></select></label></div></footer>
- <nav class="dimension-touch" aria-label="Controles de toque"><div><button data-spatial-key="KeyW">↑</button><button data-spatial-key="KeyA">←</button><button data-spatial-key="KeyS">↓</button><button data-spatial-key="KeyD">→</button></div><div><button data-spatial-key="Space">SUBIR</button><button data-spatial-key="ControlLeft">DESCER</button><button data-spatial-key="KeyF">VOO</button><button data-spatial-key="ShiftLeft">TURBO</button><button data-spatial-key="KeyE">AÇÃO</button></div></nav><nav class="dimension-combat-touch" aria-label="Habilidades e transformação"><button data-spatial-key="KeyJ">J · AÇÃO</button><button data-spatial-key="KeyK">K · LEITURA</button><button data-spatial-key="KeyL">L · ESPECIAL</button><button data-spatial-key="KeyT">T · ATIVAR</button><button data-spatial-key="KeyR">R · FORMA</button></nav>`;
+ <aside class="dimension-objective"><small>◆ &nbsp; OBJETIVO</small><strong class="field-goal">Localizando baliza…</strong></aside>
+ <p class="dimension-notice" role="status" aria-live="polite"></p><div class="dimension-prompt"></div>
+ <nav class="field-dock" aria-label="Instrumentos de campo"><button type="button" data-field="cargo" aria-haspopup="dialog"><kbd>I</kbd> Inventário</button><button type="button" data-field="tree" aria-haspopup="dialog"><kbd>P</kbd> Progressão</button><button type="button" data-field="routes" aria-haspopup="dialog"><kbd>M</kbd> Missões</button></nav>
+ <nav class="dimension-touch" aria-label="Controles de toque"><div><button data-spatial-key="KeyW">↑</button><button data-spatial-key="KeyA">←</button><button data-spatial-key="KeyS">↓</button><button data-spatial-key="KeyD">→</button></div><div><button data-spatial-key="Space">SUBIR</button><button data-spatial-key="ControlLeft">DESCER</button><button data-spatial-key="KeyF">VOO</button><button data-spatial-key="ShiftLeft">TURBO</button><button data-spatial-key="KeyE">AÇÃO</button></div></nav><nav class="dimension-combat-touch" aria-label="Habilidades e transformação"><button data-spatial-key="KeyX">X · GOLPE</button><button data-spatial-key="KeyJ">J · AÇÃO</button><button data-spatial-key="KeyK">K · LEITURA</button><button data-spatial-key="KeyL">L · ESPECIAL</button><button data-spatial-key="KeyT">T · ATIVAR</button><button data-spatial-key="KeyR">R · FORMA</button></nav>`;
   document.body.append(root);
   const error = document.createElement("p");
   error.id = "dimension-error";
@@ -57,6 +58,8 @@ export function initDimensionModule({
         transform: { base: 165, top: 810, gain: .025, hz: .64, voices: 2, type: "triangle" },
         revert: { base: 620, top: 145, gain: .02, hz: .55, voices: 2, type: "sine" },
         scan: { base: 460, top: 700, gain: .019, hz: .25, voices: 1, type: "sine" },
+        swing: { base: 195, top: 65, gain: .014, hz: .11, voices: 1, type: "triangle" },
+        contact: { base: 540, top: 104, gain: .026, hz: .19, voices: 2, type: "sine" },
         skill: { base: 210, top: 82, gain: .021, hz: .22, voices: 2, type: "triangle" },
         pillar: { base: 320, top: 640, gain: 0.028, hz: 0.7, voices: 2, type: "sine" },
         anchor: { base: 180, top: 720, gain: 0.032, hz: 1.2, voices: 3, type: "sine" },
@@ -122,6 +125,7 @@ export function initDimensionModule({
         sound,
         developerTools,
         onAnchor: () => save(),
+        onLoadoutChange: () => save(),
       });
     },
     changed: (m) => {
@@ -179,6 +183,7 @@ export function initDimensionModule({
     (e) => {
       if (manager.active && e.code === "Escape") {
         e.preventDefault();
+        if (e.repeat || manager.runtime?.closeFieldPanel?.()) { e.stopImmediatePropagation(); return; }
         manager.exit();
       }
     },

@@ -1,18 +1,18 @@
 import { createMasterMorpher } from "./master-morpher.js";
 import { createMasterMorpherPanel } from "./master-morpher-ui.js";
-import { deferAppearance } from "./operator-performance.js";
 import { createNucleoHUD } from "./nucleo-hud.js";
 import { createOperatorActions } from "./operator-actions.js";
-import { createCameraMotion } from "./camera-motion.js";
+import { createOrbitCamera } from "./orbit-camera.js";
+import { ORBIT, STAR_FIELDS, nearestField } from "./orbit-zone.js";
 import { navigationBearing } from "./sector-layout.js";
 import * as T from "../vendor/three.module.js";
 import { createSector } from "./sector-scene.js";
 import { createWayfinding } from "./sector-wayfinding.js";
 import { createFootfall } from "./footfall.js";
-import { createOperator } from "./operator.js";
+import { createAtlasStore } from "./sprite-entity.js";
+import { createSpriteOperator, createNexoSurveyor } from "./sprite-operator.js";
 import { SpatialController } from "./controller.js";
 import {
-  SECTOR,
   PLATFORMS,
   terrainHeight,
   groundAt,
@@ -56,7 +56,7 @@ export function createSpatialWorld({
   );
   const listener = new AbortController(),
     events = { signal: listener.signal };
-  let world, masterMorpher, morpherPanel;
+  let world, masterMorpher, morpherPanel, store, operator, surveyor;
   try {
     world = createSector({ state });
     const anchorPOI = world.layout.pois.find((p) => p.id === "limiar.anchor");
@@ -68,11 +68,17 @@ export function createSpatialWorld({
       trailMaterial: world.materials?.trail ?? null,
       sigilMap: world.materials?.sigilTexture ?? null,
     });
-    const camera = new T.PerspectiveCamera(58, 1, 0.12, 420),
-      controller = new SpatialController(state);
-    let operator = createOperator(state.progress, state.player),
-      archetype = `${state.progress.archetype}:${state.player.nucleoForm ?? ""}:${state.player.equippedSuit ?? ""}`;
-    world.scene.add(operator.root);
+    const camera = new T.PerspectiveCamera(58, 1, 0.09, 720),
+      controller = new SpatialController(state),
+      orbit = createOrbitCamera(camera, world.cameraSolids);
+    store = createAtlasStore();
+    operator = createSpriteOperator({
+      scene: world.scene,
+      state,
+      store,
+      sound,
+    });
+    surveyor = createNexoSurveyor(world.scene, store);
     // Lote 12: poeira do passo. Não cria sprite durante o jogo, só reusa o pool.
     const footfall = createFootfall(world.scene);
     // During the rupture the actual 2D canvas becomes a tilting, fading plane.
@@ -107,14 +113,10 @@ export function createSpatialWorld({
     world.scene.add(camera);
     const keys = new Set(),
       pressed = new Set();
-    const cameraMotion = createCameraMotion();
     const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
-    let yaw = 0.3,
-      pitch = 0.38,
-      distance = 9,
-      time = 0,
+    let time = 0,
       disposed = false,
-      dragging = false,
+      dragPointer = null,
       lastX = 0,
       lastY = 0,
       lock = false,
@@ -125,10 +127,6 @@ export function createSpatialWorld({
       fps = 0,
       fpsTime = 0,
       lastWallTime = performance.now();
-    const position = new T.Vector3(),
-      target = new T.Vector3(),
-      desired = new T.Vector3(),
-      ray = new T.Raycaster();
     const el = (s) => mount.querySelector(s),
       notice = el(".dimension-notice"),
       map = el(".dimension-map");
@@ -157,7 +155,7 @@ export function createSpatialWorld({
     function reset() {
       keys.clear();
       pressed.clear();
-      dragging = false;
+      dragPointer = null;
     }
     function key(e, down) {
       if (e.code === "F8") {
@@ -200,7 +198,14 @@ export function createSpatialWorld({
       capture: true,
     });
     window.addEventListener("blur", reset, events);
-    document.addEventListener("visibilitychange", reset, events);
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        reset();
+        lastWallTime = performance.now();
+      },
+      events,
+    );
     renderer.domElement.addEventListener(
       "contextmenu",
       (e) => e.preventDefault(),
@@ -209,7 +214,8 @@ export function createSpatialWorld({
     renderer.domElement.addEventListener(
       "pointerdown",
       (e) => {
-        dragging = true;
+        if (dragPointer !== null) return;
+        dragPointer = e.pointerId;
         lastX = e.clientX;
         lastY = e.clientY;
         renderer.domElement.setPointerCapture(e.pointerId);
@@ -219,29 +225,26 @@ export function createSpatialWorld({
     renderer.domElement.addEventListener(
       "pointermove",
       (e) => {
-        if (!dragging) return;
-        yaw -= (e.clientX - lastX) * 0.006;
-        pitch = clamp(pitch + (e.clientY - lastY) * 0.004, -0.3, 1.25);
+        if (dragPointer !== e.pointerId) return;
+        orbit.drag(e.clientX - lastX, e.clientY - lastY);
         lastX = e.clientX;
         lastY = e.clientY;
       },
       events,
     );
-    renderer.domElement.addEventListener(
-      "pointerup",
-      () => (dragging = false),
-      events,
-    );
-    renderer.domElement.addEventListener(
-      "pointercancel",
-      () => (dragging = false),
-      events,
-    );
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+      renderer.domElement.addEventListener(
+        type,
+        (e) => {
+          if (e.pointerId === dragPointer) dragPointer = null;
+        },
+        events,
+      );
     renderer.domElement.addEventListener(
       "wheel",
       (e) => {
         e.preventDefault();
-        distance = clamp(distance + e.deltaY * 0.01, 3, 20);
+        orbit.wheel(e.deltaY);
       },
       { ...events, passive: false },
     );
@@ -337,14 +340,17 @@ export function createSpatialWorld({
     // Trilha linear: quatro pilares e o núcleo, com o próximo destino em âmbar.
     const trailTrack = el(".dimension-trail-track"),
       trailNext = el(".dimension-trail-next"),
-      trailPips = Array.from({ length: wayfinding.pylons.length + 1 }, (_, i) => {
-        const pip = document.createElement("span");
-        pip.className = "dimension-trail-pip";
-        pip.dataset.step = String(i + 1);
-        if (i === wayfinding.pylons.length) pip.dataset.goal = "true";
-        trailTrack.append(pip);
-        return pip;
-      });
+      trailPips = Array.from(
+        { length: wayfinding.pylons.length + 1 },
+        (_, i) => {
+          const pip = document.createElement("span");
+          pip.className = "dimension-trail-pip";
+          pip.dataset.step = String(i + 1);
+          if (i === wayfinding.pylons.length) pip.dataset.goal = "true";
+          trailTrack.append(pip);
+          return pip;
+        },
+      );
     let trailState = "";
     function updateTrail(c) {
       const goal = wayfinding.objective(c),
@@ -358,6 +364,31 @@ export function createSpatialWorld({
       });
     }
     function drawMap() {
+      if (controller.orbital) {
+        const project = (n) => 72 + (n / ORBIT.extent) * 68;
+        mapContext.fillStyle = "#14172c";
+        mapContext.fillRect(0, 0, 144, 144);
+        for (const beacon of [{ x: 0, z: 0, name: "LIMIAR" }, ...STAR_FIELDS]) {
+          const x = project(beacon.x),
+            z = project(beacon.z);
+          mapContext.strokeStyle = beacon.color ? "#ac8bca" : "#7bbba8";
+          mapContext.beginPath();
+          mapContext.arc(x, z, beacon.radius ? 6 : 4, 0, Math.PI * 2);
+          mapContext.stroke();
+          mapContext.fillStyle = "#dadcf3";
+          mapContext.textAlign = "center";
+          mapContext.font = "8px monospace";
+          mapContext.fillText(beacon.name.split(" ")[0], x, z + 12);
+        }
+        mapContext.fillStyle = "white";
+        mapContext.fillRect(
+          project(controller.x) - 1,
+          project(controller.z) - 1,
+          3,
+          3,
+        );
+        return;
+      }
       mapContext.drawImage(minimap, 0, 0);
       const dot = (x, z, color, r) => {
         mapContext.fillStyle = color;
@@ -383,7 +414,10 @@ export function createSpatialWorld({
         );
       }
       // Trilha do Limiar: linha guia e pilares acesos no minimapa.
-      const route = wayfinding.trail.map((pad) => [pad.position.x, pad.position.z]);
+      const route = wayfinding.trail.map((pad) => [
+        pad.position.x,
+        pad.position.z,
+      ]);
       mapContext.strokeStyle = "#8df4d766";
       mapContext.lineWidth = 1.5;
       mapContext.beginPath();
@@ -426,7 +460,13 @@ export function createSpatialWorld({
       mapContext.strokeStyle = "#ffd27a";
       mapContext.lineWidth = 1.4;
       mapContext.beginPath();
-      mapContext.arc(gx, gy, 5 + Math.sin(Date.now() / 260) * 1.2, 0, Math.PI * 2);
+      mapContext.arc(
+        gx,
+        gy,
+        5 + Math.sin(Date.now() / 260) * 1.2,
+        0,
+        Math.PI * 2,
+      );
       mapContext.stroke();
       dot(controller.x, controller.z, "white", 3);
       mapContext.strokeStyle = "white";
@@ -434,11 +474,15 @@ export function createSpatialWorld({
         z = (controller.z / 256 + 0.5) * 144;
       mapContext.beginPath();
       mapContext.moveTo(x, z);
-      mapContext.lineTo(x - Math.sin(yaw) * 8, z - Math.cos(yaw) * 8);
+      mapContext.lineTo(
+        x - Math.sin(orbit.yaw) * 8,
+        z - Math.cos(orbit.yaw) * 8,
+      );
       mapContext.stroke();
     }
     // Entre pilar e adereço, responde o que estiver mais perto do operador.
     function nearestSignal(c) {
+      if (Math.abs(c.y - groundAt(c.x, c.z, c.y + 0.4)) > 3.5) return null;
       const pylon = wayfinding.nearest(c),
         prop = world.props?.nearest(c) ?? null;
       if (!pylon) return prop ? { kind: "prop", target: prop } : null;
@@ -475,7 +519,9 @@ export function createSpatialWorld({
         signal?.kind === "prop" ? world.props.activate(signal.target) : null;
       if (prop) {
         const { kind } = prop.def;
-        sound(kind === "crate" ? "crate" : kind === "shrine" ? "shrine" : "lantern");
+        sound(
+          kind === "crate" ? "crate" : kind === "shrine" ? "shrine" : "lantern",
+        );
         const seen = `${world.props.lit}/${world.props.total}`;
         notice.textContent =
           kind === "lantern"
@@ -535,18 +581,6 @@ export function createSpatialWorld({
         fpsTime = 0;
       }
       masterMorpher.update();
-      const appearanceKey = `${state.progress.archetype}:${state.player.nucleoForm ?? ""}:${state.player.equippedSuit ?? ""}`;
-      if (
-        archetype !== appearanceKey &&
-        !deferAppearance(actions.action, motionPreference.matches)
-      ) {
-        world.scene.remove(operator.root);
-        disposeTree(operator.root);
-        operator = createOperator(state.progress, state.player);
-        world.scene.add(operator.root);
-        archetype = `${state.progress.archetype}:${state.player.nucleoForm ?? ""}:${state.player.equippedSuit ?? ""}`;
-        if (!profileFor(state.progress).fly) controller.flying = false;
-      }
       if (transition.mode === "3d") {
         actions.update(dt);
         if (pressed.has("KeyR")) actions.select();
@@ -556,26 +590,22 @@ export function createSpatialWorld({
         if (pressed.has("KeyL")) actions.trigger("signature", controller);
         if (pressed.has("KeyQ")) lock = !lock;
         if (pressed.has("KeyE")) interact();
-        if (lock) {
-          const wanted = Math.atan2(
-            controller.x - anchorPOI.x,
-            controller.z - anchorPOI.z,
-          );
-          yaw +=
-            Math.atan2(Math.sin(wanted - yaw), Math.cos(wanted - yaw)) *
-            (1 - Math.exp(-dt * 3));
-        }
-        controller.step(dt, { keys, pressed }, yaw);
+        orbit.input(
+          dt,
+          lock
+            ? Math.atan2(controller.x - anchorPOI.x, controller.z - anchorPOI.z)
+            : null,
+        );
+        controller.step(dt, { keys, pressed }, orbit.yaw, orbit.pitch);
       }
       pressed.clear();
       const c = controller;
       const reducedMotion = motionPreference.matches;
-      operator.animate(c, time, { reducedMotion, action: actions.action });
       // Lote 12: o passo é medido no controlador, não no modelo. Só o operador
       // civil reportava `onStep`; assim o som e a poeira valem para qualquer
       // traje, forma ou velocidade, e nunca disparam dois no mesmo pé.
       const stepSpeed =
-        Math.hypot(c.vx ?? 0, c.vz ?? 0) || Math.abs(c.speed ?? 0);
+        Math.hypot(c.travelX ?? c.vx, c.travelZ ?? c.vz);
       const stepping =
         c.grounded !== false && !c.boating && !c.flying && stepSpeed > 0.25;
       if (stepping) {
@@ -596,76 +626,28 @@ export function createSpatialWorld({
       footfall.update(dt);
       world.update(c, time, reducedMotion, dt);
       wayfinding.update(time, reducedMotion);
-      const framing = cameraMotion.update(c, dt, {
-        reducedMotion,
-        stature: state.player.nucleoForm === "forma_bruta" ? 1.28 : 1,
-      });
-      target.set(c.x + framing.lookX, c.y + framing.lookY, c.z + framing.lookZ);
-      if (Math.abs(camera.fov - framing.fov) > 0.01) {
-        camera.fov = framing.fov;
-        camera.updateProjectionMatrix();
-      }
       const progress =
           transition.mode === "entering" && !reducedMotion
             ? transition.progress
             : 1,
         smooth = progress * progress * (3 - 2 * progress);
-      const orbitYaw = yaw + (1 - smooth) * 0.8,
-        orbitPitch = pitch + (1 - smooth) * 0.62,
-        dist = distance + framing.distance + (1 - smooth) * 17;
-      desired.set(
-        target.x + Math.sin(orbitYaw) * Math.cos(orbitPitch) * dist,
-        target.y + Math.sin(orbitPitch) * dist,
-        target.z + Math.cos(orbitYaw) * Math.cos(orbitPitch) * dist,
-      );
-      // Segment test against active terrain/architecture, plus ground clearance.
-      position.copy(desired).sub(target);
-      const length = position.length();
-      ray.set(target, position.normalize());
-      ray.far = length;
-      const hit = ray
-        .intersectObjects(world.cameraSolids, false)
-        .find(
-          (h) =>
-            h.distance > 0.2 &&
-            (h.object.visible || h.object.userData.cameraOnly) &&
-            h.object.parent.visible,
-        );
-      if (hit)
-        desired
-          .copy(target)
-          .addScaledVector(position, Math.max(0.8, hit.distance - 0.45));
-      desired.y = Math.max(
-        desired.y,
-        terrainHeight(desired.x, desired.z) + 0.4,
-      );
-      if (time < 0.1) camera.position.copy(desired);
-      else camera.position.lerp(desired, 1 - Math.exp(-dt * 10));
-      // Clamp the smoothed camera too, so interpolation cannot drift into hills.
-      camera.position.y = Math.max(
-        camera.position.y,
-        terrainHeight(camera.position.x, camera.position.z) + 0.35,
-      );
-      // Recheck the interpolated segment against walls, not only its desired end.
-      position.copy(camera.position).sub(target);
-      ray.set(target, position.clone().normalize());
-      ray.far = position.length();
-      const obstruction = ray
-        .intersectObjects(world.cameraSolids, false)
-        .find(
-          (h) =>
-            h.distance > 0.2 &&
-            (h.object.visible || h.object.userData.cameraOnly) &&
-            h.object.parent.visible,
-        );
-      if (obstruction)
-        camera.position
-          .copy(target)
-          .addScaledVector(
-            ray.ray.direction,
-            Math.max(0.5, obstruction.distance - 0.3),
-          );
-      camera.lookAt(target);
+      const combat =
+        lock ||
+        (actions.action.remaining > 0 &&
+          !["select", "transform", "interact"].includes(actions.action.id));
+      orbit.resolve(c, dt, {
+        reducedMotion,
+        combat,
+        stature: state.player.nucleoForm === "forma_bruta" ? 1.28 : 1,
+        entry: smooth,
+      });
+      // Ambas as entidades leem a câmera FINAL, inclusive após recolhimento por parede.
+      operator.animate(c, camera, dt, {
+        reducedMotion,
+        action: actions.action,
+        visualDt: dt ? Math.min(realDelta, 0.5) : 0,
+      });
+      surveyor.animate(c, camera, dt);
       flatPlane.visible = transition.mode === "entering";
       if (transitionMask && flatPlane.visible)
         transitionMask.offset.set(
@@ -680,7 +662,7 @@ export function createSpatialWorld({
       );
       flatPlane.rotation.set(-smooth * 0.8, smooth * 0.6, smooth * 0.08);
       const underwater = camera.position.y < -0.25;
-      world.environment.setCamera(camera, underwater);
+      world.environment.setCamera(camera, underwater, c.y);
       mount.classList.toggle("underwater", underwater);
       mount.style.setProperty(
         "--rupture",
@@ -702,9 +684,11 @@ export function createSpatialWorld({
           `VIDA ${Math.ceil(state.player.health ?? 0)}/${state.player.maxHealth ?? 0}   ENERGIA ${Math.ceil(state.player.energy ?? 100)}/${state.player.maxEnergy ?? 100}`;
         // Retrato do operador: muda com o estado real do jogador.
         const hpRatio =
-            (state.player.health ?? 0) / Math.max(1, state.player.maxHealth ?? 100),
+            (state.player.health ?? 0) /
+            Math.max(1, state.player.maxHealth ?? 100),
           energyRatio =
-            (state.player.energy ?? 100) / Math.max(1, state.player.maxEnergy ?? 100),
+            (state.player.energy ?? 100) /
+            Math.max(1, state.player.maxEnergy ?? 100),
           mood =
             hpRatio < 0.34
               ? "ferido"
@@ -720,9 +704,9 @@ export function createSpatialWorld({
         el(".dimension-flight").textContent =
           `ALT ${Math.max(0, c.y).toFixed(1)} m   PROF ${Math.max(0, -c.y).toFixed(1)} m   VEL ${(c.speed * 3.6).toFixed(0)} km/h`;
         el(".dimension-heading").textContent =
-          `N  ·  ${(((Math.round((yaw * 180) / Math.PI) % 360) + 360) % 360).toString().padStart(3, "0")}°  ·  S`;
+          `N  ·  ${(((Math.round((orbit.yaw * 180) / Math.PI) % 360) + 360) % 360).toString().padStart(3, "0")}°  ·  S`;
         const bearings = world.layout.pois.map((p) =>
-          navigationBearing(c.x, c.z, yaw, p),
+          navigationBearing(c.x, c.z, orbit.yaw, p),
         );
         for (const b of bearings)
           landmarkRows.get(b.poi.id).textContent =
@@ -752,8 +736,13 @@ export function createSpatialWorld({
                     const goal = wayfinding.objective(c);
                     return `◆ ${goal.label} · ${Math.round(goal.distance)} m`;
                   })());
+        if (c.orbital) {
+          const { field, distance } = nearestField(c);
+          el(".dimension-prompt").textContent =
+            `ÓRBITA · ${field.name.toUpperCase()} · ${Math.round(distance)} m`;
+        }
         el(".dimension-capability").textContent = profileFor(state.progress).fly
-          ? "F · alternar voo | espaço / ctrl · altitude"
+          ? `F · voo | espaço / ctrl · altitude | órbita a ${ORBIT.enter} m`
           : profileFor(state.progress).dive
             ? "Maré Astral · mergulho livre | espaço / ctrl · profundidade"
             : "E + avançar · escalar encosta | nado de superfície";
@@ -788,6 +777,9 @@ export function createSpatialWorld({
       nucleoHUD.dispose();
       listener.abort();
       reset();
+      surveyor.dispose();
+      operator.dispose();
+      store.dispose();
       world.environment.dispose();
       disposeTree(world.scene);
       renderer.dispose();
@@ -804,9 +796,9 @@ export function createSpatialWorld({
       actions,
       camera,
       world,
-      get operator() {
-        return operator;
-      },
+      operator,
+      surveyor,
+      orbit,
       get stats() {
         return {
           calls: renderer.info.render.calls,
@@ -819,6 +811,9 @@ export function createSpatialWorld({
     masterMorpher?.dispose();
     morpherPanel?.dispose();
     listener.abort();
+    surveyor?.dispose();
+    operator?.dispose();
+    store?.dispose();
     world?.environment.dispose();
     world?.scene.traverse((o) => {
       o.geometry?.dispose();

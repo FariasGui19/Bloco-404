@@ -1,0 +1,363 @@
+import * as T from "../vendor/three.module.js";
+
+const ANGLES = {
+  front: 0,
+  frontRight: 1,
+  right: 2,
+  backRight: 3,
+  back: 4,
+  backLeft: -3,
+  left: -2,
+  frontLeft: -1,
+};
+const arc = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+// Histerese angular, não temporal: girar devagar ou atravessar ±π não troca o lado a cada tick.
+export function nearestView(views, angle, previous, margin = 0.14) {
+  let best = null,
+    error = Infinity;
+  for (const dir in views) {
+    if (!views[dir]?.frames?.length) continue;
+    const d = arc(angle, (ANGLES[dir] * Math.PI) / 4);
+    if (d < error) {
+      error = d;
+      best = dir;
+    }
+  }
+  return views[previous]?.frames?.length &&
+    arc(angle, (ANGLES[previous] * Math.PI) / 4) <= error + margin
+    ? previous
+    : best;
+}
+export function sampleCell(clip, direction, seconds, phase) {
+  const t = clip.views[direction],
+    n = t.frames.length;
+  const i =
+    phase != null
+      ? Math.min(n - 1, Math.floor(Math.max(0, phase) * n))
+      : Math.floor(Math.max(0, seconds) * (t.fps ?? clip.fps ?? 1)) % n;
+  return t.frames[i];
+}
+function pixelTexture(texture) {
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.magFilter = texture.minFilter = T.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
+function emergencyCutout() {
+  // Synchronous, transparent civil sprite even on the first frame / total HTTP failure.
+  const rows = [
+    "...hhhh...",
+    "..hhhhhh..",
+    "..hssssh..",
+    "..skkksk..",
+    "...soss...",
+    "....ss....",
+    "..skkkks..",
+    ".sskkkkss.",
+    ".sskkkkss.",
+    ".stkkkkts.",
+    ".sskkkkss.",
+    ".ssggggss.",
+    "...gllg...",
+    "..ggllgg..",
+    "..gg..gg..",
+    "..gl..lg..",
+    "..gl..lg..",
+    "..gg..gg..",
+    "..kk..kk..",
+    ".kkk..kkk.",
+  ];
+  const palette = {
+    h: 0x332124,
+    s: 0xb27851,
+    o: 0x59382c,
+    k: 0x23232b,
+    g: 0xd0c5b6,
+    l: 0x878691,
+    t: 0x6e503f,
+  };
+  const data = new Uint8Array(10 * rows.length * 4);
+  rows.forEach((r, y) =>
+    [...r].forEach((p, x) => {
+      if (!(p in palette)) return;
+      const c = palette[p];
+      data.set(
+        [c >> 16, (c >> 8) & 255, c & 255, 255],
+        ((rows.length - y - 1) * 10 + x) * 4,
+      );
+    }),
+  );
+  return pixelTexture(new T.DataTexture(data, 10, rows.length));
+}
+// One owner per world. UVs live on each quad, never on a shared texture.
+export function createAtlasStore(
+  createImage = () => (typeof Image === "undefined" ? null : new Image()),
+) {
+  const entries = new Map(),
+    emergency = emergencyCutout();
+  let disposed = false;
+  function get(url) {
+    if (!url || disposed) return null;
+    let e = entries.get(url);
+    if (!e) {
+      const img = createImage();
+      e = { image: img, texture: null, status: "loading" };
+      entries.set(url, e);
+      if (img) {
+        img.onload = () => {
+          if (!disposed && img.width > 0 && img.height > 0) {
+            e.texture = pixelTexture(new T.Texture(img));
+            e.status = "ready";
+          } else e.status = "error";
+        };
+        img.onerror = () => {
+          e.status = "error";
+        };
+        img.src = url;
+      } else e.status = "error";
+    }
+    return e.texture;
+  }
+  return {
+    get,
+    emergency,
+    entries,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const e of entries.values()) {
+        if (e.image) e.image.onload = e.image.onerror = null;
+        e.texture?.dispose();
+      }
+      emergency.dispose();
+      entries.clear();
+    },
+  };
+}
+const DEFAULT = {
+  cols: 1,
+  rows: 1,
+  scale: 1.85,
+  anchor: [0.5, 1],
+  clips: { idle: { fps: 1, views: { front: { frames: [0] } } } },
+};
+const zero = [0, 0];
+export function createSpriteEntity({
+  catalog,
+  store,
+  base = "civil",
+  groundAt = () => 0,
+}) {
+  const root = new T.Group(),
+    facing = new T.Group(),
+    pose = new T.Group();
+  const quad = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.MeshBasicMaterial({
+      map: store.emergency,
+      alphaTest: 0.42,
+      transparent: false,
+      depthTest: true,
+      depthWrite: true,
+      toneMapped: false,
+    }),
+  );
+  quad.name = "atlas-cutout";
+  root.add(facing);
+  facing.add(pose);
+  pose.add(quad);
+  const contact = new T.Mesh(
+    new T.CircleGeometry(1, 20),
+    new T.MeshBasicMaterial({
+      color: 0x172333,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.34,
+    }),
+  );
+  const ripple = new T.RingGeometry(0.82, 1, 20);
+  const arrow = new T.Shape();
+  arrow.moveTo(0, -1);
+  arrow.lineTo(0.66, 0.38);
+  arrow.lineTo(0, -0.3);
+  arrow.lineTo(-0.66, 0.38);
+  arrow.closePath();
+  const vector = new T.ShapeGeometry(arrow);
+  const locator = new T.Mesh(
+    ripple,
+    new T.MeshBasicMaterial({
+      color: 0x9ae8ed,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+  );
+  root.add(contact, locator);
+  contact.renderOrder = locator.renderOrder = 3;
+  const normal = new T.Vector3(),
+    forward = new T.Vector3(0, 0, 1);
+  const display = {
+    skin: null,
+    clip: null,
+    cell: -1,
+    direction: null,
+    flip: false,
+    fallback: true,
+    marker: "contact",
+  };
+  let lastTexture,
+    lastCols,
+    lastRows,
+    azimuth = 0;
+  function show(def, name, id, texture, options, angle) {
+    const clip = def?.clips?.[name];
+    if (!clip?.views || !texture || !(def.cols > 0 && def.rows > 0))
+      return false;
+    const view = nearestView(clip.views, angle, display.direction),
+      track = clip.views[view];
+    if (!track?.frames?.length) return false;
+    const cell = sampleCell(clip, view, options.seconds ?? 0, options.phase),
+      flip = !!track.flip;
+    if (!Number.isInteger(cell) || cell < 0 || cell >= def.cols * def.rows)
+      return false;
+    if (
+      cell !== display.cell ||
+      flip !== display.flip ||
+      texture !== lastTexture ||
+      lastCols !== def.cols ||
+      lastRows !== def.rows
+    ) {
+      const uv = quad.geometry.attributes.uv;
+      const cx = cell % def.cols,
+        cy = Math.floor(cell / def.cols),
+        du = 0.5 / texture.image.width,
+        dv = 0.5 / texture.image.height;
+      const l = cx / def.cols + du,
+        r = (cx + 1) / def.cols - du,
+        top = 1 - cy / def.rows - dv,
+        bottom = 1 - (cy + 1) / def.rows + dv;
+      uv.setXY(0, flip ? r : l, top);
+      uv.setXY(1, flip ? l : r, top);
+      uv.setXY(2, flip ? r : l, bottom);
+      uv.setXY(3, flip ? l : r, bottom);
+      uv.needsUpdate = true;
+      quad.material.map = lastTexture = texture;
+      lastCols = def.cols;
+      lastRows = def.rows;
+    }
+    const size = (def.scale ?? 1) * (clip.scale ?? 1),
+      anchor = clip.anchor ?? def.anchor ?? DEFAULT.anchor;
+    const offset = track.offset ?? clip.offset ?? def.offset ?? zero;
+    const aspect =
+      texture.image.width / def.cols / (texture.image.height / def.rows);
+    const stretch = options.stretch ?? 1;
+    pose.scale.set(
+      (size * aspect) / stretch,
+      size * stretch * (options.foreshorten ?? 1),
+      1,
+    );
+    quad.position.set(
+      flip ? anchor[0] - 0.5 : 0.5 - anchor[0],
+      anchor[1] - 0.5,
+      0,
+    );
+    pose.position.set(offset[0], (options.bob ?? 0) + offset[1], 0);
+    pose.rotation.z = options.lean ?? 0;
+    Object.assign(display, {
+      skin: id,
+      clip: name,
+      cell,
+      direction: view,
+      flip,
+      fallback: id !== options.skin || name !== options.clip,
+    });
+    return true;
+  }
+  function update(body, camera, options) {
+    root.position.set(body.x, body.y, body.z);
+    const dx = camera.position.x - body.x,
+      dz = camera.position.z - body.z;
+    if (dx * dx + dz * dz > 0.015) azimuth = Math.atan2(dx, dz);
+    facing.quaternion.copy(camera.quaternion);
+    const angle = (body.yaw ?? 0) - azimuth;
+    const def = catalog[options.skin],
+      tex = store.get(def?.url);
+    if (
+      !show(def, options.clip, options.skin, tex, options, angle) &&
+      !show(def, "idle", options.skin, tex, options, angle)
+    ) {
+      const fallback = catalog[base],
+        tex = store.get(fallback?.url);
+      if (
+        !show(fallback, options.clip, base, tex, options, angle) &&
+        !show(fallback, "idle", base, tex, options, angle)
+      )
+        show(DEFAULT, "idle", "embedded", store.emergency, options, angle);
+    }
+    const medium = options.medium ?? "land",
+      water = medium === "water",
+      orbital = medium === "space";
+    const floor = groundAt(body.x, body.z, body.y + 0.25),
+      gap = Math.max(0, body.y - floor);
+    contact.visible = !water && !orbital && medium !== "boat" && gap < 12;
+    if (contact.visible) {
+      const d = 0.24,
+        slope = (n) => Math.max(-1, Math.min(1, n / (2 * d)));
+      normal
+        .set(
+          -slope(
+            groundAt(body.x + d, body.z, body.y + 0.25) -
+              groundAt(body.x - d, body.z, body.y + 0.25),
+          ),
+          1,
+          -slope(
+            groundAt(body.x, body.z + d, body.y + 0.25) -
+              groundAt(body.x, body.z - d, body.y + 0.25),
+          ),
+        )
+        .normalize();
+      contact.quaternion.setFromUnitVectors(forward, normal);
+      contact.position.set(0, floor - body.y + 0.034, 0);
+      const radius = (options.radius ?? 0.47) * (1 + gap * 0.035);
+      contact.scale.set(radius, radius * 0.83, 1);
+      contact.material.opacity = 0.38 * (1 - gap / 12);
+    }
+    locator.visible = water || orbital || medium === "air";
+    if (locator.visible) {
+      locator.position.y =
+        water && body.mode === "NADO" ? -body.y + 0.055 : water ? -0.05 : -0.18;
+      locator.geometry = water ? ripple : vector;
+      locator.rotation.set(-Math.PI / 2, water ? 0 : body.yaw, 0, "YXZ");
+      locator.scale.set(
+        0.49,
+        water ? 0.57 : 0.6 + Math.min(0.65, (body.speed || 0) * 0.015),
+        1,
+      );
+      locator.material.color.setHex(
+        water ? 0x88e4e9 : orbital ? 0xbcaaff : 0x9bf5ca,
+      );
+    }
+    display.marker = locator.visible
+      ? water
+        ? body.mode === "NADO"
+          ? "waterline"
+          : "depth"
+        : "vector"
+      : contact.visible
+        ? "contact"
+        : "deck";
+    return display;
+  }
+  function dispose() {
+    root.removeFromParent();
+    ripple.dispose();
+    vector.dispose();
+    for (const m of [quad, contact, locator]) {
+      if (m !== locator) m.geometry.dispose();
+      m.material.dispose();
+    }
+  }
+  return { root, quad, contact, locator, display, update, dispose };
+}

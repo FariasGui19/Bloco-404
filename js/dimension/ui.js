@@ -54,6 +54,10 @@ export function initDimensionModule({
       // Presets curtos: passo do operador, pilar ativado e âncora estável.
       const presets = {
         step: { base: 96, top: 62, gain: 0.012, hz: 0.16, voices: 1, type: "triangle" },
+        transform: { base: 165, top: 810, gain: .025, hz: .64, voices: 2, type: "triangle" },
+        revert: { base: 620, top: 145, gain: .02, hz: .55, voices: 2, type: "sine" },
+        scan: { base: 460, top: 700, gain: .019, hz: .25, voices: 1, type: "sine" },
+        skill: { base: 210, top: 82, gain: .021, hz: .22, voices: 2, type: "triangle" },
         pillar: { base: 320, top: 640, gain: 0.028, hz: 0.7, voices: 2, type: "sine" },
         anchor: { base: 180, top: 720, gain: 0.032, hz: 1.2, voices: 3, type: "sine" },
         rupture: { base: 110, top: 440, gain: 0.035, hz: 1.4, voices: 3, type: "sine" },

@@ -1,0 +1,246 @@
+// Contrato do renderizador: célula 0 no alto/esquerda, âncora medida a partir
+// do alto. Direções descrevem o que o observador vê, não os eixos do mapa.
+import { NUCLEO_FORMS } from "../data/nucleo-forms.js";
+import { STRIPS } from "./sprite-strips.js";
+import { TRANSFORM_SHEETS } from "../data/transform-animation.js";
+
+export const SPRITE_CATALOG = {};
+for (const [skin, { cols, rows, strips }] of Object.entries(STRIPS)) {
+  const frame = (name, ...indices) => {
+    const [start, count] = strips[name] ?? [0, 0];
+    return {
+      frames: (indices.length
+        ? indices
+        : Array.from({ length: count }, (_, i) => i)
+      )
+        .filter((i) => i >= 0 && i < count)
+        .map((i) => start + i),
+    };
+  };
+  // Uma esquerda desenhada explicitamente ganha do espelhamento automático.
+  function clip(fps, views, options = {}) {
+    views = { ...views };
+    for (const [right, left] of [
+      ["right", "left"],
+      ["frontRight", "frontLeft"],
+      ["backRight", "backLeft"],
+    ]) {
+      if (views[right] && !views[left])
+        views[left] = { ...views[right], flip: true };
+    }
+    return { fps, views, ...options };
+  }
+  const one = (name, ...indices) => clip(7, { front: frame(name, ...indices) });
+  const views = (name) => ({
+    front: frame(name, 0),
+    right: frame(name, 1),
+    back: frame(name, 2),
+  });
+  const stripsFor = (name) => ({
+    front: frame(name + "-front"),
+    right: frame(name + "-right"),
+    back: frame(name + "-back"),
+  });
+  const join = (...tracks) => ({ frames: tracks.flatMap((t) => t.frames) });
+  const clips = {};
+  if (skin === "nexo") {
+    clips.idle = clip(1, { ...views("views"), left: frame("views", 3) });
+    clips.wave = one("gestures", 0);
+    clips.tablet = clip(1, {
+      ...clips.idle.views,
+      right: frame("gestures", 1),
+      frontRight: frame("gestures", 1),
+    });
+  } else if (skin === "civil") {
+    clips.idle = clip(1, views("views"));
+    const walking = {};
+    for (const [dir, i] of [
+      ["front", 0],
+      ["right", 1],
+      ["back", 2],
+    ])
+      walking[dir] = join(frame("views", i), frame("steps", i));
+    clips.walk = clip(6, walking);
+    clips.boost = clip(11, walking);
+    clips.swim = clip(3.8, { right: frame("stroke") });
+    clips.hover = clip(4, {
+      front: frame("hover-front"),
+      back: frame("hover-back"),
+      right: frame("views", 1),
+    });
+    const glide = {
+      front: frame("glide-front"),
+      back: frame("glide-back"),
+      right: { ...frame("stroke"), offset: [0, 0.6] },
+    };
+    clips.flight = clip(4.5, glide);
+    clips.boostFlight = clip(8, {
+      ...glide,
+      right: { ...frame("stroke", 0, 0, 1), offset: [0, 0.6] },
+    });
+    clips.select = one("bracelet", 0, 1, 1, 0);
+    clips.interact = one("echo", 0, 1, 0);
+    clips.bracelet = one("bracelet");
+    clips.pulse = one("pulse");
+    clips.scan = one("echo");
+    clips.signature = one("pulse", 0, 1, 2, 2, 3);
+  } else {
+    const veloz = skin === "forma_veloz",
+      brute = skin === "forma_bruta";
+    const walk = stripsFor("walk"),
+      hit = stripsFor("hit");
+    if (["bio_forja", "dominio"].includes(skin))
+      walk.front = frame("walk-front", 0, 1, 0, 1);
+    if (veloz) {
+      // Na faixa traseira 0/2 são a vista axial; 1/3 mostram o flanco direito.
+      walk.back = frame("walk-back", 0, 2);
+      walk.backRight = frame("walk-back", 1, 3);
+      walk.back.fps = walk.backRight.fps = 3.5;
+      walk.right.fps = 10.5;
+    }
+    clips.walk = clip(veloz ? 7 : brute ? 6.6 : 6, walk);
+    clips.hit = clip(9, hit);
+    clips.idle = clip(
+      1,
+      veloz
+        ? Object.fromEntries(
+            Object.entries(walk).map(([k, t]) => [
+              k,
+              { frames: [t.frames[0]] },
+            ]),
+          )
+        : views("views"),
+    );
+    if (brute) {
+      // A marreta acompanha a mão: a folha parada tem os dois perfis desenhados.
+      clips.idle.views.left = frame("views", 3);
+      clips.idle.views.frontRight = frame("walk-right", 3);
+      clips.idle.views.frontLeft = {
+        ...clips.idle.views.frontRight,
+        flip: true,
+      };
+    }
+    clips.signature = one("signature");
+    clips.transform = one(veloz || brute ? "shift" : "transform");
+    clips.boost = clip(11, veloz ? { ...walk, right: frame("bound") } : walk);
+    if (veloz || brute) {
+      // Não substituir a criatura por um humano ao tirar os pés do chão.
+      clips.flight = clip(4, {
+        front: frame("hit-front", 0, 1),
+        right: veloz ? frame("bound", 1, 2) : frame("walk-right", 1, 2),
+        back: frame("hit-back", 0, 1),
+      });
+      clips.boostFlight = clip(9, {
+        front: frame("hit-front", 1, 2),
+        right: veloz ? frame("bound") : frame("hit-right", 1, 2),
+        back: frame("hit-back", 1, 2),
+      });
+      clips.swim = clip(4.5, {
+        ...walk,
+        right: veloz ? frame("bound") : walk.right,
+      });
+      clips.scan = clip(4, {
+        front: frame("hit-front", 0, 1, 1, 0),
+        back: frame("hit-back", 0, 1, 1, 0),
+        right: frame("hit-right", 0, 1, 1, 0),
+      });
+      clips.pulse = clip(10, {
+        ...hit,
+        right: veloz ? frame("bound") : hit.right,
+      });
+    } else {
+      clips.swim = clip(4, { right: frame("stroke") });
+      if (skin === "bio_forja") {
+        clips.pulse = clips.boost = one("boost");
+        clips.scan = one("diagnose");
+      } else if (skin === "mare") {
+        const rear = join(frame("stroke-quarter"), frame("stroke-quarter-b"));
+        clips.swim = clip(3.5, { right: frame("stroke"), backRight: rear });
+        clips.dive = clip(3, { right: frame("dive"), backRight: rear });
+        clips.tread = clip(2, {
+          back: { ...frame("tread-back"), offset: [0, -1.2] },
+          front: { ...frame("views", 0), offset: [0, -1.2] },
+          right: frame("stroke", 1),
+        });
+        clips.surge = clip(7, { right: frame("surge"), backRight: rear });
+        clips.pulse = clips.boost = clip(8, {
+          right: frame("boost"),
+          back: frame("boost-back"),
+        });
+        clips.scan = one("sonar");
+      } else {
+        // R do Domínio não é um filme de quatro quadros. Sustentar a postura escolhida.
+        const ward = (idle, rune) =>
+          join(
+            frame("views", idle),
+            frame("read-views", rune, rune, rune),
+            frame("views", idle),
+          );
+        clips.scan = clip(5, {
+          front: ward(0, 0),
+          back: ward(2, 1),
+          left: ward(3, 2),
+          right: { ...ward(3, 2), flip: true },
+        });
+        clips.pulse = clips.hit;
+      }
+    }
+    clips.select = clips.scan;
+    clips.interact = clip(
+      3,
+      Object.fromEntries(
+        Object.entries(hit).map(([k, t]) => [
+          k,
+          { frames: [t.frames[0], t.frames[1], t.frames[0]] },
+        ]),
+      ),
+    );
+  }
+  if (clips.walk) {
+    const airborne = (phase) =>
+      clip(
+        1,
+        Object.fromEntries(
+          Object.entries(clips.walk.views).map(([d, t]) => [
+            d,
+            { ...t, frames: [t.frames[phase % t.frames.length]] },
+          ]),
+        ),
+      );
+    clips.rise = airborne(1);
+    clips.fall = airborne(0);
+  }
+  SPRITE_CATALOG[skin] = {
+    url: new URL(
+      `../../assets/sprites/limiar-entidades/${skin}.png`,
+      import.meta.url,
+    ).href,
+    cols,
+    rows,
+    scale: skin === "forma_bruta" ? 3.55 : skin === "forma_veloz" ? 2.25 : 2.9,
+    anchor: [0.5, 116 / 128],
+    offset: [0, 0],
+    clips,
+  };
+}
+
+// [first J, second J, L, effect]. L shares the native Q cost/cooldown, not a new unlock.
+export const ABILITY_ART = {
+  forma_veloz: ["pulse", "hit", "signature", "pulse"],
+  pancada_quebra: ["hit", "hit", "signature", "impact"],
+  bio_dash: ["pulse", "hit", "signature", "jets"],
+  golpe_ruptura: ["hit", "hit", "signature", "blade"],
+  passo_corrente: ["pulse", "hit", "signature", "bolt"],
+  eco_scan: ["scan", "scan", "scan", "echo"],
+  bio_diagnostic: ["scan", "scan", "scan", "link"],
+  postura_dominio: ["scan", "scan", "scan", "ward"],
+  senso_corrente: ["scan", "scan", "scan", "tide"],
+};
+export function operatorSkin(progress, player) {
+  if (progress.archetype === "nucleo_dez_forma")
+    return Object.hasOwn(NUCLEO_FORMS, player.nucleoForm)
+      ? player.nucleoForm
+      : "civil";
+  const suit = TRANSFORM_SHEETS[progress.archetype]?.suit;
+  return suit && player.equippedSuit === suit ? suit : "civil";
+}

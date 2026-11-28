@@ -1,5 +1,9 @@
 // Adapter to existing archetype IDs and form rules. No map gates, damage to 2D
 // enemies or new progression: Limiar remains an exploration sandbox.
+import {
+  TRANSFORM_DURATION,
+  TRANSFORM_SHEETS,
+} from "../data/transform-animation.js";
 import { ARCHETYPE_KITS } from "../data/archetype-kits.js";
 import { NUCLEO_FORMS, getSelectedNucleoForm } from "../data/nucleo-forms.js";
 import {
@@ -69,8 +73,16 @@ const PROFILES = {
 };
 export function createOperatorActions(state, notify = () => {}) {
   let selected = null,
-    sequence = 0;
+    sequence = 0,
+    serial = 0;
   const action = { remaining: 0, duration: 1, id: null };
+  function begin(values) {
+    Object.assign(
+      action,
+      { variant: 0, serial: ++serial, archetype: state.progress.archetype },
+      values,
+    );
+  }
   const available = () =>
     Object.values(NUCLEO_FORMS).filter((f) =>
       isToolAvailable(
@@ -82,7 +94,7 @@ export function createOperatorActions(state, notify = () => {}) {
   function select() {
     if (state.progress.archetype !== "nucleo_dez_forma") {
       if (action.remaining <= 0 || action.id === "select")
-        Object.assign(action, {
+        begin({
           id: "select",
           duration: 0.65,
           remaining: 0.65,
@@ -96,7 +108,7 @@ export function createOperatorActions(state, notify = () => {}) {
       forms[(forms.findIndex((f) => f.id === selected) + 1) % forms.length]
         ?.id ?? null;
     if (action.remaining <= 0 || action.id === "select")
-      Object.assign(action, {
+      begin({
         id: "select",
         duration: 0.55,
         remaining: 0.55,
@@ -108,20 +120,32 @@ export function createOperatorActions(state, notify = () => {}) {
   }
   function transform() {
     const { progress, player } = state;
-    const previous = player.nucleoForm ?? null;
-    const returning = !!(previous || player.equippedSuit);
+    if (
+      action.archetype === progress.archetype &&
+      action.id === "transform" &&
+      action.remaining > 0
+    )
+      return false;
+    const x10 = progress.archetype === "nucleo_dez_forma";
+    const suit = TRANSFORM_SHEETS[progress.archetype]?.suit;
+    const previous = x10
+      ? (player.nucleoForm ?? null)
+      : suit && player.equippedSuit === suit
+        ? suit
+        : null;
+    const returning = !!previous;
     const ok =
       progress.archetype === "nucleo_dez_forma"
         ? toggleNucleoForm(progress, player, selected)
         : toggleArchetypeSuit(progress, player);
     if (ok)
-      Object.assign(action, {
+      begin({
         id: "transform",
         returning,
         from: previous,
-        to: player.nucleoForm ?? null,
-        duration: 1.05,
-        remaining: 1.05,
+        to: (x10 ? player.nucleoForm : player.equippedSuit) ?? null,
+        duration: TRANSFORM_DURATION,
+        remaining: TRANSFORM_DURATION,
       });
     notify(
       ok
@@ -172,7 +196,7 @@ export function createOperatorActions(state, notify = () => {}) {
     player.ability.cooldowns[id] = p.cooldown;
     const variant =
       slot === "signature" ? 2 : slot === "primary" ? sequence++ % 2 : 0;
-    Object.assign(action, {
+    begin({
       id,
       variant,
       duration: p.duration,
@@ -194,7 +218,7 @@ export function createOperatorActions(state, notify = () => {}) {
     available,
     presentInteraction() {
       if (action.remaining > 0) return false;
-      Object.assign(action, { id: "interact", duration: 0.7, remaining: 0.7 });
+      begin({ id: "interact", duration: 0.7, remaining: 0.7 });
       return true;
     },
     select,
@@ -218,10 +242,10 @@ export function createOperatorActions(state, notify = () => {}) {
       const before = p.nucleoForm;
       updateNucleoForm(state.progress, p, dt, true);
       if (before !== p.nucleoForm)
-        Object.assign(action, {
+        begin({
           id: "transform",
-          duration: 1.05,
-          remaining: 1.05,
+          duration: TRANSFORM_DURATION,
+          remaining: TRANSFORM_DURATION,
           returning: true,
           from: before,
           to: p.nucleoForm ?? null,

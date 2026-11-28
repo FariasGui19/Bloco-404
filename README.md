@@ -16,11 +16,14 @@ O jogo isométrico continua intacto. Após escolher seu arquétipo, use o botão
 **◇ 3D // SETOR LIMIAR** para experimentar a ruptura dimensional e o setor
 aberto em Three.js local. **Esc** retorna ao mesmo ponto do 2D.
 
-Há voo do Núcleo X10 (**F**, espaço/Ctrl, Shift para turbo), mergulho da Maré
-Astral, plataformas, escalada, barco pilotável, farol e Núcleo de Âncora.
-Para experimentar os quatro modelos sem save, abra
-[`docs/setor-limiar-3d.html`](docs/setor-limiar-3d.html).
-[Arquitetura, controles, limites e validação](docs/evolucao-dimensional.md).
+O operador, as duas formas do X10, os trajes e NEXO-04 usam **sprites direcionais no mundo 3D**.
+Há voo do Núcleo X10 (**F**, espaço/Ctrl, Shift para turbo), órbita navegável acima de 96 m,
+mergulho livre da Maré Astral, plataformas, escalada, barco pilotável, farol e Núcleo de Âncora.
+[Como jogar, registrar sprites/formas/habilidades e testar](docs/limiar-entidades-orbita.md) · [Foco 1: antes/depois no jogo e escala das formas](docs/limiar-sprites-foco-1.md).
+No [laboratório sem save](docs/setor-limiar-3d.html), **ENTRAR** abre o mundo jogável;
+**GALERIA 3B.2** preserva os modelos esculpidos históricos.
+
+Etapas anteriores: [arquitetura, controles e validação](docs/evolucao-dimensional.md).
 A [lapidação ambiental 01](docs/limiar-base-ambiental-01.md) traz materiais de
 terreno, água e atmosfera reutilizáveis, preservando o relevo e os controles.
 O [Passo 2 — estruturas e marcos](docs/limiar-estruturas-02.md) refina os POIs,
@@ -42,6 +45,10 @@ J alterna ações e L oferece uma variação do poder nativo, sem novos desbloqu
 
 O [Morfador Mestre 3D](docs/limiar-morfador-mestre.md) permite trocar arquétipos,
 trajes e formas ao vivo em uma sessão criativa isolada do save (painel DEV / F8).
+
+## Maré Cromática — Baía de Quarentena
+
+Na Fenda, depois de estabilizar a âncora da incursão, escolha **Examinar o outro lado**. No píer da Baía, siga o cabo da Estrutura Húmida e use **E** no equipamento âmbar. **M** abre a carta do circuito. [Percurso, retomada e retorno ao Limiar](docs/mare-missao-lote13.md).
 
 ## Testes
 

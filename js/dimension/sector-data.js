@@ -1,3 +1,4 @@
+import { ORBIT } from "./orbit-zone.js";
 import { createSectorLayout, createCollisionIndex } from "./sector-layout.js";
 // Setor Limiar: coordenadas em metros; Y é vertical (convenção Three.js).
 // Sem DOM/WebGL: a física e o terreno usam os mesmos dados determinísticos.
@@ -6,7 +7,7 @@ export const SECTOR = Object.freeze({
   chunk: 32,
   step: 2,
   sea: 0,
-  ceiling: 90,
+  ceiling: ORBIT.ceiling,
   spawn: { x: 0, z: 24 },
   anchor: { x: 22, z: -28 },
   lighthouse: { x: 40, z: -21 },

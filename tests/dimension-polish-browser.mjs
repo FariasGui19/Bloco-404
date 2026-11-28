@@ -25,7 +25,7 @@ assert.equal(await page.locator('.nucleo-card.locked').count(),1);
 await page.waitForFunction(()=>!document.querySelector('.dimension-nucleo [data-spatial-key="KeyT"]').disabled,null,{timeout:60000});
 await page.locator('.dimension-nucleo [data-spatial-key="KeyT"]').click();
 await page.waitForFunction(()=>!!window.labDimension.runtime.operator.root.userData.identity.form,null,{timeout:60000});
-assert.match(await page.locator('.nucleo-state').innerText(),/ATIVA/);
+await page.waitForFunction(()=>document.querySelector('.nucleo-state').textContent.includes('ATIVA'));
 await page.screenshot({path:'.qa/polish-hud-active.png'});
 await page.waitForFunction(()=>!document.querySelector('.dimension-nucleo [data-spatial-key="KeyT"]').disabled,null,{timeout:60000});
 await page.locator('.dimension-nucleo [data-spatial-key="KeyT"]').click();
@@ -38,8 +38,9 @@ for(const id of ['motor_bio_forja','mare_astral','lamina_dominio_anciao']) {
  await page.waitForFunction(()=>!document.querySelector('.dimension-nucleo')?.offsetParent,null,{timeout:10000}).catch(()=>{});
  assert.equal(await page.locator('.dimension-nucleo').isVisible(),false);
  assert.equal(await page.evaluate(()=>window.labDimension.runtime.operator.root.userData.identity.clothing),'civilian');
+ await page.waitForFunction(()=>window.labDimension.runtime.actions.action.remaining===0);
  await page.locator('.dimension-viewport canvas').focus(); await page.keyboard.press('t');
- await page.waitForFunction(()=>window.labDimension.runtime.operator.root.userData.identity.clothing!=='civilian',null,{timeout:60000});
+ await page.waitForFunction(()=>window.labDimension.runtime.operator.display.skin!=='civil' && window.labDimension.runtime.operator.display.clip==='idle' && window.labDimension.runtime.actions.action.remaining===0,null,{timeout:60000});
  await page.keyboard.press('t');
  await page.waitForFunction(()=>window.labDimension.runtime.operator.root.userData.identity.clothing==='civilian',null,{timeout:60000});
 }

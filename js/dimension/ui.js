@@ -1,3 +1,5 @@
+import { BRACELET_DIAL } from "./bracelet-dial.js";
+import { SPATIAL_SECTORS } from "./sector-registry.js";
 import { createRuptureBridge, RUPTURE_ID, requestRupture, canRequestRupture } from "./rupture.js";
 import { MARE_MISSION } from './mare-mission-model.js';
 import { DimensionManager } from "./dimension-manager.js";
@@ -10,13 +12,14 @@ export function initDimensionModule({
   save,
   canvas,
   developerTools = false,
+  sectors = SPATIAL_SECTORS,
 }) {
-  const style = document.createElement("link");
-  style.rel = "stylesheet";
-  style.href = new URL("../../css/dimension.css", import.meta.url).href;
-  const fieldStyle = document.createElement("link");
-  fieldStyle.rel="stylesheet"; fieldStyle.href=new URL("../../css/limiar-field.css",import.meta.url).href;
-  document.head.append(style,fieldStyle);
+  for (const file of ["dimension", "limiar-field", "field-codex"]) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = new URL(`../../css/${file}.css`, import.meta.url).href;
+    document.head.append(link);
+  }
   const entry = document.createElement("button");
   entry.id = "dimension-entry";
   entry.type = "button";
@@ -27,17 +30,24 @@ export function initDimensionModule({
   const root = document.createElement("section");
   root.id = "dimension-root";
   root.hidden = true;
-  root.setAttribute("aria-label", "Setor Limiar — evolução dimensional");
+  root.setAttribute("aria-label", "Campo tridimensional");
   root.innerHTML = `<div class="dimension-viewport"></div><div class="dimension-scanlines" aria-hidden="true"></div>
- <header class="dimension-header"><div class="field-brand"><i aria-hidden="true">◇</i><div><small>B404 / CARTOGRAFIA</small><b>Setor Limiar</b></div></div><div class="dimension-settings"><details class="field-help"><summary aria-label="Controles e telemetria">? <span>Guia</span></summary><article><b>Controles de campo</b><p>WASD · mover<br>Arraste · orbitar / roda · zoom<br>Espaço · pular / Shift · impulso<br>E · interagir / Q · mirar âncora<br>X · ataque básico</p><p class="dimension-capability"></p><p class="dimension-actions"></p><hr><span class="dimension-heading"></span><p class="dimension-flight"></p><small class="dimension-performance"></small></article></details><button class="dimension-sound" type="button" aria-pressed="false">ÁUDIO: OFF</button><label><select class="dimension-quality" aria-label="Resolução 3D"><option value="0.6">60%</option><option value="0.85" selected>85%</option><option value="1">100%</option></select></label><button class="dimension-exit" type="button">ESC · 2D</button></div></header>
- <aside class="dimension-status"><div class="field-vital-row"><img class="dimension-portrait" alt="Retrato do operador" width="44" height="44"><div class="dimension-status-text"><small class="dimension-level"></small><strong class="dimension-suit"></strong><span class="field-active"></span></div></div><div class="dimension-vitals"><span class="field-health"></span> <span class="field-energy"></span></div><div class="field-bars" aria-hidden="true"><i></i><i></i></div></aside>
- <aside class="dimension-navigation" aria-label="Carta local"><canvas class="dimension-map" width="144" height="144" aria-label="Carta dos marcos do setor e posição do operador"></canvas><div class="dimension-trail"><span class="dimension-trail-label">TRILHA DO LIMIAR</span><div class="dimension-trail-track" aria-hidden="true"></div><span class="dimension-trail-next"></span></div><div class="dimension-landmark-list" aria-label="Marcos do setor"></div></aside>
- <div class="dimension-rupture" role="status"><small>FREQUÊNCIA 66.6 // DESCOMPRESSÃO</small><strong>CONTENÇÃO DIMENSIONAL ROMPIDA</strong><span>ESPAÇO TRIDIMENSIONAL DESBLOQUEADO</span></div>
+ <header class="dimension-header"><div class="field-brand"><i aria-hidden="true">◇</i><div><small>B404 / CARTOGRAFIA</small><b>Campo dimensional</b></div></div><div class="dimension-settings"><details class="field-help"><summary aria-label="Controles e telemetria">? <span>Guia</span></summary><article><b>Controles de campo</b><p>WASD · mover<br>Arraste · orbitar / roda · zoom<br>Espaço · pular / Shift · impulso<br>E · interagir / Q · mirar referência<br>X · ataque básico</p><p class="dimension-capability"></p><p class="dimension-actions"></p><hr><span class="dimension-heading"></span><p class="dimension-flight"></p><small class="dimension-performance"></small></article></details><button class="dimension-sound" type="button" aria-pressed="false">ÁUDIO: OFF</button><label><select class="dimension-quality" aria-label="Resolução 3D"><option value="0.6">60%</option><option value="0.85" selected>85%</option><option value="1">100%</option></select></label><button class="dimension-exit" type="button">ESC · 2D</button></div></header>
+ <aside class="dimension-status"><div class="field-vital-row"><img class="dimension-portrait" src="${new URL("../../assets/sprites/operador/operador-neutro.png", import.meta.url).href}" alt="Retrato do operador" width="44" height="44"><div class="dimension-status-text"><small class="dimension-level"></small><strong class="dimension-suit"></strong><span class="field-active"></span></div></div><div class="dimension-vitals"><span class="field-health"></span> <span class="field-energy"></span></div><div class="field-bars" aria-hidden="true"><i></i><i></i></div></aside>
+ <aside class="dimension-navigation" aria-label="Carta local"><canvas class="dimension-map" width="144" height="144" aria-label="Carta dos marcos do setor e posição do operador"></canvas><div class="dimension-trail"><span class="dimension-trail-label">Trilha local</span><div class="dimension-trail-track" aria-hidden="true"></div><span class="dimension-trail-next"></span></div><div class="dimension-landmark-list" aria-label="Marcos do setor"></div><small class="chart-caption" aria-live="polite"></small></aside>
+ <div class="dimension-rupture" role="status"><i class="arrival-seal" aria-hidden="true">${BRACELET_DIAL}</i><small>FREQUÊNCIA 66.6 // DESCOMPRESSÃO</small><strong>CONTENÇÃO DIMENSIONAL ROMPIDA</strong><span>ESPAÇO TRIDIMENSIONAL DESBLOQUEADO</span></div>
  <aside class="dimension-objective"><small>◆ &nbsp; OBJETIVO</small><strong class="field-goal">Localizando baliza…</strong></aside>
  <p class="dimension-notice" role="status" aria-live="polite"></p><div class="dimension-prompt"></div>
  <nav class="field-dock" aria-label="Instrumentos de campo"><button type="button" data-field="cargo" aria-haspopup="dialog"><kbd>I</kbd> Inventário</button><button type="button" data-field="tree" aria-haspopup="dialog"><kbd>P</kbd> Progressão</button><button type="button" data-field="routes" aria-haspopup="dialog"><kbd>M</kbd> Missões</button></nav>
  <nav class="dimension-touch" aria-label="Controles de toque"><div><button data-spatial-key="KeyW">↑</button><button data-spatial-key="KeyA">←</button><button data-spatial-key="KeyS">↓</button><button data-spatial-key="KeyD">→</button></div><div><button data-spatial-key="Space">SUBIR</button><button data-spatial-key="ControlLeft">DESCER</button><button data-spatial-key="KeyF">VOO</button><button data-spatial-key="ShiftLeft">TURBO</button><button data-spatial-key="KeyE">AÇÃO</button></div></nav><nav class="dimension-combat-touch" aria-label="Habilidades e transformação"><button data-spatial-key="KeyX">X · GOLPE</button><button data-spatial-key="KeyJ">J · AÇÃO</button><button data-spatial-key="KeyK">K · LEITURA</button><button data-spatial-key="KeyL">L · ESPECIAL</button><button data-spatial-key="KeyT">T · ATIVAR</button><button data-spatial-key="KeyR">R · FORMA</button></nav>`;
   document.body.append(root);
+  const portrait = root.querySelector(".dimension-portrait");
+  const showPortrait = () => {
+    portrait.dataset.decoded = String(portrait.complete && portrait.naturalWidth > 0);
+  };
+  portrait.addEventListener("load", showPortrait);
+  portrait.addEventListener("error", showPortrait);
+  showPortrait();
   const error = document.createElement("p");
   error.id = "dimension-error";
   error.hidden = true;
@@ -111,7 +121,10 @@ export function initDimensionModule({
           complete: () => { requestRupture(state); save(); },
         });
       }
-      const { createSpatialWorld } = await import("./runtime.js");
+      const [{ createSpatialWorld }, arrival] = await Promise.all([
+        import("./runtime.js"),
+        sectors.enter(options.reason, state),
+      ]);
       ensureHealth(state.player, state.progress);
       root.dataset.narrative = String(options.reason === RUPTURE_ID);
       root.querySelector(".dimension-rupture span").textContent =
@@ -120,6 +133,7 @@ export function initDimensionModule({
           : "ESPAÇO TRIDIMENSIONAL DESBLOQUEADO";
       return createSpatialWorld({
         ...options,
+        ...arrival,
         mount: root,
         sourceCanvas: canvas,
         sound,
@@ -138,10 +152,12 @@ export function initDimensionModule({
         m.mode === "entering",
       );
       if (m.mode === "loading") {
+        root.style.setProperty("--rupture", "1");
+        root.querySelector(".dimension-rupture span").textContent = "AGUARDANDO O SINAL DO OUTRO LADO";
         focusBefore = document.activeElement;
         error.hidden = true;
         root.querySelector(".dimension-rupture strong").textContent =
-          "DESCOMPRIMINDO O SETOR LIMIAR";
+          "SINTONIZANDO COORDENADAS";
       }
       if (m.mode === "entering") {
         root.querySelector(".dimension-rupture strong").textContent =

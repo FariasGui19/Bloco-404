@@ -25,6 +25,7 @@ try {
   const e=async()=>{await page.keyboard.press('e');await page.evaluate(()=>tick())};
   assert.equal(await page.evaluate(()=>manager.runtime.world3d.available),true);
   assert.equal(await read('.mare-next-count'),'0/3');
+  assert.match(await read('.bay-relay'),/X10.*MARÉ ASTRAL.*1\/4.*Q PRONTO/);
   assert.deepEqual(await page.evaluate(()=>lights()),['ffbc59','ed6959','ed6959']);
   await page.keyboard.down('w');await page.evaluate(()=>tick(29));await page.keyboard.up('w');
   assert.equal(await read('aside'),'[E] SINTONIZAR SENSOR COSTEIRO');
@@ -33,6 +34,10 @@ try {
   assert.equal(await read('.mare-next-count'),'1/3');
   assert.deepEqual(await page.evaluate(()=>lights()),['68f3d4','ffbc59','ed6959']);
   assert.match(await read('.mare-message'),/Partida do gerador liberada/);
+  assert.match(await read('.bay-relay'),/2\/4/);
+  const relayClear = () => page.evaluate(()=>document.querySelector('.bay-relay').getBoundingClientRect().bottom <= document.querySelector('.mare-next').getBoundingClientRect().top);
+  assert(await relayClear(),'relé do kit não cobre o objetivo');
+  await page.screenshot({path:'.qa/caderno-baia.png'});
   await page.evaluate(()=>standAt(3)); await e();
   assert.match(await read('aside'),/^ÂNCORA SEM REDE/);
   assert.equal(await page.evaluate(()=>manager.runtime.mission.finished),false);
@@ -44,6 +49,8 @@ try {
   await page.evaluate(()=>{const m=manager.runtime.mission;m.x=16;m.y=22;m.p.elapsed=46;Object.assign(manager.runtime.enemies[0],{x:16,y:21,hp:3,phase:'hunt'});tick()});
   await page.keyboard.press('f');await page.keyboard.press('q');
   assert.ok(await page.evaluate(()=>manager.runtime.enemies[0].hp<3));
+  await page.evaluate(()=>tick());
+  assert.match(await read('.bay-relay'),/Q \d+s/);
   await page.keyboard.press('Escape');await page.evaluate(()=>tick(15));
   assert.equal(await page.locator('.mare-mission').count(),0);
   assert.equal(await page.evaluate(()=>s.progress.dimensionalRupture),undefined);
@@ -81,10 +88,13 @@ try {
   assert.equal(await page.evaluate(()=>s.progress.dimensionalRupture),undefined);
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>enter());assert.equal(await read('.mare-next-count'),'2/3');
+  assert(await relayClear(),'relé e objetivo separados no telefone');
   assert.ok(await page.evaluate(() => {
     const rect = sel => document.querySelector('.mare-mission '+sel).getBoundingClientRect();
     return rect('.mare-move').bottom < rect('.mare-log').top && rect('.mare-look').right <= innerWidth;
   }), 'controles de toque não cobrem o log nem saem da tela');
+  await page.setViewportSize({width:740,height:360});
+  assert(await relayClear(),'relé e objetivo separados em tela baixa');
   await page.evaluate(()=>standAt(1));await e();assert.equal(await read('.mare-next-action'),'ESTABILIZAR ÂNCORA');
   await page.evaluate(()=>standAt(3));await e();await page.keyboard.press('Escape');await page.evaluate(()=>tick(15));
   assert.equal(await page.evaluate(()=>s.progress.mareMission.completed),true,'ESC na vinheta não perde conclusão');

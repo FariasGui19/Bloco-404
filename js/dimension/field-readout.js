@@ -7,7 +7,9 @@ import { getTree } from "../data/archetype-trees.js";
 import { getArchetypeLevel, getArchetypeXp, xpToNext } from "../game/rpg.js";
 import { getMasteryState } from "../game/mastery.js";
 import { listTools } from "../game/tools.js";
-import { getUnlockState } from "../game/unlocks.js";
+import { getUnlockState, describeNextUnlock } from "../game/unlocks.js";
+
+import { systems, anchor } from "./mare-mission-circuit.js";
 
 export const fieldCargo = (p) =>
   listInventory(p).map((id) => ({ id, ...getItem(id) }));
@@ -21,28 +23,11 @@ export function fieldTree(p) {
     mastery: getMasteryState(p),
     tools: listTools(p),
     unlock: getUnlockState(p),
+    nextUnlock: describeNextUnlock(p),
   };
 }
 export function fieldRoutes(progress, wayfinding, c) {
-  const goal = wayfinding.objective(c),
-    stable = !!progress.flags?.dimensionalAnchorStabilized;
-  const routes = [
-    {
-      id: "limiar",
-      title: "Trilha do Limiar",
-      source: "BALIZA LOCAL",
-      complete: stable,
-      description:
-        "Acenda os quatro pilares com E e estabilize o núcleo no cume.",
-      hint: stable
-        ? "Âncora estável · explore o setor"
-        : `${goal.label} · ${Math.round(goal.distance)} m`,
-      lines: [
-        `Pilares acesos · ${wayfinding.progress.lit}/${wayfinding.progress.total}`,
-        `Núcleo · ${stable ? "estável" : "aguardando sintonia"}`,
-      ],
-    },
-  ];
+  const routes = [wayfinding.record(progress, c)];
   const main = progress.activeQuest;
   if (main)
     routes.push({
@@ -54,6 +39,24 @@ export function fieldRoutes(progress, wayfinding, c) {
       hint: main.title ?? "Missão principal",
       lines: [],
     });
+  const bay = progress.mareMission;
+  if (bay && typeof bay === "object") {
+    const data = new Set(Array.isArray(bay.data) ? bay.data : []),
+      count = systems.filter((s) => data.has(s.id)).length,
+      next = systems.find((s) => !data.has(s.id)) ?? anchor;
+    routes.push({
+      id: "baia:h03",
+      source: "BAÍA / H-03",
+      title: "Linha de retorno",
+      description: "Circuito de quarentena da Maré Cromática.",
+      complete: bay.completed === true,
+      hint: next.action,
+      lines: [
+        `Estações sincronizadas · ${count}/${systems.length}`,
+        `Âncora · ${bay.completed ? "estável" : "em contenção"}`,
+      ],
+    });
+  }
   for (const entry of listTrackedQuests(progress)) {
     const q = getQuest(entry.id),
       next = entry.objectives.find((o) => !o.done);

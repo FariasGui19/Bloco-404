@@ -81,8 +81,10 @@ export function createOrbitCamera(camera, solids, floorAt = terrainHeight) {
       target.z + Math.cos(az) * Math.cos(el) * d,
     );
     function clearance(p) {
-      if (c.mode === "SUBMERSO") p.y = Math.min(p.y, -0.37);
-      else if (c.mode === "NADO") p.y = Math.max(0.27, p.y);
+      if (c.mode === "SUBMERSO")
+        p.y = Math.min(p.y, (c.space?.sea ?? 0) - 0.37);
+      else if (c.mode === "NADO")
+        p.y = Math.max((c.space?.sea ?? 0) + 0.27, p.y);
       p.y = Math.max(p.y, floorAt(p.x, p.z) + 0.34);
     }
     obstructed = false;

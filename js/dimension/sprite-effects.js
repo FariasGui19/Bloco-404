@@ -91,7 +91,8 @@ export function createSpriteEffects(scene) {
   let nextRing = 0,
     wakeTime = 0;
   function currents(c, dt, water, aerial, reduced, moving) {
-    const surface = water && c.mode === "NADO" && c.y > -0.85;
+    const surface =
+      water && c.mode === "NADO" && c.y > (c.space?.sea ?? 0) - 0.85;
     wakeTime -= dt;
     if (!reduced && (surface || (aerial && c.boosting)) && wakeTime <= 0) {
       const r = rings[nextRing++ % rings.length],
@@ -102,7 +103,11 @@ export function createSpriteEffects(scene) {
       thrust
         .set(c.travelX ?? c.vx ?? 0, c.vy || 0, c.travelZ ?? c.vz ?? 0)
         .normalize();
-      f.position.set(c.x, surface ? 0.075 : c.y + 0.48, c.z);
+      f.position.set(
+        c.x,
+        surface ? (c.space?.sea ?? 0) + 0.075 : c.y + 0.48,
+        c.z,
+      );
       if (surface) f.rotation.set(-Math.PI / 2, 0, 0);
       else {
         f.position.addScaledVector(thrust, -0.65);

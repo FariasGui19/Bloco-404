@@ -69,9 +69,9 @@ export function createWayfinding({
   group.name = "limiar-wayfinding";
   scene?.add(group);
 
-  const flags = state ? (state.progress.flags ??= {}) : null;
+  let flags = state ? (state.progress.flags ??= {}) : null;
   const saved = Array.isArray(flags?.limiarPylons) ? flags.limiarPylons : [];
-  const lit = new Set(wayfindingProgress(saved).complete ? saved : saved);
+  const lit = new Set(saved);
 
   const stone = new T.MeshLambertMaterial({ color: 0x97a3ad, flatShading: true });
   const stoneDark = new T.MeshLambertMaterial({ color: 0x6d7a86, flatShading: true });
@@ -282,6 +282,19 @@ export function createWayfinding({
     },
     get progress() {
       return progress();
+    },
+    syncSession() {
+      flags = state?.progress.flags ?? null;
+      lit.clear();
+      for (const id of Array.isArray(flags?.limiarPylons)
+        ? flags.limiarPylons
+        : [])
+        lit.add(id);
+      for (const p of pylons) {
+        p.lit = lit.has(p.def.id);
+        applyLook(p);
+      }
+      syncBeam();
     },
     nearest,
     objective,

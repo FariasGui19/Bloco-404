@@ -1,0 +1,82 @@
+// Registro visual portátil. Resolver o ângulo entre TODAS as vistas primeiro:
+// um perfil pintado nunca substitui as costas só por a textura estar pronta.
+import { ATLAS_LAYOUT } from "./sprite-strips.js";
+import { SPRITE_CATALOG } from "./sprite-catalog.js";
+import { MOTION_CATALOG } from "./motion-catalog.js";
+import { PAINTED_STRIPS } from "./painted-strips.js";
+
+const rows = {
+  air: { hover: 0, ascent: 1, descent: 0, flight: 0, boostFlight: 1 },
+  water: { swim: 0, dive: 1, surge: 1 },
+  strike: { basic: 0 },
+};
+const mirror = {
+  right: "left",
+  frontRight: "frontLeft",
+  backRight: "backLeft",
+};
+export function createPoseLibrary({
+  base,
+  motion = {},
+  paintings = {},
+  directory,
+}) {
+  const tracks = {};
+  for (const [page, m] of Object.entries(paintings)) {
+    if (
+      !base[m.skin] ||
+      !rows[m.medium] ||
+      !Number.isInteger(m.rows) ||
+      m.rows < 1 ||
+      !Number.isFinite(m.dy) ||
+      !Number.isFinite(m.fit) ||
+      !(m.fit > 0)
+    )
+      throw Error(`Prancha inválida: ${page}`);
+    const def = {
+      page,
+      url: new URL(page + ".png", directory).href,
+      cols: 8,
+      rows: m.rows,
+      count: m.rows * 8,
+      cellSize: ATLAS_LAYOUT.cell,
+      gutter: ATLAS_LAYOUT.gutter,
+      scale: (ATLAS_LAYOUT.cell / ATLAS_LAYOUT.ppm) * m.fit,
+      anchor: [0.5, ATLAS_LAYOUT.foot / ATLAS_LAYOUT.cell],
+      clips: {},
+    };
+    const owner = (tracks[m.skin] ??= {});
+    for (const [clip, row] of Object.entries(rows[m.medium])) {
+      if (row >= m.rows) throw Error(`Linha ausente: ${page}/${clip}`);
+      const group = (owner[clip] ??= {
+        pages: {},
+        views: {
+          ...base[m.skin].clips[clip]?.views,
+          ...motion[m.skin]?.[clip]?.clips[clip]?.views,
+        },
+      });
+      const frames = Array.from({ length: 8 }, (_, i) => row * 8 + i),
+        views = {};
+      for (const v of m.views ?? [m.view]) {
+        views[v] = { frames, offset: [0, m.dy] };
+        if (m.medium !== "strike") views[v].pivotY = 0.5;
+        if (mirror[v]) views[mirror[v]] = { ...views[v], flip: true };
+      }
+      def.clips[clip] = { fps: 8, views };
+      for (const [v, t] of Object.entries(views)) {
+        group.pages[v] = def;
+        group.views[v] = t;
+      }
+    }
+  }
+  return { base, motion, painted: tracks };
+}
+export const OPERATOR_LIBRARY = createPoseLibrary({
+  base: SPRITE_CATALOG,
+  motion: MOTION_CATALOG,
+  paintings: PAINTED_STRIPS,
+  directory: new URL(
+    "../../assets/sprites/campo-dimensional/",
+    import.meta.url,
+  ),
+});

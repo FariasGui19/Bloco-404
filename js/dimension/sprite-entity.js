@@ -206,14 +206,24 @@ export function createSpriteEntity({
   let lastTexture,
     lastDef,
     azimuth = 0;
-  function show(def, name, id, texture, options, angle) {
+  function show(
+    def,
+    name,
+    id,
+    texture,
+    options,
+    angle,
+    forcedView,
+    phase = options.phase,
+  ) {
     const clip = def?.clips?.[name];
     if (!clip?.views || !texture || !(def.cols > 0 && def.rows > 0))
       return false;
-    const view = nearestView(clip.views, angle, display.direction),
+    const view =
+        forcedView ?? nearestView(clip.views, angle, display.direction),
       track = clip.views[view];
     if (!track?.frames?.length) return false;
-    const cell = sampleCell(clip, view, options.seconds ?? 0, options.phase),
+    const cell = sampleCell(clip, view, options.seconds ?? 0, phase),
       flip = !!track.flip;
     // Slots transparentes no fim da última linha não são frames. Uma resposta
     // HTTP 200 com a folha antiga/em tamanho errado também aciona o fallback.
@@ -269,12 +279,15 @@ export function createSpriteEntity({
       size * stretch * (options.foreshorten ?? 1),
       1,
     );
-    quad.position.set(
-      flip ? anchor[0] - 0.5 : 0.5 - anchor[0],
-      anchor[1] - 0.5,
+    // No ar/água a inclinação gira em torno do peito, não da borda inferior
+    // da célula. O registro físico em repouso fica idêntico.
+    const pivot = track.pivotY ?? anchor[1];
+    quad.position.set(flip ? anchor[0] - 0.5 : 0.5 - anchor[0], pivot - 0.5, 0);
+    pose.position.set(
+      offset[0],
+      (options.bob ?? 0) + offset[1] + (anchor[1] - pivot) * size,
       0,
     );
-    pose.position.set(offset[0], (options.bob ?? 0) + offset[1], 0);
     pose.rotation.z = options.lean ?? 0;
     Object.assign(display, {
       skin: id,
@@ -296,20 +309,82 @@ export function createSpriteEntity({
     const def = catalog[options.skin],
       tex = store.get(def?.url);
     const extra = options.motionPage;
-    const fromExtra =
-      extra &&
+    const painted = options.painted;
+    const dir = painted && nearestView(painted.views, angle, display.direction);
+    const plate = painted?.pages[dir];
+    const fromPainting =
+      plate &&
       show(
-        extra,
+        plate,
         options.clip,
         options.skin,
-        store.get(extra.url),
+        store.get(plate.url),
         options,
         angle,
+        dir,
+        options.phase ?? options.paintPhase,
       );
+    const phase = options.phase ?? (painted ? options.paintPhase : undefined);
     const backup = options.backupClip ?? options.clip;
+    // Propor a direção exata às duas camadas anteriores. Uma faixa nova só
+    // frontal não toma o lugar das costas já desenhadas no atlas da pele.
+    let fromExtra = false,
+      fromBase = false;
+    if (!fromPainting) {
+      const track = extra?.clips[options.clip]?.views[dir];
+      if (extra && (!dir || track))
+        fromExtra = show(
+          extra,
+          options.clip,
+          options.skin,
+          store.get(extra.url),
+          options,
+          angle,
+          dir,
+          phase,
+        );
+      if (!fromExtra)
+        fromBase = show(
+          def,
+          backup,
+          options.skin,
+          tex,
+          options,
+          angle,
+          dir,
+          phase,
+        );
+      // A faixa exata pode estar ausente/em trânsito: tente a vizinha pronta
+      // antes de recuar para repouso ou trocar de aparência.
+      if (dir && !fromExtra && !fromBase) {
+        if (extra && !track)
+          fromExtra = show(
+            extra,
+            options.clip,
+            options.skin,
+            store.get(extra.url),
+            options,
+            angle,
+            undefined,
+            phase,
+          );
+        if (!fromExtra)
+          fromBase = show(
+            def,
+            backup,
+            options.skin,
+            tex,
+            options,
+            angle,
+            undefined,
+            phase,
+          );
+      }
+    }
     if (
+      !fromPainting &&
       !fromExtra &&
-      !show(def, backup, options.skin, tex, options, angle) &&
+      !fromBase &&
       !show(def, "idle", options.skin, tex, options, angle)
     ) {
       const fallback = catalog[base],
@@ -320,8 +395,15 @@ export function createSpriteEntity({
       )
         show(DEFAULT, "idle", "embedded", store.emergency, options, angle);
     }
-    display.page = fromExtra ? extra.page : "base";
-    if (extra && !fromExtra) display.fallback = true;
+    display.page = fromPainting ? plate.page : fromExtra ? extra.page : "base";
+    if (
+      !fromPainting &&
+      (plate ||
+        (extra &&
+          !fromExtra &&
+          (!dir || extra.clips[options.clip]?.views[dir])))
+    )
+      display.fallback = true;
     const medium = options.medium ?? "land",
       water = medium === "water",
       orbital = medium === "space";
@@ -353,7 +435,11 @@ export function createSpriteEntity({
     locator.visible = water || orbital || medium === "air";
     if (locator.visible) {
       locator.position.y =
-        water && body.mode === "NADO" ? -body.y + 0.055 : water ? -0.05 : -0.18;
+        water && body.mode === "NADO"
+          ? (body.space?.sea ?? 0) - body.y + 0.055
+          : water
+            ? -0.05
+            : -0.18;
       locator.geometry = water ? ripple : vector;
       locator.rotation.set(-Math.PI / 2, water ? 0 : body.yaw, 0, "YXZ");
       locator.scale.set(

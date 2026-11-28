@@ -1,23 +1,16 @@
 import { NUCLEO_FORMS, getFormSpeedMultiplier } from "../data/nucleo-forms.js";
-import {
-  SECTOR,
-  clamp,
-  terrainHeight,
-  groundAt,
-  blocked,
-  profileFor,
-} from "./sector-data.js";
-import { ORBIT, orbitBlend } from "./orbit-zone.js";
+import { LIMIAR_SPACE, clamp, profileFor } from "./sector-data.js";
 export class SpatialController {
-  constructor(state) {
+  constructor(state, space = LIMIAR_SPACE, spawn = space.spawn) {
+    this.space = space;
     this.state = state;
-    this.x = SECTOR.spawn.x;
-    this.z = SECTOR.spawn.z;
-    this.y = groundAt(this.x, this.z);
+    this.x = spawn.x;
+    this.z = spawn.z;
+    this.y = spawn.y ?? space.groundAt(this.x, this.z);
     this.vx = 0;
     this.vy = 0;
     this.vz = 0;
-    this.yaw = 0;
+    this.yaw = spawn.yaw ?? 0;
     this.grounded = true;
     this.flying = false;
     this.orbital = false;
@@ -67,12 +60,25 @@ export class SpatialController {
     for (let i = 0; i < n; i++) this.integrate(dt / n, input.keys, yaw, pitch);
   }
   integrate(dt, keys, yaw, pitch) {
+    const {
+      groundAt,
+      terrainHeight,
+      blocked,
+      orbit: zone,
+      extent: edge,
+      sea,
+      ceiling,
+      minY,
+    } = this.space;
     this.time += dt;
     this.actionBoost = Math.max(0, this.actionBoost - dt);
     this.dash = Math.max(0, this.dash - dt);
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     const profile = profileFor(this.state.progress),
-      water = this.y < -0.15 && terrainHeight(this.x, this.z) < -0.7;
+      water =
+        sea != null &&
+        this.y < sea - 0.15 &&
+        terrainHeight(this.x, this.z) < sea - 0.7;
     const swimming = water && !this.flying && !this.boating;
     let forward = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0),
       side = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
@@ -88,10 +94,11 @@ export class SpatialController {
       !this.turboEmpty &&
       energy > 0 &&
       (this.flying || swimming || this.boating);
-    this.orbital =
-      this.flying && this.y >= (this.orbital ? ORBIT.exit : ORBIT.enter);
+    this.orbital = Boolean(
+      zone && this.flying && this.y >= (this.orbital ? zone.exit : zone.enter),
+    );
     this.boosting = boosting;
-    const orbit = this.flying ? orbitBlend(this.y) : 0;
+    const orbit = this.flying && zone ? this.space.orbitBlend(this.y) : 0;
     let speed = this.boating
       ? boosting
         ? 19
@@ -156,18 +163,20 @@ export class SpatialController {
           ? "ÓRBITA"
           : "VOO LIVRE"
         : swimming
-          ? this.y < -1.5
+          ? this.y < sea - 1.5
             ? "SUBMERSO"
             : "NADO"
           : "TERRA";
     if (this.boating) {
-      this.y = 0.65;
+      this.y = sea + 0.65;
       this.vy = 0;
     } else if (this.flying || swimming) {
       // Neutral buoyancy at depth; surface swimmers gently recover their waterline.
       const target =
         verticalInput * (this.flying ? speed * 0.72 : 6) +
-        (swimming && !profile.dive ? clamp((-0.42 - this.y) * 3, -1.5, 2) : 0);
+        (swimming && !profile.dive
+          ? clamp((sea - 0.42 - this.y) * 3, -1.5, 2)
+          : 0);
       this.vy += (target - this.vy) * (1 - Math.exp(-dt * 5));
       this.grounded = false;
     } else this.vy -= 24 * dt;
@@ -175,9 +184,10 @@ export class SpatialController {
     // A órbita abre o horizonte. Descer fora da ilha nunca teleporta o ator:
     // a água exterior é navegável no retorno, dentro do plano marítimo existente.
     const extent =
-      this.orbital || Math.max(Math.abs(this.x), Math.abs(this.z)) > 124
-        ? ORBIT.extent
-        : 124;
+      zone &&
+      (this.orbital || Math.max(Math.abs(this.x), Math.abs(this.z)) > edge)
+        ? zone.extent
+        : edge;
     const startX = this.x,
       startZ = this.z;
     for (const axis of ["x", "z"]) {
@@ -194,7 +204,11 @@ export class SpatialController {
         keys.has("KeyE") && !this.flying && !swimming && !this.boating;
       const step = h - this.y;
       if (this.boating) {
-        if (terrainHeight(x, z) < -0.8 && !blocked(x, 0.65, z))
+        if (
+          sea != null &&
+          terrainHeight(x, z) < sea - 0.8 &&
+          !blocked(x, sea + 0.65, z)
+        )
           this[axis] = next;
         continue;
       }
@@ -223,9 +237,13 @@ export class SpatialController {
       this.travelZ = (this.z - startZ) / dt;
     }
     const oldY = this.y;
-    this.y = clamp(this.y + this.vy * dt, -13, SECTOR.ceiling);
-    if (swimming && this.y > -0.27 && terrainHeight(this.x, this.z) < -0.7) {
-      this.y = -0.27;
+    this.y = clamp(this.y + this.vy * dt, minY, ceiling);
+    if (
+      swimming &&
+      this.y > sea - 0.27 &&
+      terrainHeight(this.x, this.z) < sea - 0.7
+    ) {
+      this.y = sea - 0.27;
       this.vy = Math.min(0, this.vy);
     }
     if (blocked(this.x, this.y, this.z) && this.y > oldY) {
@@ -242,14 +260,15 @@ export class SpatialController {
     if (
       !this.flying &&
       !this.boating &&
-      terrainHeight(this.x, this.z) < -0.7 &&
+      sea != null &&
+      terrainHeight(this.x, this.z) < sea - 0.7 &&
       !profile.dive &&
-      this.y < -0.65
+      this.y < sea - 0.65
     ) {
-      this.y = -0.65;
+      this.y = sea - 0.65;
       this.vy = Math.max(0, this.vy);
     }
-    if (this.y >= SECTOR.ceiling) this.vy = Math.min(0, this.vy);
+    if (this.y >= ceiling) this.vy = Math.min(0, this.vy);
     this.speed = Math.hypot(this.travelX ?? 0, this.travelZ ?? 0, this.vy);
     if (Math.hypot(this.vx, this.vz) > 0.2) {
       const target = Math.atan2(this.vx, this.vz);

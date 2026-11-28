@@ -67,7 +67,7 @@ export function createLimiarProps({
   group.name = "limiar-props";
   scene?.add(group);
 
-  const flags = state ? (state.progress.flags ??= {}) : null;
+  let flags = state ? (state.progress.flags ??= {}) : null;
   const saved = new Set(Array.isArray(flags?.limiarProps) ? flags.limiarProps : []);
 
   // Halo suave: a runa pintada (sigil) é um selo grande; para lanterna e
@@ -247,6 +247,7 @@ export function createLimiarProps({
       prop.root.add(marker);
       prop.marker = marker;
     }
+    if (prop.marker) prop.marker.visible = prop.active;
   }
 
   // Anel de choque: toda interação deixa uma onda visível no chão.
@@ -318,6 +319,18 @@ export function createLimiarProps({
       return interactables.length;
     },
     pulse,
+    syncSession() {
+      flags = state?.progress.flags ?? null;
+      saved.clear();
+      for (const id of Array.isArray(flags?.limiarProps)
+        ? flags.limiarProps
+        : [])
+        saved.add(id);
+      for (const p of props) {
+        p.active = saved.has(p.def.id);
+        applyLook(p);
+      }
+    },
     nearest,
     activate,
     interact(c) {

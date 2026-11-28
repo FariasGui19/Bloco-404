@@ -4,7 +4,7 @@ No jogo, entre por **◇ 3D // SETOR LIMIAR** ou pela ruptura normal. Para testa
 
 **Contrato de arte vigente:** [Foco 1 — comparação no jogo, contagens e estatura de cada forma](limiar-sprites-foco-1.md).
 
-**Etapa jogável seguinte:** [voo, nado, básico X e instrumentos I/P/M](limiar-movimento-e-campo.md).
+**No jogo atual:** [dez pranchas, bracelete, Códex e contrato dos setores](limiar-caderno-de-campo.md). As [folhas de movimento anteriores](limiar-movimento-e-campo.md) continuam disponíveis para a mesma pele.
 
 ## O que experimentar
 
@@ -18,6 +18,8 @@ No jogo, entre por **◇ 3D // SETOR LIMIAR** ou pela ruptura normal. Para testa
 | Local | Responsabilidade |
 |---|---|
 | `assets/sprites/limiar-entidades/*.png` | Sete atlas RGBA **de base**: `civil`, `forma_veloz`, `forma_bruta`, `bio_forja`, `dominio`, `mare`, `nexo`. Células de 256 px, guarda de 16 px e apoio em (128,228). O runtime não carrega modelos externos nem as folhas de referência grandes. |
+| `tools/preparar-pranchas-campo.py` / `js/dimension/pose-library.js` | Dez páginas pintadas para ângulos específicos. Registro por pele/clipe/vista; os ângulos restantes usam o catálogo de movimento ou a base. |
+| `js/dimension/sector-registry.js` / `js/dimension/sectors/limiar.js` | Motivo de viagem → setor e origem. O descritor injeta terreno, cena, estações, Diário e biblioteca visual. Não inicializa missões ao consultar elegibilidade. |
 | `tools/preparar-movimento-limiar.py` / `js/dimension/motion-catalog.js` | Duas páginas opcionais (`vetor.png`, `corrente.png`), índices locais à página e fallback no atlas base da mesma identidade. `--check` verifica pixels e registro. |
 | `tools/preparar-atlas-limiar.py` | Receita offline (Python + Pillow, NumPy e SciPy). Lê as fichas do jogador/NEXO e as fontes de Bruta, Veloz, Bio e Maré em `assets/source-art/`. Gera os sete PNGs e `js/dimension/sprite-strips.js`. Use `--check` para verificar sem gravar. |
 | `js/dimension/sprite-catalog.js` | Registro `SPRITE_CATALOG`: URL, grade, contagem válida, compensação de escala por faixa, âncora, offset, FPS, vistas e células por clipe. `ABILITY_ART[idNativo]` escolhe as duas variantes J, o L e a resposta 3D. O kit e os gates continuam em `js/data/` e `js/dimension/operator-actions.js`. |

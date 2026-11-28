@@ -212,7 +212,8 @@ else {
     await p.waitForFunction(
       () =>
         r.operator.display.clip === "ascent" &&
-        r.operator.display.page === "vetor",
+        r.operator.display.page === "voo-lastro" &&
+        r.operator.display.cell >= 8,
     );
     await p.keyboard.up("Space");
     await p.keyboard.down("d");
@@ -220,6 +221,7 @@ else {
     await p.waitForFunction(
       () =>
         r.operator.display.clip === "boostFlight" &&
+        r.operator.display.page === "voo-vetor" &&
         r.operator.effects.wake.visible &&
         r.operator.display.direction === "right",
     );
@@ -247,13 +249,15 @@ else {
         r.operator.display.skin === "mare" &&
         r.operator.display.clip === "swim" &&
         r.operator.effects.wake.visible &&
-        r.operator.display.page === "corrente",
+        r.operator.display.page === "nado-arrasto",
     );
     await p.keyboard.down("Control");
     await p.waitForFunction(
       () =>
         c.y < -3 &&
         r.operator.display.clip === "dive" &&
+        r.operator.display.page === "nado-arrasto" &&
+        r.operator.display.cell >= 8 &&
         r.operator.effects.dust.visible,
     );
     await p.screenshot({ path: ".qa/field-corrente.png" });
@@ -269,7 +273,7 @@ else {
     assert.equal(await p.locator(".field-console").count(), 0);
     assert.equal(await p.evaluate(() => JSON.stringify(localStorage)), storage);
     assert.deepEqual(errors, []);
-    // Outro mundo: falha seletiva das duas páginas, arte da pele continua disponível.
+    // Outro mundo: falha seletiva das duas camadas opcionais, arte da pele continua disponível.
     const touch = await browser.newPage({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -279,6 +283,11 @@ else {
     let misses = 0;
     await touch.route(/\/(vetor|corrente)\.png$/, (route) => {
       misses++;
+      return route.abort();
+    });
+    let absentPaint = 0;
+    await touch.route("**/sprites/campo-dimensional/*.png", (route) => {
+      absentPaint++;
       return route.abort();
     });
     await touch.goto(url);
@@ -322,6 +331,30 @@ else {
       );
     });
     assert.equal(misses, 2);
+    const point = await touch
+        .locator('.dimension-touch [data-spatial-key="KeyD"]')
+        .boundingBox(),
+      touchSession = await touch.context().newCDPSession(touch);
+    await touchSession.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: point.x + point.width / 2, y: point.y + point.height / 2 },
+      ],
+    });
+    await touch.waitForFunction(() => {
+      const d = labDimension.runtime.operator.display;
+      return (
+        d.skin === "mare" &&
+        d.direction === "right" &&
+        d.page === "base" &&
+        d.fallback
+      );
+    });
+    await touchSession.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    assert(absentPaint > 0);
     assert(
       await touch
         .locator(".dimension-status")
@@ -341,7 +374,7 @@ else {
     await touch.waitForFunction(() => labDimension.mode === "2d");
     assert.deepEqual(errors, []);
     console.log(
-      "Instrumentos WebGL2: consulta sem escrita, bloqueios/instalação, fixação, foco/Esc, movimento e impacto com áudio opt-in, voo/nado, motion reduzido e toque com duas folhas bloqueadas OK.",
+      "Instrumentos WebGL2: consulta sem escrita, bloqueios/instalação, fixação, foco/Esc, movimento e impacto com áudio opt-in, voo/nado, motion reduzido e toque com pintura e movimento opcionais bloqueados OK.",
       png,
     );
   } finally {

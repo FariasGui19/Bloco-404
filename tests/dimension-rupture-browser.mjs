@@ -26,7 +26,7 @@ if (!process.env.BROWSER_EXECUTABLE) {
   });
   try {
     const page = await browser.newPage({
-        viewport: { width: 1440, height: 900 },
+        viewport: { width: 960, height: 640 },
       }),
       errors = [];
     const snap = async (path) => {
@@ -139,10 +139,12 @@ if (!process.env.BROWSER_EXECUTABLE) {
     );
     await snap(".qa/rupture-entering.png");
     await page.waitForFunction(
-      () => window.__dimension404.mode === "3d",
+      () => window.__dimension404.mode === "3d" || !!window.__dimension404.error || window.rupturePhases.includes("unavailable"),
       null,
       { timeout: 60000 },
     );
+    assert.equal(await page.evaluate(()=>window.__dimension404.error),"");
+    assert.equal(await page.evaluate(()=>window.__dimension404.runtime?.sectorId),"setor_limiar");
     await page.waitForFunction(
       () => window.rupturePhases.includes("arrived"),
       null,

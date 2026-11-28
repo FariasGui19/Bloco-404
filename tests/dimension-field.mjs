@@ -1,3 +1,4 @@
+import { limiarRecord } from "../js/dimension/sectors/limiar-record.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -131,10 +132,14 @@ test("água e ar: física intocada, fase muda, câmera inverte o banco, trilha n
       cells.add(op.display.cell);
     }
     assert.equal(JSON.stringify(c), before);
-    assert.equal(cells.size, 4);
+    if (skin === "mare") assert(cells.size >= 6);
+    else assert.equal(cells.size, 4);
     assert.equal(op.display.skin, skin);
     assert(!op.display.fallback);
-    assert.equal(op.display.page, "corrente");
+    assert.equal(
+      op.display.page,
+      skin === "mare" ? "nado-arrasto" : "corrente",
+    );
     assert.equal(op.pose.stretch, 1);
     assert(op.effects.wake.visible);
     const m = new T.Matrix4();
@@ -343,6 +348,7 @@ test("leitura dos instrumentos: legado, contador real, ferramenta bloqueada, ite
     objective: () => ({ label: "PILAR 2", distance: 12.6 }),
     progress: { lit: 1, total: 4 },
   };
+  route.record = (progress, c) => limiarRecord(progress, route, c);
   const snapshot = structuredClone(p),
     items = fieldCargo(p),
     tree = fieldTree(p),

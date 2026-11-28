@@ -129,6 +129,7 @@
       /* Durante a exploração restam só os controles úteis ao laboratório. */
       .dimension-active #lab { top:20px; font-size: 0; width: max-content; padding: 3px; }
       .dimension-active #lab :is(#enter,a) { display:none; }
+      body:has(#dimension-root:is([data-mode="loading"],[data-mode="entering"])) #lab { visibility: hidden; }
       @media (max-width:839px) {
         .dimension-active #lab { top:82px; left:auto; right:10px; transform:none; }
         .dimension-active #lab select,.dimension-active #lab button { font-size:9px; padding:3px; }
@@ -218,7 +219,9 @@
       </div>
       <p class="sculpt-note">
         Arraste para girar. Galeria histórica das esculturas. Em ENTRAR, o
-        Setor Limiar jogável usa as folhas de sprites do 2D. Quebra Sistemas nesta galeria NÃO desbloqueia a forma (nível 4).
+        Setor Limiar jogável combina a arte do 2D com pranchas próprias para
+        voo, braçada e golpe básico. Quebra Sistemas nesta galeria NÃO
+        desbloqueia a forma (nível 4).
         Feche e use ENTRAR: T ativa/retorna; R seleciona uma forma já
         disponível. J alterna gestos; L executa a variação especial do mesmo
         poder (mesma energia e recarga). Nenhum save é alterado.
@@ -265,6 +268,8 @@
         550,
         340,
       );
+      ctx.fillStyle = "#a5c2bc";
+      ctx.fillText("F · voar com o X10   /   X · testar o ressonador   /   I P M · caderno de campo", 550, 382);
       const dimensional = initDimensionModule({
         state,
         canvas,

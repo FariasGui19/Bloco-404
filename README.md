@@ -19,7 +19,9 @@ aberto em Three.js local. **Esc** fecha o instrumento aberto ou, em exploração
 O operador, as duas formas do X10, os trajes e NEXO-04 usam **sprites direcionais no mundo 3D**.
 Há voo do Núcleo X10 (**F**, espaço/Ctrl, Shift para turbo), órbita navegável acima de 96 m,
 mergulho livre da Maré Astral, plataformas, escalada, barco pilotável, farol e Núcleo de Âncora.
-**X** é o ataque básico (há um ressonador de treino na chegada); **I/P/M** abrem inventário, progressão e missões. [Movimento, instrumentos e validação desta etapa](docs/limiar-movimento-e-campo.md).
+O voo civil, a braçada da Maré e o **X** de seis aparências têm pranchas próprias. Experimente o golpe no ressonador da chegada.
+O bracelete indica seleção, duração e recarga; **I/P/M** abrem a maleta, a árvore de progressão e o atlas de missões do slot.
+[Caderno de campo: dez animações, capturas em jogo, contrato para novos setores e testes](docs/limiar-caderno-de-campo.md).
 [Como jogar, registrar sprites/formas/habilidades e testar](docs/limiar-entidades-orbita.md) · [Foco 1: antes/depois no jogo e escala das formas](docs/limiar-sprites-foco-1.md).
 No [laboratório sem save](docs/setor-limiar-3d.html), **ENTRAR** abre o mundo jogável;
 **GALERIA 3B.2** preserva os modelos esculpidos históricos.

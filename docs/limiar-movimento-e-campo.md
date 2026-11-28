@@ -1,5 +1,7 @@
 # Setor Limiar — movimento, golpe básico e instrumentos de campo
 
+> Registro da etapa das duas folhas `vetor` e `corrente`. Para a arte, o bracelete e as telas atuais, veja o [Caderno de campo](limiar-caderno-de-campo.md).
+
 **Para experimentar:** abra o [laboratório sem save](setor-limiar-3d.html) por HTTP e clique em **ENTRAR**. Na chegada, caminhe até o anel âmbar à direita do operador, vire-se para ele e aperte **X**. No jogo principal, a mesma instrumentação abre sobre o estado do seu slot.
 
 ## Voo e nado

@@ -29,9 +29,9 @@ export function orbitBlend(y) {
   const t = Math.max(0, Math.min(1, (y - 73) / 48));
   return t * t * (3 - 2 * t);
 }
-export function nearestField(c) {
+export function nearestField(c, fields = STAR_FIELDS) {
   let best = null;
-  for (const field of STAR_FIELDS) {
+  for (const field of fields) {
     const distance = Math.hypot(c.x - field.x, c.y - field.y, c.z - field.z);
     if (!best || distance < best.distance) best = { field, distance };
   }

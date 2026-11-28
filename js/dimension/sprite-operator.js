@@ -1,5 +1,5 @@
 import { ABILITY_ART, SPRITE_CATALOG, operatorSkin } from "./sprite-catalog.js";
-import { MOTION_CATALOG } from "./motion-catalog.js";
+import { OPERATOR_LIBRARY } from "./pose-library.js";
 import { createSpriteEntity } from "./sprite-entity.js";
 import { createSpriteEffects } from "./sprite-effects.js";
 import { NUCLEO_FORMS } from "../data/nucleo-forms.js";
@@ -8,7 +8,14 @@ import { groundAt, profileFor, clamp } from "./sector-data.js";
 
 // Somente leitura. A duração da entrada, da volta automática e das habilidades
 // pertence a operator-actions; só repouso/locomoção têm relógio de loop próprio.
-export function operatorPlayback(progress, player, c, action) {
+export function operatorPlayback(
+  progress,
+  player,
+  c,
+  action,
+  library = OPERATOR_LIBRARY,
+) {
+  const { base, motion = {}, painted = {} } = library;
   const appearance = operatorSkin(progress, player),
     swimming = ["NADO", "SUBMERSO"].includes(c.mode);
   const medium = c.boating
@@ -66,7 +73,11 @@ export function operatorPlayback(progress, player, c, action) {
   else if (state === "rise" || state === "fall") clip = state;
   else if (state !== "boat" && state !== "idle")
     clip = boosted ? "boost" : "walk";
-  if (!MOTION_CATALOG[skin]?.[clip] && !SPRITE_CATALOG[skin]?.clips[clip])
+  if (
+    !painted[skin]?.[clip] &&
+    !motion[skin]?.[clip] &&
+    !base[skin]?.clips[clip]
+  )
     clip = swimming ? "swim" : c.flying ? "flight" : "idle";
   const active =
     action?.remaining > 0 &&
@@ -100,13 +111,17 @@ export function operatorPlayback(progress, player, c, action) {
         skin = TRANSFORM_SHEETS[progress.archetype]?.suit || "civil";
       clip = art[action.variant ?? 0];
       effect = art[3];
-      if (!MOTION_CATALOG[skin]?.[clip] && !SPRITE_CATALOG[skin]?.clips[clip])
+      if (
+        !painted[skin]?.[clip] &&
+        !motion[skin]?.[clip] &&
+        !base[skin]?.clips[clip]
+      )
         clip = "pulse";
     } else if (action.id === "select" || action.id === "interact")
       clip = effect = action.id;
   }
-  const motionPage = MOTION_CATALOG[skin]?.[clip];
-  const backupClip = SPRITE_CATALOG[skin]?.clips[clip]
+  const motionPage = motion[skin]?.[clip];
+  const backupClip = base[skin]?.clips[clip]
     ? clip
     : swimming
       ? "swim"
@@ -124,14 +139,22 @@ export function operatorPlayback(progress, player, c, action) {
     state,
     moving,
     motionPage,
+    painted: painted[skin]?.[clip],
     backupClip,
   };
 }
-export function createSpriteOperator({ scene, state, store, sound }) {
+export function createSpriteOperator({
+  scene,
+  state,
+  store,
+  sound,
+  library = OPERATOR_LIBRARY,
+  floor = groundAt,
+}) {
   const entity = createSpriteEntity({
-    catalog: SPRITE_CATALOG,
+    catalog: library.base,
     store,
-    groundAt,
+    groundAt: floor,
   });
   const effects = createSpriteEffects(scene);
   scene.add(entity.root);
@@ -139,6 +162,8 @@ export function createSpriteOperator({ scene, state, store, sound }) {
   const identity = (entity.root.userData.identity = {});
   const pose = { state: "idle", bob: 0, lean: 0, stretch: 1 };
   let seconds = 0,
+    paintPhase = 0,
+    cadence = 1,
     previousKey = null,
     grounded = true,
     impact = 0,
@@ -150,7 +175,7 @@ export function createSpriteOperator({ scene, state, store, sound }) {
     fluidYaw;
   function animate(c, camera, dt, { reducedMotion, action, visualDt = dt }) {
     const { progress, player } = state,
-      p = operatorPlayback(progress, player, c, action);
+      p = operatorPlayback(progress, player, c, action, library);
     const kit = progress.archetype;
     if (lastKit !== kit) {
       for (const id of [
@@ -159,7 +184,7 @@ export function createSpriteOperator({ scene, state, store, sound }) {
           ? Object.keys(NUCLEO_FORMS)
           : [TRANSFORM_SHEETS[kit]?.suit]),
       ])
-        store.get(SPRITE_CATALOG[id]?.url);
+        store.get(library.base[id]?.url);
       lastKit = kit;
     }
     Object.assign(identity, {
@@ -179,6 +204,11 @@ export function createSpriteOperator({ scene, state, store, sound }) {
           : free
             ? 0.85 + Math.min(0.4, c.speed * 0.025)
             : 1);
+    if (free) {
+      const desired = p.moving ? 0.77 + Math.min(0.87, c.speed * 0.042) : 0.61;
+      cadence += (desired - cadence) * (1 - Math.exp(-dt * 6));
+      paintPhase = (paintPhase + visualDt * cadence) % 1;
+    } else paintPhase = 0;
     previousKey = key;
     const a = 1 - Math.exp(-dt * 12);
     if (!grounded && c.grounded)
@@ -249,9 +279,16 @@ export function createSpriteOperator({ scene, state, store, sound }) {
     if (p.medium === "water") lift = p.effect ? -0.74 : 0;
     if (p.motionPage && free) lift = 0; // centro físico já calibrado na faixa
     const strike = p.effect === "strike";
+    // Componente da viagem ao longo da lente final. No eixo há encurtamento;
+    // de perfil, a mesma subida/descida aparece como rotação de silhueta.
+    const along =
+      ((vx * Math.sin(yaw) + vz * Math.cos(yaw)) * Math.cos(elevation) +
+        c.vy * Math.sin(elevation)) /
+      Math.max(1, Math.hypot(planar, c.vy));
     entity.update(c, camera, {
       ...p,
       seconds,
+      paintPhase,
       visualYaw: strike ? action.yaw : fluidYaw,
       lean:
         pose.lean +
@@ -260,7 +297,10 @@ export function createSpriteOperator({ scene, state, store, sound }) {
           : 0),
       bob: pose.bob + lift,
       stretch: pose.stretch,
-
+      foreshorten:
+        free && p.moving && !reducedMotion
+          ? 1 - (p.medium === "water" ? 0.25 : 0.12) * Math.abs(along)
+          : 1,
       radius: p.appearance === "forma_bruta" ? 0.72 : 0.47,
     });
     if (p.effect && action.serial !== serial) {
@@ -300,13 +340,21 @@ export function createSpriteOperator({ scene, state, store, sound }) {
 }
 
 // Um segundo ator de verdade usa o mesmo renderizador, sem controller nem player/save.
-export function createNexoSurveyor(scene, store) {
+export function createNexoSurveyor(
+  scene,
+  store,
+  {
+    spawn = { x: -4.2, z: 19.8, yaw: 0.6 },
+    floor = groundAt,
+    catalog = SPRITE_CATALOG,
+  } = {},
+) {
   const actor = createSpriteEntity({
-    catalog: SPRITE_CATALOG,
+    catalog,
     store,
-    groundAt,
+    groundAt: floor,
   });
-  const body = { x: -4.2, z: 19.8, y: groundAt(-4.2, 19.8), yaw: 0.6 };
+  const body = { ...spawn, y: floor(spawn.x, spawn.z) };
   scene.add(actor.root);
   actor.root.name = "nexo-surveyor";
   let near = false,
@@ -326,7 +374,7 @@ export function createNexoSurveyor(scene, store) {
       }
       if (d > 7) near = false;
       greeting = Math.max(0, greeting - dt);
-      const target = near ? Math.atan2(c.x - body.x, c.z - body.z) : 0.6;
+      const target = near ? Math.atan2(c.x - body.x, c.z - body.z) : spawn.yaw;
       body.yaw +=
         Math.atan2(Math.sin(target - body.yaw), Math.cos(target - body.yaw)) *
         (1 - Math.exp(-dt * 5));

@@ -132,14 +132,19 @@
   border-left: 2px solid var(--mint);
 }
 .field-vital-row {
+  position: relative;
   display: flex;
   gap: 10px;
   align-items: center;
 }
 #dimension-root .dimension-portrait {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 #dimension-root .dimension-status-text {
   gap: 1px;
@@ -199,7 +204,7 @@
   box-shadow: none;
   border: 0;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 3px;
 }
@@ -329,260 +334,6 @@
 .dimension-morpher:not([open]) summary b {
   display: inline;
 }
-/* Mesa em primeiro plano: porão em cápsulas, árvore como circuito e carta local.
-   É um dialog nativo, não outro canvas sobrepondo o jogo. */
-.field-console {
-  --tint: #96ebc9;
-  width: min(690px, 94vw);
-  max-height: min(76dvh, 720px);
-  padding: 0;
-  overflow: hidden;
-  color: #e3f2e9;
-  background:
-    repeating-radial-gradient(
-      ellipse at 110% -40%,
-      transparent 0 24px,
-      #c1ffdf07 25px 26px,
-      transparent 27px 56px
-    ),
-    linear-gradient(135deg, #17373cfa, #101e2afa 62%);
-  border: 1px solid #82b7ad;
-  border-top: 3px solid var(--tint);
-  box-shadow: 0 20px 85px #030c16b0;
-  font:
-    13px/1.5 system-ui,
-    sans-serif;
-}
-.field-console[open] {
-  display: flex;
-  flex-direction: column;
-}
-.field-console[data-page="tree"] {
-  --tint: #c6b5ff;
-}
-.field-console[data-page="routes"] {
-  --tint: #f2cb82;
-}
-.field-console::backdrop {
-  background: #0918208c;
-}
-.field-mast {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 16px 20px 11px;
-}
-.field-index {
-  border: 1px solid var(--tint);
-  border-radius: 50%;
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  font: 16px monospace;
-  color: var(--tint);
-}
-.field-mast h2 {
-  margin: 0;
-  color: #f1f5ec;
-  font:
-    600 clamp(20px, 4vw, 28px) / 1.3 system-ui,
-    sans-serif;
-}
-#dimension-root [data-field-close] {
-  margin-left: auto;
-  min-width: 34px;
-  font: 20px/1 monospace;
-  padding: 6px;
-}
-.field-tabs,
-.field-body,
-.field-console > footer {
-  padding-inline: 20px;
-}
-.field-tabs {
-  display: flex;
-  gap: 5px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #93b7ad4a;
-}
-#dimension-root .field-tabs button {
-  font: 11px monospace;
-}
-#dimension-root .field-console [aria-pressed="true"] {
-  border-color: var(--tint);
-  color: var(--tint);
-  background: #314447;
-}
-.field-body {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-block: 14px;
-  min-height: 12rem;
-  scrollbar-color: #57817c #152833;
-}
-.field-body:has(.field-rail) {
-  display: grid;
-  grid-template-columns: minmax(130px, 0.78fr) minmax(0, 1.65fr);
-  gap: 16px;
-  align-content: start;
-}
-.field-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
-}
-#dimension-root .field-channel {
-  text-align: left;
-  padding: 8px 10px;
-  border: 0;
-  border-left: 2px solid #607a7c;
-  background: #192e37;
-  overflow-wrap: anywhere;
-}
-.field-channel small,
-.field-channel strong {
-  display: block;
-  font: 9px/1.4 monospace;
-}
-.field-channel strong {
-  font:
-    600 12px/1.4 system-ui,
-    sans-serif;
-}
-.field-station {
-  border: 1px solid #85ac9f45;
-  background: #12272bd9;
-  padding: 12px 15px;
-  margin: 0 0 10px;
-  overflow-wrap: anywhere;
-}
-.field-station h3 {
-  font:
-    600 16px/1.3 system-ui,
-    sans-serif;
-  margin: 0.3em 0;
-}
-.field-station p {
-  margin: 0.5em 0;
-  color: #c8dad6;
-}
-.field-kicker {
-  color: var(--tint, #9de1c5);
-}
-.field-scope {
-  width: 86px;
-  height: 86px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px dashed #6a998e;
-  background: radial-gradient(
-    circle,
-    #a6f9d519 49%,
-    #6ba89a44 50% 51%,
-    transparent 52%
-  );
-  margin: 0 auto 10px;
-}
-.field-scope img {
-  width: 58px;
-  height: 58px;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-.field-meter {
-  display: block;
-  width: 100%;
-  height: 5px;
-  accent-color: var(--tint);
-  margin-block: 5px;
-}
-.field-circuit {
-  margin: 8px 8px 14px;
-  padding-left: 14px;
-  border-left: 1px solid var(--tint);
-}
-.field-branch {
-  position: relative;
-  padding: 6px 9px;
-  border-bottom: 1px solid #76958f4a;
-}
-.field-branch summary {
-  cursor: pointer;
-  font:
-    600 12px/1.6 system-ui,
-    sans-serif;
-}
-.field-circuit .field-branch:before {
-  content: "";
-  position: absolute;
-  left: -18px;
-  top: 13px;
-  width: 6px;
-  height: 6px;
-  transform: rotate(45deg);
-  background: var(--tint);
-}
-.field-branch ul {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  list-style: none;
-  padding: 0;
-}
-.field-branch li {
-  background: #203940;
-  padding: 5px 8px;
-  font-size: 11px;
-}
-.field-branch small {
-  display: block;
-  color: #b7ccca;
-}
-.field-rack button {
-  margin: 3px;
-}
-.field-console[open] .dimension-navigation {
-  display: grid;
-  position: static;
-  grid-template-columns: 104px 1fr;
-  gap: 8px;
-  align-items: center;
-  border-top: 1px solid var(--rim);
-  padding-top: 10px;
-}
-.field-console .dimension-map {
-  width: 96px;
-  height: 96px;
-  grid-row: span 2;
-}
-.field-console .dimension-trail,
-.field-console .dimension-landmark-list {
-  display: grid;
-  width: auto;
-  min-width: 0;
-  gap: 2px;
-}
-.field-console > footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-block: 7px;
-  border-top: 1px solid var(--rim);
-  color: #bbd6ca;
-  font: 9px monospace;
-}
-.field-console > footer i {
-  width: 6px;
-  height: 6px;
-  background: var(--tint);
-  border-radius: 50%;
-}
-.field-console > footer span:last-child {
-  margin-left: auto;
-}
 @media (max-width: 740px) {
   #dimension-root .dimension-header {
     inset: 8px 10px auto;
@@ -688,52 +439,13 @@
     font-size: 9px;
   }
 }
-@media (max-width: 520px) {
-  .field-console {
-    width: 96vw;
-    max-height: 85dvh;
-  }
-  .field-mast,
-  .field-body,
-  .field-tabs,
-  .field-console > footer {
-    padding-inline: 10px;
-  }
-  .field-tabs {
-    gap: 3px;
-  }
-  #dimension-root .field-tabs button {
-    padding: 8px 4px;
-    flex: 1;
-    font-size: 10px;
-  }
-  .field-body:has(.field-rail) {
-    display: block;
-  }
-  .field-rail {
-    flex-direction: row;
-    overflow: auto;
-    max-height: 94px;
-    margin-bottom: 8px;
-  }
-  .field-rail > small {
-    display: none;
-  }
-  #dimension-root .field-channel {
-    min-width: 114px;
-  }
-  .field-station {
-    padding: 10px;
-  }
-}
 @media (pointer: coarse) and (max-height: 550px) {
   #dimension-root .dimension-status {
     bottom: 105px;
     width: 170px;
   }
   .field-vital-row .dimension-portrait,
-  .dimension-nucleo details,
-  .dimension-nucleo .nucleo-state {
+  .dimension-nucleo details {
     display: none;
   }
   #dimension-root .dimension-touch {
@@ -748,8 +460,14 @@
     width: 55%;
     bottom: 104px;
   }
-  .dimension-prompt {
-    display: none;
+  #dimension-root .dimension-prompt:not(:empty) {
+    display: block;
+    left: auto;
+    right: 10px;
+    bottom: 156px;
+    transform: none;
+    max-width: min(42vw, 270px);
+    font-size: 9px;
   }
 }
 
@@ -780,5 +498,227 @@
   }
   #dimension-root .dimension-prompt {
     bottom: 202px;
+  }
+}
+/* Instrumento permanente: o tambor permanece no pulso também durante uma
+   recarga ou com outro kit. O retrato só ocupa o selo pequeno do operador. */
+#dimension-root .dimension-status {
+  --dial: #a7f2b0;
+  border-radius: 14px 3px 12px 3px;
+  background: linear-gradient(120deg, #20322ff5, #111e24ef);
+  box-shadow:
+    0 4px 18px #14212351,
+    inset 0 1px #bcecc712;
+}
+#dimension-root .dimension-status[data-link="recharge"] {
+  --dial: #f2c389;
+}
+#dimension-root .dimension-status[data-link="relay"] {
+  --dial: #a7d7df;
+}
+.wrist-dial {
+  flex: 0 0 clamp(39px, 4.5vw, 57px);
+  color: var(--dial);
+}
+.wrist-dial svg,
+.bay-dial svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.wrist-caption {
+  color: var(--dial);
+  font: 8px/1.2 monospace;
+  letter-spacing: 0.07em;
+}
+.wrist-line,
+.wrist-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.wrist-line {
+  color: var(--dial);
+  border-top: 1px solid var(--rim);
+  padding-top: 4px;
+}
+.wrist-value,
+.dimension-nucleo .nucleo-state {
+  font: 9px/1.3 monospace;
+  text-align: left;
+  color: inherit;
+}
+.wrist-value {
+  margin-left: auto;
+}
+#dimension-root .dimension-nucleo progress[hidden],
+#dimension-root .wrist-controls [hidden] {
+  display: none;
+}
+#dimension-root .dimension-nucleo footer {
+  margin: 0;
+  flex: 1;
+}
+#dimension-root .dimension-nucleo footer button {
+  font: 9px/1.25 monospace;
+  border-color: #789e8760;
+  background: #233d38;
+}
+.bay-dial {
+  color: #a6d5c1;
+  width: 26px;
+}
+.bay-relay {
+  display: block;
+  font: 9px/1.2 monospace;
+  color: #b8d7ca;
+}
+.wrist-controls summary {
+  font: 9px/1.6 monospace;
+}
+/* A imagem de humor não tinha src antes da primeira sondagem. A entrada agora
+   tem selo próprio, sem request nem vestígios do painel da visita anterior. */
+#dimension-root:is([data-mode="loading"], [data-mode="entering"])
+  > :is(
+    .dimension-status,
+    .dimension-objective,
+    .dimension-morpher,
+    .dimension-touch,
+    .dimension-combat-touch,
+    .field-dock,
+    .dimension-notice,
+    .dimension-prompt
+  ) {
+  visibility: hidden;
+}
+#dimension-root:is([data-mode="loading"], [data-mode="entering"])
+  .dimension-header
+  .field-brand {
+  visibility: hidden;
+}
+#dimension-root[data-mode="loading"] .dimension-rupture {
+  background: radial-gradient(ellipse at center, #233b40, #111e29 75%);
+}
+.arrival-seal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 1px solid #9bcfba80;
+  border-radius: 50%;
+  color: #d7edd6;
+  background: #162b2bbf;
+  box-shadow: 0 0 24px #a7e8dc22;
+  font:
+    32px/1 Georgia,
+    serif;
+}
+.arrival-seal:before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 2px solid transparent;
+  border-left-color: #b7e6cb;
+  border-right-color: #d6ad7e;
+  border-radius: 50%;
+  animation: campo-sintonia 2.8s linear infinite;
+}
+.arrival-seal svg {
+  width: 42px;
+  height: auto;
+}
+#dimension-root:is([data-mode="loading"], [data-mode="entering"])
+  .dimension-settings
+  > :not(.dimension-exit) {
+  display: none;
+}
+.dimension-rupture > :not(i) {
+  position: relative;
+}
+.dimension-rupture strong {
+  max-width: 90vw;
+  text-wrap: balance;
+}
+.dimension-rupture span {
+  font-size: 10px;
+  max-width: 80vw;
+}
+@keyframes campo-sintonia {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrival-seal:before {
+    animation: none;
+  }
+}
+@media (pointer: coarse) and (max-width: 740px) {
+  #dimension-root .wrist-controls footer {
+    display: none;
+  }
+  .wrist-controls:after {
+    content: "T · traje";
+    color: var(--mint);
+    font: 9px monospace;
+  }
+  .dimension-status:not([data-link="relay"]) .wrist-controls:after {
+    content: "R / T · forma";
+  }
+  .field-vital-row {
+    gap: 5px;
+  }
+  .wrist-line {
+    gap: 3px;
+  }
+  .wrist-caption {
+    font-size: 7px;
+  }
+}
+@media (max-width: 580px) {
+  .bay-dial {
+    width: 18px;
+  }
+  .bay-relay {
+    font: 8px/1.2 monospace;
+    letter-spacing: 0;
+  }
+  .mare-brand {
+    gap: 4px;
+    max-width: 43vw;
+  }
+}
+@media (min-width: 741px) {
+  .wrist-line .nucleo-state,
+  .wrist-value,
+  #dimension-root .dimension-nucleo button {
+    font-size: 10px;
+  }
+  .wrist-caption {
+    font-size: 9px;
+  }
+  .dimension-nucleo .wrist-controls {
+    column-gap: 8px;
+  }
+  .wrist-controls details {
+    flex: 0 0 auto;
+  }
+}
+.dimension-portrait[data-decoded="false"] {
+  visibility: hidden;
+}
+
+@media (max-width: 510px) {
+  /* A bússola já fica sob o sinal à direita; a linha do kit cabe inteira. */
+  .mare-brand {
+    max-width: 68vw;
+  }
+}
+@media (max-height: 460px) {
+  .mare-next {
+    top: 45px;
   }
 }

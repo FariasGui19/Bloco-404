@@ -27,9 +27,14 @@ export function strikeReaches(c, action, target, solid = blocked) {
   return true;
 }
 
-export function createResonator(scene) {
-  const { x, z } = RESONATOR,
-    floor = groundAt(x, z),
+export function createResonator(
+  scene,
+  position = RESONATOR,
+  floorAt = groundAt,
+  solid = blocked,
+) {
+  const { x, z } = position,
+    floor = floorAt(x, z),
     target = { x, z, y: floor + 1.05 };
   const root = new T.Group();
   root.name = "ressonador-de-treino";
@@ -73,7 +78,7 @@ export function createResonator(scene) {
       if (
         rearm > 0 ||
         lastHit?.serial === action.serial ||
-        !strikeReaches(c, action, target)
+        !strikeReaches(c, action, target, solid)
       )
         return null;
       const roll = rollBasicAttack(action.stats, rng);

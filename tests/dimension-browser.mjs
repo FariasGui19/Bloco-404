@@ -158,7 +158,8 @@ if (!process.env.BROWSER_EXECUTABLE) {
     await page.waitForFunction(
       () =>
         window.__dimension404.runtime.operator.pose.bob === 0 &&
-        window.__dimension404.runtime.operator.pose.head === 0,
+        window.__dimension404.runtime.operator.pose.lean === 0 &&
+        window.__dimension404.runtime.operator.pose.stretch === 1,
       null,
       { timeout: 60000 },
     );
@@ -312,10 +313,12 @@ if (!process.env.BROWSER_EXECUTABLE) {
     );
     assert.equal(await page.locator(".dimension-viewport canvas").count(), 0);
     // Repeat entry; direct event uses the same safeguards and context lifecycle.
+    assert(await page.evaluate(()=>window.__dimension404.canEnter()),"eligible for the second entry");
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent("bloco404:rupture")),
     );
-    await page.waitForFunction(() => window.__dimension404.mode === "3d");
+    await page.waitForFunction(() => window.__dimension404.mode === "3d" || !!window.__dimension404.error,null,{timeout:120000});
+    assert.equal(await page.evaluate(()=>window.__dimension404.error),"");
     for (const [archetype, ability] of [
       ["motor_bio_forja", "bio_dash"],
       ["lamina_dominio_anciao", "golpe_ruptura"],

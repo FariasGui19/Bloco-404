@@ -1,3 +1,4 @@
+import { clearOperatorAction } from "../data/operator-context.js";
 // =====================================================================
 // SAVE SYSTEM
 //
@@ -212,7 +213,6 @@ export function loadSaveIntoState(slot) {
   state.player.nucleoForm = null;
   state.player.nucleoRuntime = null;
   // Vida e Ultimate são de sessão: cada carregamento começa limpo.
-  state.player.ultimate = { cooldown: 0, buff: null, effect: null, casts: 0, charge: 0, shake: null, flash: null };
   state.player.health = null;
   state.player.maxHealth = null;
   state.player.invulnerable = 0;
@@ -220,7 +220,9 @@ export function loadSaveIntoState(slot) {
   state.player.sinceDamage = 0;
   state.player.deathTimer = 0;
 
-  if (state.player.ability?.effect?.id === 'transformacao_10x') state.player.ability.effect = null;
+  clearOperatorAction(state.player);
+  state.player.equippedSuit = null;
+  state.player.groundTravel = 0;
 
   // Recuperação única e restrita ao save Maré que já chegou às Docas e
   // colapsou, retornando à Enseada/Limiar. Não afeta outros arquétipos,
@@ -254,7 +256,6 @@ export function startNewSave(slot, profileName = null) {
   state.player.nucleoForm = null;
   state.player.nucleoRuntime = null;
   // Vida e Ultimate são de sessão: cada partida começa limpa.
-  state.player.ultimate = { cooldown: 0, buff: null, effect: null, casts: 0, charge: 0, shake: null, flash: null };
   state.player.health = null;
   state.player.maxHealth = null;
   state.player.invulnerable = 0;
@@ -262,7 +263,9 @@ export function startNewSave(slot, profileName = null) {
   state.player.sinceDamage = 0;
   state.player.deathTimer = 0;
 
-  if (state.player.ability?.effect?.id === 'transformacao_10x') state.player.ability.effect = null;
+  clearOperatorAction(state.player);
+  state.player.equippedSuit = null;
+  state.player.groundTravel = 0;
 
   state.world.currentMapId = save.world.lastMapId;
   state.world.currentSpawnId = save.world.lastSpawnId;

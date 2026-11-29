@@ -1,3 +1,4 @@
+import { ARCHETYPES } from '../data/onboarding.js';
 // js/engine/side-view.js
 // =====================================================================
 // RENDERIZAÇÃO SIDE-VIEW 2.5D — AEROPORTO CENTRAL (ZONA X10)
@@ -1529,10 +1530,11 @@ export function renderSideViewMap(ctx, map, state, cameraX, cameraY, viewW, view
       ctx.restore();
 
       // Anel de scan / diagnóstico (tecla R) em perspectiva side-view
-      if (entry.item.ability?.scanning > 0) {
+      if (entry.item.ability?.scanning > 0 && entry.item.ability.scanningOwner === state.progress.archetype) {
         const pulse = 1 - (entry.item.ability.scanning % 0.6) / 0.6;
         ctx.save();
-        ctx.strokeStyle = 'rgba(53, 230, 211, 0.75)';
+        ctx.strokeStyle = ARCHETYPES[state.progress.archetype]?.cor ?? '#83b9b0';
+        ctx.globalAlpha = .75;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.ellipse(x, y, (24 + pulse * 68) * zoom, (9 + pulse * 24) * zoom, 0, 0, Math.PI * 2);

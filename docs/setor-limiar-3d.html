@@ -126,6 +126,14 @@
           font-size: 8px;
         }
       }
+      /* Durante a exploração restam só os controles úteis ao laboratório. */
+      .dimension-active #lab { top:20px; font-size: 0; width: max-content; padding: 3px; }
+      .dimension-active #lab :is(#enter,a) { display:none; }
+      body:has(#dimension-root:is([data-mode="loading"],[data-mode="entering"])) #lab { visibility: hidden; }
+      @media (max-width:839px) {
+        .dimension-active #lab { top:82px; left:auto; right:10px; transform:none; }
+        .dimension-active #lab select,.dimension-active #lab button { font-size:9px; padding:3px; }
+      }
     </style>
   </head>
   <body>
@@ -194,7 +202,7 @@
         ><button data-performance="secondary">K · LEITURA</button
         ><button data-performance="signature">L · ESPECIAL</button
         ><button data-performance="transform">T · TRANSFORMAÇÃO</button
-        ><button data-performance="select">R · SINTONIA</button
+        ><button data-performance="select" hidden>R · CARTUCHO X10</button
         ><button data-performance="interact">E · INTERAÇÃO</button>
       </div>
       <label
@@ -210,9 +218,11 @@
         ><span>MARÉ · DUTOS CIANO</span><span>DOMÍNIO · ANCESTRAL</span>
       </div>
       <p class="sculpt-note">
-        Arraste para girar. Prévia artística com os mesmos modelos/animações do
-        jogo. Quebra Sistemas nesta galeria NÃO desbloqueia a forma (nível 4).
-        Feche e use ENTRAR: T ativa/retorna; R seleciona uma forma já
+        Arraste para girar. Galeria histórica das esculturas. Em ENTRAR, o
+        Setor Limiar jogável combina a arte do 2D com pranchas próprias para
+        voo, braçada e golpe básico. Quebra Sistemas nesta galeria NÃO
+        desbloqueia a forma (nível 4).
+        Feche e use ENTRAR: T ativa/retorna; apenas no X10, R seleciona uma forma já
         disponível. J alterna gestos; L executa a variação especial do mesmo
         poder (mesma energia e recarga). Nenhum save é alterado.
       </p>
@@ -258,6 +268,8 @@
         550,
         340,
       );
+      ctx.fillStyle = "#a5c2bc";
+      ctx.fillText("F · voar com o X10   /   X · testar o ressonador   /   I P M · caderno de campo", 550, 382);
       const dimensional = initDimensionModule({
         state,
         canvas,
@@ -314,7 +326,7 @@
           document.querySelector("#sculpt-motion").value = "idle";
           const selected = innerWidth < 700 ? state.progress.archetype : "all";
           document.querySelector("#sculpt-focus").value = selected;
-          gallery.setFocus(selected);
+          focusSculpt(selected);
           document.querySelector("#sculpt-clothing").value = "suit";
           document.querySelector("#sculpt-close").focus();
         } catch (error) {
@@ -339,14 +351,17 @@
       });
       document.querySelector("#sculpt-detail").onchange = (event) =>
         gallery?.setDetail(event.target.value);
-      document.querySelector("#sculpt-focus").onchange = (event) =>
-        gallery?.setFocus(event.target.value);
+      function focusSculpt(id) {
+        document.querySelector('[data-performance="select"]').hidden = id !== "nucleo_dez_forma";
+        gallery?.setFocus(id);
+      }
+      document.querySelector("#sculpt-focus").onchange = (event) => focusSculpt(event.target.value);
       for (const button of document.querySelectorAll("[data-sculpt-angle]"))
         button.onclick = () =>
           gallery?.setAngle(Number(button.dataset.sculptAngle));
       document.querySelector("#sculpt-form").onchange = (event) => {
         gallery?.setForm(event.target.value);
-        gallery?.setFocus("nucleo_dez_forma");
+        focusSculpt("nucleo_dez_forma");
         document.querySelector("#sculpt-focus").value = "nucleo_dez_forma";
       };
       document.querySelector("#sculpt-clothing").onchange = (event) =>
@@ -354,6 +369,7 @@
       document.querySelector("#sculpt-motion").onchange = (event) =>
         gallery?.setLocomotion(event.target.value);
       function previewAction(action) {
+        if(action === "select" && document.querySelector("#sculpt-focus").value !== "nucleo_dez_forma") return;
         gallery?.play(action);
         if (gallery)
           document.querySelector("#sculpt-form").value =

@@ -2,6 +2,8 @@ import { createSectorMaterials } from "./sector-materials.js";
 import { buildLandmarks } from "./sector-landmarks.js";
 import { buildScenery, batchScenery } from "./sector-scenery.js";
 import { batchStatic, addCollisionProxies } from "./sector-meshes.js";
+import { orbitBlend } from "./orbit-zone.js";
+import { createOrbitFields } from "./orbit-fields.js";
 import { createEnvironment } from "./environment-view.js";
 import { createLimiarProps } from "./sector-props.js";
 import { loadFrames } from "./sprite-frames.js";
@@ -13,8 +15,6 @@ import {
   SOLIDS,
   rawHeight,
   terrainHeight,
-  groundAt,
-  clamp,
 } from "./sector-data.js";
 
 export function createSector({ environmentProfile, state = null } = {}) {
@@ -24,10 +24,15 @@ export function createSector({ environmentProfile, state = null } = {}) {
     profile: environmentProfile,
   });
   const materials = createSectorMaterials();
-  // Lote 12: o chão do setor é um albedo macro (256 px para 256 m) — de perto
-  // lia como mancha. O mesmo detalhe multiplicado da pedra devolve grão ao
-  // chão sem trocar a pintura macro nem somar draw calls.
-  materials.grain(environment.terrainMaterial, materials.detailTerrain, 30, 0.34);
+  // A macro cobre o mundo inteiro (1024 texels/256 m). Não replicar o
+  // contorno de cada texel nem projetar a trama miúda até o horizonte.
+  materials.grain(
+    environment.terrainMaterial,
+    materials.detailTerrain,
+    25,
+    0.17,
+    environment.bake.size,
+  );
   // Uma textura pintada por arquivo, compartilhada entre todos os billboards.
   const billboards = new Map();
   const terrainMat = environment.terrainMaterial;
@@ -63,7 +68,23 @@ export function createSector({ environmentProfile, state = null } = {}) {
         pos.setXYZ(i, x, y, z);
       }
       environment.applyTerrainUV(geo);
-      geo.computeVertexNormals();
+      // Mesma normal nos dois lados da fronteira de um chunk. Só luz: os
+      // vértices e os triângulos que o controller pisa são os mesmos.
+      const normals = geo.attributes.normal,
+        normal = new T.Vector3(),
+        d = SECTOR.step * 0.5;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i),
+          z = pos.getZ(i);
+        normal
+          .set(
+            rawHeight(x - d, z) - rawHeight(x + d, z),
+            2 * d,
+            rawHeight(x, z - d) - rawHeight(x, z + d),
+          )
+          .normalize();
+        normals.setXYZ(i, normal.x, normal.y, normal.z);
+      }
       geo.computeBoundingSphere();
       const terrain = mesh(geo, terrainMat, group, 0, 0, 0);
       cameraSolids.push(terrain);
@@ -122,10 +143,12 @@ export function createSector({ environmentProfile, state = null } = {}) {
       };
       fit();
       const img = tex.userData?.image;
-      if (img && !img.complete) img.addEventListener("load", fit, { once: true });
-      else if (img) img.onload = () => {
-        fit();
-      };
+      if (img && !img.complete)
+        img.addEventListener("load", fit, { once: true });
+      else if (img)
+        img.onload = () => {
+          fit();
+        };
       scene.add(sprite);
     };
     let seed = 11;
@@ -136,7 +159,13 @@ export function createSector({ environmentProfile, state = null } = {}) {
     for (let i = 0; i < 26; i++) {
       const a = i * 2.399963 + rnd() * 0.6,
         r = 9 + rnd() * 22;
-      place(grass, Math.cos(a) * r, Math.sin(a) * r, 0.7 + rnd() * 0.6, 0xd8e6d4);
+      place(
+        grass,
+        Math.cos(a) * r,
+        Math.sin(a) * r,
+        0.7 + rnd() * 0.6,
+        0xd8e6d4,
+      );
     }
     for (const [x, z] of [
       [7.5, -6.5],
@@ -194,7 +223,11 @@ export function createSector({ environmentProfile, state = null } = {}) {
           }),
         );
         sprite.center.set(0.5, 0.5);
-        sprite.position.set(Math.cos(a) * 46, 7 + (i % 3) * 1.8, Math.sin(a) * 46);
+        sprite.position.set(
+          Math.cos(a) * 46,
+          7 + (i % 3) * 1.8,
+          Math.sin(a) * 46,
+        );
         sprite.scale.set(30 + (i % 4) * 9, 8 + (i % 3) * 2, 1);
         sprite.renderOrder = 1;
         scene.add(sprite);
@@ -328,39 +361,22 @@ export function createSector({ environmentProfile, state = null } = {}) {
     0.7,
   );
   boat.position.set(SECTOR.boat.x, 0.25, SECTOR.boat.z);
-  const shadow = mesh(
-    new T.CircleGeometry(0.62, 20),
-    new T.MeshBasicMaterial({
-      color: 0x172333,
-      transparent: true,
-      opacity: 0.35,
-      depthWrite: false,
-    }),
-    scene,
-    0,
-    0,
-    0,
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.renderOrder = 3;
+  const orbitFields = createOrbitFields(scene, environment);
   batchScenery(chunks);
-  batchStatic(scene, new Set([shadow, water]));
+  batchStatic(scene, new Set([water, sand]));
   scene.updateMatrixWorld(true);
   function update(c, t, reducedMotion = false, dt = 0) {
+    const orbital = orbitBlend(c.y);
+    sand.scale.setScalar(1 - 0.79 * orbital);
     for (const chunk of chunks)
-      chunk.group.visible = Math.hypot(c.x - chunk.x, c.z - chunk.z) < 112;
+      chunk.group.visible =
+        Math.hypot(c.x - chunk.x, c.z - chunk.z) < 112 &&
+        (orbital < 0.92 || Math.hypot(chunk.x, chunk.z) < 98);
     landmarks.update(t, reducedMotion);
     props.update(t, dt, reducedMotion);
     materials.update(t, reducedMotion);
     environment.update(t);
-    const ground =
-      c.y < -0.3
-        ? terrainHeight(c.x, c.z)
-        : Math.max(groundAt(c.x, c.z, c.y + 0.1), 0);
-    shadow.position.set(c.x, ground + 0.06, c.z);
-    shadow.scale.setScalar(1 + Math.min(25, Math.max(0, c.y - ground)) * 0.035);
-    shadow.material.opacity = clamp(0.38 - (c.y - ground) * 0.003, 0.12, 0.38);
-    shadow.visible = !c.boating;
+    orbitFields.update(c, t, reducedMotion);
     if (c.boating) {
       boat.position.set(c.x, 0.2, c.z);
       boat.rotation.y = c.yaw;
@@ -376,11 +392,15 @@ export function createSector({ environmentProfile, state = null } = {}) {
         z = Math.sin(angle) * radius;
       leaf.sprite.position.set(
         x,
-        terrainHeight(x, z) + leaf.lift + Math.sin(gust * 1.5 + leaf.phase * 4) * 0.32,
+        terrainHeight(x, z) +
+          leaf.lift +
+          Math.sin(gust * 1.5 + leaf.phase * 4) * 0.32,
         z,
       );
       leaf.sprite.material.rotation = Math.sin(gust * 1.1 + leaf.phase) * 0.5;
-      const index = Math.floor((gust * 11 + leaf.phase * 12) % leaf.frames.length);
+      const index = Math.floor(
+        (gust * 11 + leaf.phase * 12) % leaf.frames.length,
+      );
       if (index !== leaf.frame) {
         leaf.frame = index;
         leaf.sprite.material.map = leaf.frames[index];
@@ -409,6 +429,7 @@ export function createSector({ environmentProfile, state = null } = {}) {
     materials,
     update,
     environment,
+    orbitFields,
     textures: [...materials.textures, ...environment.textures],
   };
 }

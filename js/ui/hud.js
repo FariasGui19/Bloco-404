@@ -6,6 +6,7 @@
 // =====================================================================
 
 import { CONFIG } from '../config.js';
+import { activeForm, wornSuit } from '../data/operator-context.js';
 import { BASIC_ATTACKS } from '../game/combat.js';
 import { camera } from '../engine/camera.js';
 
@@ -25,7 +26,6 @@ import { getArchetypeLevel, getArchetypeXp, getDerivedStats, xpToNext } from '..
 import { getFormDuration } from '../data/nucleo-forms.js';
 import { getMasterySummary } from '../game/mastery.js';
 import { getUltimateStatus } from '../game/ultimate.js';
-import { NUCLEO_FORMS } from '../data/nucleo-forms.js';
 import { TOOL_LABELS } from '../data/archetype-tools.js';
 import { describeNextUnlock, getUnlockState } from '../game/unlocks.js';
 import { getEnseadaBuffMeta, getEnseadaCompassReport } from '../game/bussola-enseada.js';
@@ -151,7 +151,7 @@ function updateAbilityHud(state) {
   // A forma ativa pode ser a Veloz ou a Quebra Sistemas: o nome vem do dado,
   // nunca de um texto fixo (era o que fazia a segunda forma se apresentar
   // como "Forma Veloz" na HUD).
-  const form = NUCLEO_FORMS[state.player.nucleoForm] ?? null;
+  const form = activeForm(archetypeId, state.player);
   const active = archetypeId === 'nucleo_dez_forma' && Boolean(form);
   const recharge = archetypeId === 'nucleo_dez_forma' && !active ? runtime?.recharge ?? 0 : 0;
   const rotulo = form?.name ?? 'FORMA';
@@ -162,14 +162,14 @@ function updateAbilityHud(state) {
   el.nucleoTimer?.classList.toggle('visible', Boolean(timerText));
   // Cor própria por forma: âmbar na Quebra, verde na Veloz.
   el.nucleoTimer?.style.setProperty('--form-color', form?.color ?? '#a7ffbb');
-  el.nucleoTimer?.classList.toggle('bruta', state.player.nucleoForm === 'forma_bruta');
+  el.nucleoTimer?.classList.toggle('bruta', form?.id === 'forma_bruta');
 
   // BARRA DA FORMA: quanto tempo ainda dá para ser a forma, em porcentagem da
   // duração dela — não em segundos soltos. A Quebra gasta 3 s por marretada,
   // então a barra é o medidor honesto de quantos golpes ainda cabem.
   el.nucleoClock?.classList.toggle('visible', Boolean(timerText));
   el.nucleoClock?.style.setProperty('--form-color', form?.color ?? '#a7ffbb');
-  el.nucleoClock?.classList.toggle('bruta', state.player.nucleoForm === 'forma_bruta');
+  el.nucleoClock?.classList.toggle('bruta', form?.id === 'forma_bruta');
   if (el.nucleoBar) {
     const total = form ? getFormDuration(form, runtime?.formDuration ?? getDerivedStats(state.progress)?.formDuration ?? 0) : 0;
     const restantePct = active && total > 0 ? Math.max(0, Math.min(100, (runtime.remaining / total) * 100)) : 0;
@@ -210,7 +210,7 @@ function updateAbilityHud(state) {
     el.abilityXpFill.style.width = `${xpPercent}%`;
   }
 
-  const strain = BASIC_ATTACKS[archetypeId]?.strain;
+  const strain = (form && getDerivedStats(state.progress, state.player)?.strain) || BASIC_ATTACKS[archetypeId]?.strain;
   const chain = state.player.combat?.style === archetypeId ? state.player.combat.chain ?? 0 : 0;
   setText('attackStrain', strain ? `ATAQUE ${chain}/${strain.hits} • ${strain.label} ao encadear` : '');
 
@@ -221,10 +221,12 @@ function updateAbilityHud(state) {
   setText('abilityEnergyText', `${energy} / ${maxEnergy}`);
   if (el.abilityEnergyFill) el.abilityEnergyFill.style.width = `${percent}%`;
 
-  const brutaAtiva = archetypeId === 'nucleo_dez_forma' && state.player.nucleoForm === 'forma_bruta';
+  const brutaAtiva = form?.id === 'forma_bruta';
   // O Q realmente muda com a forma; a HUD precisa anunciar a mesma ação.
   const primaryId = brutaAtiva ? 'pancada_quebra' : ARCHETYPE_ABILITIES[archetypeId]?.[0];
   const secondaryId = ARCHETYPE_ABILITIES[archetypeId]?.[1];
+  const restricted = state.player.nado?.ativo && archetypeId !== 'mare_astral';
+  const busy = state.player.ability?.scanning > 0;
 
   if (primaryId && el.abilityPrimary) {
     const cooldown = state.player.ability?.cooldowns?.[primaryId] ?? 0;
@@ -234,15 +236,17 @@ function updateAbilityHud(state) {
     const readyText = bioProfile
       ? `${bioProfile.mode === 'equipped' ? 'TRAJE ATIVO' : 'MODO RÁPIDO'} • ${bioProfile.energyCost} ENERGIA`
       : (brutaAtiva ? '20 ENERGIA • 3s DE FORMA'
-        : state.progress.archetype === 'nucleo_dez_forma' && NUCLEO_FORMS[state.player.nucleoForm]
-        ? `${NUCLEO_FORMS[state.player.nucleoForm].name} ATIVA`
-        : ['dominio', 'mare'].includes(state.player.equippedSuit) ? 'TRAJE ATIVO' : 'PRONTO');
+        : form ? `${form.name} ATIVA`
+        : wornSuit(archetypeId, state.player) ? 'TRAJE ATIVO' : 'PRONTO');
 
+    const unlocked = brutaAtiva || state.progress.abilities?.includes(primaryId);
+    const status = !unlocked ? 'AINDA NÃO LIBERADO' : busy ? 'LEITURA EM CURSO'
+      : restricted ? 'SAIA DA ÁGUA' : isCoolingDown ? `RECARREGANDO ${cooldown.toFixed(1)}s` : readyText;
     el.abilityPrimary.innerHTML = `
       <kbd>Q</kbd>
       <div>
         <strong>${label}</strong>
-        <span>${!IMPLEMENTED_ABILITIES.includes(primaryId) ? 'EM DESENVOLVIMENTO' : isCoolingDown ? `RECARREGANDO ${cooldown.toFixed(1)}s` : readyText}</span>
+        <span>${!IMPLEMENTED_ABILITIES.includes(primaryId) ? 'EM DESENVOLVIMENTO' : status}</span>
       </div>
     `;
     el.abilityPrimary.classList.toggle('cooldown', isCoolingDown);
@@ -252,16 +256,21 @@ function updateAbilityHud(state) {
     const label = getAbilityLabel(secondaryId);
     const prompt = getModuleInteractionPrompt();
     const cooldown = state.player.ability?.cooldowns?.[secondaryId] ?? 0;
-    const scanStatus = cooldown > 0 ? `RECARREGANDO ${cooldown.toFixed(1)}s` : 'VARREDURA DISPONÍVEL';
+    const unlocked = state.progress.abilities?.includes(secondaryId);
+    const status = busy ? 'LEITURA EM CURSO' : restricted ? 'SAIA DA ÁGUA' : !unlocked ? 'AINDA NÃO LIBERADO' : prompt || (cooldown > 0
+      ? `RECARREGANDO ${cooldown.toFixed(1)}s` : {
+        bio_diagnostic: 'PROCURE SISTEMAS COMPATÍVEIS', postura_dominio: 'LER FREQUÊNCIA',
+        senso_corrente: 'SENTIR CORRENTE', eco_scan: 'PROCURAR ECO',
+      }[secondaryId]);
 
     el.abilitySecondary.innerHTML = `
       <kbd>R</kbd>
       <div>
         <strong>${label}</strong>
-        <span>${!IMPLEMENTED_ABILITIES.includes(secondaryId) ? 'EM DESENVOLVIMENTO' : secondaryId !== 'bio_diagnostic' ? scanStatus : prompt ? prompt : 'PROCURE SISTEMAS COMPATÍVEIS'}</span>
+        <span>${!IMPLEMENTED_ABILITIES.includes(secondaryId) ? 'EM DESENVOLVIMENTO' : status ?? 'SEM LEITURA'}</span>
       </div>
     `;
-    el.abilitySecondary.classList.toggle('ready', Boolean(prompt));
+    el.abilitySecondary.classList.toggle('ready', !!unlocked && !!prompt && !busy && !restricted);
   }
 
   // Ultimate: ícone do arquétipo, recarga e bônus ativo.

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prova do contrato de setores</title>
+  </head>
+  <body>
+    <canvas id="flat" width="64" height="48"></canvas>
+    <script type="module">
+      import * as T from "../../js/vendor/three.module.js";
+      import { initDimensionModule } from "../../js/dimension/ui.js";
+      import { createSectorRegistry } from "../../js/dimension/sector-registry.js";
+      import { createPoseLibrary } from "../../js/dimension/pose-library.js";
+      import { SPRITE_CATALOG } from "../../js/dimension/sprite-catalog.js";
+      const state = {
+        world: { currentMapId: "mapa_2d" },
+        player: { x: 42, y: 9, facing: "down", energy: 62, maxEnergy: 100 },
+        progress: {
+          archetype: "motor_bio_forja",
+          abilities: ["bio_dash"],
+          flags: {},
+          inventory: ["amostra_coral_enseada"],
+        },
+      };
+      const space = {
+        mapHalf: 18,
+        extent: 16,
+        sea: null,
+        minY: -20,
+        ceiling: 16,
+        terrainHeight: () => -4,
+        groundAt: () => -4,
+        blocked: () => false,
+      };
+      const poi = {
+        id: "qc.fita",
+        name: "Fita de ensaio",
+        short: "FITA",
+        code: "V",
+        x: 6,
+        z: 5,
+        color: "#ffd860",
+      };
+      // Só um piso de teste. Nenhuma cena, árvore de marcos, projeção de save ou
+      // folha de movimento do Limiar é necessária para montar os mesmos controles.
+      const probe = {
+        id: "qa",
+        code: "QC / 07",
+        name: "Placa de ensaio",
+        track: "Régua de leitura",
+        space,
+        spawns: { sul: { x: -4, z: 7, yaw: 0.5 } },
+        library: createPoseLibrary({
+          base: {
+            civil: SPRITE_CATALOG.civil,
+            bio_forja: SPRITE_CATALOG.bio_forja,
+          },
+        }),
+        createScene() {
+          const scene = new T.Scene();
+          scene.background = new T.Color(0x253440);
+          const pad = new T.Mesh(
+            new T.BoxGeometry(32, 1, 32),
+            new T.MeshBasicMaterial({ color: 0x556652 }),
+          );
+          pad.position.y = -4.5;
+          scene.add(pad);
+          return {
+            scene,
+            layout: { pois: [poi], routes: [] },
+            update() {},
+          };
+        },
+        navigation() {
+          return {
+            progress: { lit: 0, total: 0 },
+            objective: (c) => ({
+              ...poi,
+              index: 0,
+              label: "Fita",
+              distance: Math.hypot(c.x - poi.x, c.z - poi.z),
+            }),
+            record: () => ({
+              id: "baliza_qa",
+              title: "Registro de ensaio",
+              source: "PROVA",
+              description: "Ler o marco.",
+              lines: [],
+            }),
+            update() {},
+          };
+        },
+        stations({ report }) {
+          return {
+            prompt: () => "E · Ler a fita",
+            interact() {
+              report("Fita lida");
+            },
+          };
+        },
+      };
+      const registry = createSectorRegistry(
+        [
+          {
+            id: "qa",
+            load: async () => {
+              await new Promise((r) => (window.resumeLoad = r));
+              return probe;
+            },
+          },
+        ],
+        { sandbox: { sector: "qa", spawn: "sul" } },
+      );
+      const d = initDimensionModule({
+        state,
+        canvas: document.querySelector("#flat"),
+        sectors: registry,
+        clearInput() {},
+        canEnter: () => true,
+        save() {},
+      });
+      d.setAvailable(true);
+      window.manager = d.manager;
+      const tick = () => {
+        d.manager.tick(0.033);
+        requestAnimationFrame(tick);
+      };
+      tick();
+    </script>
+  </body>
+</html>

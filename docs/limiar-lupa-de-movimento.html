@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lupa de movimento · Setor Limiar</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font:
+        16px/1.45 system-ui,
+        sans-serif;
+      background: #111b20;
+      color: #eff4ed;
+    }
+    body {
+      max-width: 1360px;
+      margin: auto;
+      padding: clamp(18px, 4vw, 60px);
+    }
+    a {
+      color: #a5dfcc;
+    }
+    header p {
+      max-width: 72ch;
+    }
+    small,
+    figcaption span {
+      font:
+        12px/1.4 ui-monospace,
+        monospace;
+      color: #a6cdc3;
+    }
+    h1 {
+      font-size: clamp(26px, 4vw, 45px);
+      margin: 0.15em 0;
+    }
+    p {
+      color: #c0cccf;
+    }
+    fieldset {
+      border: 1px solid #445459;
+      border-radius: 9px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    button,
+    select {
+      font: inherit;
+      padding: 0.38em 0.7em;
+      border-radius: 4px;
+      border: 1px solid #61736f;
+      background: #233037;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+    }
+    output {
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+      gap: 8px;
+      margin: 20px 0;
+    }
+    figure {
+      margin: 0;
+      background: #233038;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+      background: #91a0a3;
+    }
+    figcaption {
+      padding: 9px;
+    }
+    figcaption span {
+      display: block;
+    }
+  </style>
+  <header>
+    <small>SETOR LIMIAR / OFICINA DO OPERADOR</small>
+    <h1>Lupa de movimento</h1>
+    <p>
+      Compare a mesma batida nas cinco vistas. Cada quadro mostra a célula
+      inteira de 256 × 256, sem ampliar a figura para caber. As imagens são as
+      do jogo. Para testar a câmera, a água e os comandos, use
+      o <a href="../index.html">jogo (Expedição: Terra de Ooo)</a> ou o
+      <a href="setor-limiar-3d.html">laboratório do Limiar</a>.
+    </p>
+  </header>
+  <fieldset>
+    <legend>Leitura da prancha</legend>
+    <label
+      >Movimento
+      <select id="clip"></select
+    ></label>
+    <button id="prev" aria-label="Fase anterior">←</button
+    ><output id="beat">1 / 8</output
+    ><button id="next" aria-label="Fase seguinte">→</button>
+    <button id="play" aria-pressed="false">Reproduzir</button>
+    <label><input id="left" type="checkbox" /> Ver a esquerda</label>
+    <label><input id="pins" type="checkbox" /> Ver registro</label>
+  </fieldset>
+  <main id="frames"></main>
+  <p id="note">
+    Registro: cruz verde = centro da célula (128, 128); marca branca = pivô público (128,
+    228). A sobreposição de uma mão sobre o tronco depende da profundidade, não
+    de outra célula.
+  </p>
+  <script type="module">
+    import { OPERATOR_LIBRARY } from "../js/dimension/pose-library.js";
+    const $ = (id) => document.getElementById(id),
+      names = {
+        civil: {
+          idle: "Em pé · respiração",
+          walk: "Caminhada",
+          boost: "Corrida",
+          basic: "Ataque básico",
+          interact: "Interação com marco",
+          bracelet: "Mostrador 10X",
+          flight: "Voo · cruzeiro",
+          boostFlight: "Voo · turbo",
+          hover: "Voo · sustentação",
+          ascent: "Voo · subida",
+          descent: "Voo · descida",
+        },
+        bio_forja: { idle: "Forja · repouso", walk: "Forja · caminhada", basic: "Forja · punho" },
+        dominio: { idle: "Domínio · repouso", walk: "Domínio · caminhada", basic: "Domínio · lâmina" },
+        mare: {
+          idle: "Maré · repouso", walk: "Maré · caminhada",
+          basic: "Maré · golpe",
+          swim: "Nado · braçada",
+          dive: "Nado · curso submerso",
+          surge: "Nado · impulso",
+          tread: "Nado · boia",
+          swimDown: "Nado · mergulho vertical",
+          swimRise: "Nado · subida",
+        },
+      };
+    for (const [skin, clips] of Object.entries(names))
+      for (const [clip, title] of Object.entries(clips))
+        $("clip").add(new Option(title, skin + ":" + clip));
+    const angles = ["front", "frontRight", "right", "backRight", "back"];
+    const titles = {
+      front: "Frente",
+      frontRight: "¾ frontal direito",
+      right: "Perfil direito",
+      backRight: "¾ traseiro direito",
+      back: "Costas",
+      frontLeft: "¾ frontal esquerdo",
+      left: "Perfil esquerdo",
+      backLeft: "¾ traseiro esquerdo",
+    };
+    const figures = angles.map(() => {
+      const f = document.createElement("figure"),
+        c = document.createElement("canvas"),
+        cap = document.createElement("figcaption"),
+        label = document.createElement("b"),
+        id = document.createElement("span");
+      c.width = c.height = 256;
+      cap.append(label, id);
+      f.append(c, cap);
+      $("frames").append(f);
+      return { ctx: c.getContext("2d"), label, id };
+    });
+    const cache = new Map();
+    let i = 0,
+      timer = null,
+      serial = 0;
+    function decoded(url) {
+      if (!cache.has(url)) {
+        const im = new Image();
+        im.src = url;
+        cache.set(
+          url,
+          im.decode().then(() => im),
+        );
+      }
+      return cache.get(url);
+    }
+    async function draw() {
+      const generation = ++serial,
+        [skin, clip] = $("clip").value.split(":"),
+        g = OPERATOR_LIBRARY.painted[skin][clip];
+      $("beat").value = `${i + 1} / 8`;
+      try {
+        await Promise.all(
+          angles.map(async (angle, k) => {
+            const v = $("left").checked
+                ? angle === "right"
+                  ? "left"
+                  : angle.replace("Right", "Left")
+                : angle,
+              p = g.pages[v];
+            const { ctx, label, id } = figures[k];
+            if (!p) {
+              ctx.clearRect(0, 0, 256, 256);
+              label.textContent = titles[v];
+              id.textContent = "Sem faixa pintada nesta vista · o jogo usa a reserva";
+              return;
+            }
+            const track = p.clips[clip].views[v],
+              n = track.frames[i],
+              im = await decoded(p.url);
+            if (generation !== serial) return;
+            ctx.clearRect(0, 0, 256, 256);
+            ctx.save();
+            if (track.flip) {
+              ctx.translate(256, 0);
+              ctx.scale(-1, 1);
+            }
+            ctx.drawImage(
+              im,
+              (n % 8) * 256,
+              (n >> 3) * 256,
+              256,
+              256,
+              0,
+              0,
+              256,
+              256,
+            );
+            ctx.restore();
+            if ($("pins").checked)
+              for (const [y, color] of [
+                [128, "#b9ffd8"],
+                [228, "#fff"],
+              ]) {
+                ctx.fillStyle = color;
+                ctx.fillRect(123, y, 11, 1);
+                ctx.fillRect(128, y - 5, 1, 11);
+              }
+            label.textContent = titles[v];
+            id.textContent = `${p.page} · célula ${n}${track.flip ? " · espelho" : ""}`;
+          }),
+        );
+      } catch (e) {
+        $("note").textContent =
+          "Não foi possível abrir a prancha. Sirva o repositório por HTTP e recarregue a página.";
+        stop();
+      }
+    }
+    function stop() {
+      clearInterval(timer);
+      timer = null;
+      $("play").textContent = "Reproduzir";
+      $("play").setAttribute("aria-pressed", "false");
+    }
+    function advance(d) {
+      i = (i + d + 8) % 8;
+      draw();
+    }
+    $("play").onclick = () => {
+      if (timer !== null) return stop();
+      timer = setInterval(() => advance(1), 150);
+      $("play").textContent = "Pausar";
+      $("play").setAttribute("aria-pressed", "true");
+    };
+    $("next").onclick = () => {
+      stop();
+      advance(1);
+    };
+    $("prev").onclick = () => {
+      stop();
+      advance(-1);
+    };
+    $("clip").onchange = () => {
+      i = 0;
+      draw();
+    };
+    $("left").onchange = $("pins").onchange = draw;
+    draw();
+  </script>
+</html>

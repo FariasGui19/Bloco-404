@@ -1,3 +1,4 @@
+import { activeForm, ownsEffect } from '../data/operator-context.js';
 // js/game/abilities.js
 // =====================================================================
 // ABILITIES
@@ -358,6 +359,14 @@ export function updateAbilities(dt) {
 
   const player = state.player;
   const ability = player.ability;
+  const kit = state.progress.archetype;
+  const bruta = activeForm(kit, player)?.id === 'forma_bruta';
+  if (ability.effect && !ownsEffect(kit, ability.effect)) ability.effect = null;
+  if (ability.dash && ability.active && ability.active !== ARCHETYPE_KITS[kit]?.q) {
+    ability.active = ability.dash = null;
+  }
+  if (ability.scanningOwner && ability.scanningOwner !== kit) ability.scanning = 0;
+  if (!bruta) ability.cast = ability.queuedSmash = null;
 
   // O relógio da pancada de peso é separado do efeito de transformação.
   if (ability.cast) {
@@ -475,7 +484,7 @@ export function updateAbilities(dt) {
   }
   // Forma de força bruta: a marreta SUBSTITUI o pulso de arrancada. Não é um
   // dash — é preparação longa e impacto que derruba estruturas por peso.
-  if (pressed('q', 'keyq') && player.nucleoForm === 'forma_bruta') {
+  if (pressed('q', 'keyq') && bruta) {
     return tryBrutaSmash(player);
   }
 

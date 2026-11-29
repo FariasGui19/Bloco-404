@@ -1,0 +1,425 @@
+import * as T from "../../../vendor/three.module.js";
+import {
+  HALF,
+  GRID,
+  CELL,
+  CUT_X,
+  CUT_Z,
+  HEIGHTS,
+  HABITATS,
+  habitatWeight,
+  ROUTES,
+  VOLCANOES,
+  clamp,
+  smooth,
+  terrainHeight as H,
+} from "./geography.js";
+const C = (s) => new T.Color(s),
+  low = C("#95be61"),
+  high = C("#bfd574"),
+  sand = C("#e8d69b"),
+  shelf = C("#a0c5a1"),
+  deep = C("#598f90");
+const palette = Object.fromEntries(
+  Object.entries({
+    fruit: "#85a75d",
+    wood: "#5c7566",
+    mire: "#697e5b",
+    ember: "#955d50",
+    waste: "#e2bb77",
+    thieves: "#aeb675",
+    slime: "#79aa89",
+    candy: "#d9b49c",
+    ice: "#daeef2",
+  }).map(([k, v]) => [k, C(v)]),
+);
+const hue = new T.Color(),
+  chartDeep = C("#367b83"),
+  bare = new Set(["ice", "ember", "waste", "slime"]);
+// Cache cartográfico RGB: abrir a carta não reavalia polígonos nem biomas.
+const inks = new Uint8Array(HEIGHTS.length * 3),
+  colors = new Float32Array(HEIGHTS.length * 3),
+  blades = new Float32Array(HEIGHTS.length);
+const linearByte = (v) =>
+  Math.round(
+    255 * clamp(v < 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055),
+  );
+for (let j = 0; j <= GRID; j++)
+  for (let i = 0; i <= GRID; i++) {
+    const n = j * (GRID + 1) + i,
+      h = HEIGHTS[n],
+      x = i * CELL - HALF,
+      z = j * CELL - HALF;
+    const patches =
+      (Math.sin(x * 0.14 + z * 0.1) +
+        Math.cos(z * 0.25 - x * 0.08) +
+        Math.sin(x * 0.43 + Math.cos(z * 0.12))) /
+      3;
+    hue.copy(low).lerp(high, clamp(0.48 + 0.49 * patches));
+    let meadow = smooth(0.9, 2.5, h);
+    for (const def of HABITATS) {
+      const w = habitatWeight(x, z, def);
+      if (w > 0) hue.lerp(palette[def[0]], w * 0.97);
+      if (bare.has(def[0])) meadow *= 1 - w;
+    }
+    blades[n] = meadow;
+    if (h < 2.1) hue.lerp(sand, 1 - smooth(0.6, 2.1, h));
+    if (h < 0)
+      hue.lerp(shelf, smooth(-0.1, 5, -h)).lerp(deep, smooth(4, 16, -h));
+    const gx = (H(x + 1, z) - H(x - 1, z)) * 0.5,
+      gz = (H(x, z + 1) - H(x, z - 1)) * 0.5;
+    hue.multiplyScalar(
+      clamp(1 + 0.12 * gx + 0.18 * gz + 0.07 * patches, 0.7, 1.19),
+    );
+    hue.toArray(colors, n * 3);
+    if (h < 0) hue.set("#6ea8a2").lerp(chartDeep, smooth(0, 13, -h));
+    inks[n * 3] = linearByte(hue.r);
+    inks[n * 3 + 1] = linearByte(hue.g);
+    inks[n * 3 + 2] = linearByte(hue.b);
+  }
+export function mapInk(x, z) {
+  return (
+    3 *
+    (Math.round(clamp((z + HALF) / CELL, 0, GRID)) * (GRID + 1) +
+      Math.round(clamp((x + HALF) / CELL, 0, GRID)))
+  );
+}
+export const mapPalette = { inks, index: mapInk };
+
+// Cada célula usa a diagonal de terrainHeight(), inclusive sob a água.
+export function landscape(chunks, shadows) {
+  const col = colors.slice();
+  for (const [cx, cz, w, d] of shadows) {
+    const ox = cx + 0.18 * w,
+      oz = cz - 0.14 * d;
+    for (
+      let j = Math.max(0, Math.floor((oz - d + HALF) / CELL));
+      j <= Math.min(GRID, Math.ceil((oz + d + HALF) / CELL));
+      j++
+    )
+      for (
+        let i = Math.max(0, Math.floor((ox - w + HALF) / CELL));
+        i <= Math.min(GRID, Math.ceil((ox + w + HALF) / CELL));
+        i++
+      ) {
+        const r = Math.hypot(
+            (i * CELL - HALF - ox) / w,
+            (j * CELL - HALF - oz) / d,
+          ),
+          k = (j * (GRID + 1) + i) * 3,
+          t = 0.82 + 0.18 * smooth(0.04, 0.93, r);
+        col[k] *= t;
+        col[k + 1] *= t;
+        col[k + 2] *= t;
+      }
+  }
+  const mat = new T.MeshBasicMaterial({ vertexColors: true });
+  const grass = new T.TextureLoader().load(
+    new URL(
+      "../../../../assets/sprites/terra-de-ooo/grama-de-ooo.png",
+      import.meta.url,
+    ).href,
+    undefined,
+    undefined,
+    () => {
+      mat.map = null;
+      mat.needsUpdate = true;
+    },
+  );
+  grass.wrapS = grass.wrapT = T.RepeatWrapping;
+  grass.magFilter = T.NearestFilter;
+  mat.map = grass;
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "attribute float meadow; varying float grassWeight;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\ngrassWeight=meadow;",
+      );
+    shader.fragmentShader =
+      "varying float grassWeight;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#ifdef USE_MAP\nfloat marks=texture2D(map,vMapUv).r;diffuseColor.rgb*=mix(1.,.68+.47*marks,grassWeight);\n#endif`,
+      );
+  };
+  for (let rz = 0; rz < 3; rz++)
+    for (let rx = 0; rx < 3; rx++) {
+      const pos = [],
+        tints = [],
+        uv = [],
+        meadow = [],
+        idx = [],
+        x0 = CUT_X[rx],
+        z0 = CUT_Z[rz],
+        row = CUT_X[rx + 1] - x0 + 1;
+      for (let j = z0; j <= CUT_Z[rz + 1]; j++)
+        for (let i = x0; i <= CUT_X[rx + 1]; i++) {
+          const n = j * (GRID + 1) + i;
+          pos.push(i * CELL - HALF, HEIGHTS[n], j * CELL - HALF);
+          uv.push((i * CELL) / 7, (j * CELL) / 7);
+          meadow.push(blades[n]);
+          tints.push(col[3 * n], col[3 * n + 1], col[3 * n + 2]);
+          if (j < CUT_Z[rz + 1] && i < CUT_X[rx + 1]) {
+            const a = (j - z0) * row + i - x0;
+            idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+          }
+        }
+      const g = surface(pos, tints, idx);
+      g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+      g.setAttribute("meadow", new T.Float32BufferAttribute(meadow, 1));
+      const ch = chunks[rz * 3 + rx];
+      ch.ground = new T.Mesh(g, mat);
+      ch.group.add(ch.ground);
+      // Duas indexações sobre os mesmos atributos. A malha distante conserva
+      // TODOS os vértices externos; trocar LOD de um quadrante não abre fendas.
+      const far = [],
+        W = row - 1,
+        D = CUT_Z[rz + 1] - z0;
+      for (let j = 0; j < D; j += 4)
+        for (let i = 0; i < W; i += 4) {
+          const xe = Math.min(W, i + 4),
+            ze = Math.min(D, j + 4),
+            ring = [];
+          const at = (x, z) => z * row + x;
+          if (xe - i < 2 || ze - j < 2) {
+            for (let b = j; b < ze; b++)
+              for (let a = i; a < xe; a++) {
+                const v = at(a, b);
+                far.push(v, v + row, v + 1, v + 1, v + row, v + row + 1);
+              }
+            continue;
+          }
+          ring.push(at(i, j));
+          if (i === 0) for (let z = j + 1; z < ze; z++) ring.push(at(i, z));
+          ring.push(at(i, ze));
+          if (ze === D) for (let x = i + 1; x < xe; x++) ring.push(at(x, ze));
+          ring.push(at(xe, ze));
+          if (xe === W) for (let z = ze - 1; z > j; z--) ring.push(at(xe, z));
+          ring.push(at(xe, j));
+          if (j === 0) for (let x = xe - 1; x > i; x--) ring.push(at(x, j));
+          const mid = at((i + xe) >> 1, (j + ze) >> 1);
+          for (let k = 0; k < ring.length; k++)
+            far.push(mid, ring[k], ring[(k + 1) % ring.length]);
+        }
+      const fg = new T.BufferGeometry();
+      for (const [name, attr] of Object.entries(g.attributes))
+        fg.setAttribute(name, attr);
+      fg.setIndex(far);
+      ch.distantGround = new T.Mesh(fg, mat);
+      ch.distantGround.visible = false;
+      ch.group.add(ch.distantGround);
+      ch.landBounds = {
+        x: x0 * CELL - HALF,
+        z: z0 * CELL - HALF,
+        x2: CUT_X[rx + 1] * CELL - HALF,
+        z2: CUT_Z[rz + 1] * CELL - HALF,
+      };
+    }
+}
+function surface(pos, col, idx) {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}
+export function paths() {
+  const pos = [],
+    col = [],
+    idx = [];
+  function strip(points, width, color, rim, offset = 0) {
+    const samples = [];
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = points[i - 1],
+        [x, z] = points[i],
+        n = Math.ceil(Math.hypot(x - a, z - b) / 0.96);
+      for (let k = 0; k < n; k++)
+        samples.push([a + ((x - a) * k) / n, b + ((z - b) * k) / n]);
+    }
+    samples.push(points.at(-1));
+    let last = null;
+    const edge = C(rim),
+      fill = C(color),
+      tmp = C(color);
+    for (let i = 0; i < samples.length; i++) {
+      const [x, z] = samples[i],
+        [ax, az] = samples[Math.max(0, i - 1)],
+        [bx, bz] = samples[Math.min(i + 1, samples.length - 1)],
+        d = Math.hypot(bx - ax, bz - az) || 1;
+      const dx = (bz - az) / d,
+        dz = (ax - bx) / d,
+        w = width * (1 + 0.09 * Math.sin(0.43 * x + 0.21 * z));
+      const base = pos.length / 3;
+      for (const f of [-1, -0.82, 0, 0.82, 1]) {
+        const X = x + dx * w * f,
+          Z = z + dz * w * f;
+        pos.push(X, H(X, Z) + 0.065 + offset, Z);
+        tmp
+          .copy(Math.abs(f) === 1 ? edge : fill)
+          .multiplyScalar(0.98 + 0.04 * Math.cos(x * 0.54 + z * 0.23));
+        col.push(tmp.r, tmp.g, tmp.b);
+      }
+      if (last !== null)
+        for (let k = 0; k < 4; k++)
+          idx.push(
+            last + k,
+            base + k,
+            last + k + 1,
+            last + k + 1,
+            base + k,
+            base + k + 1,
+          );
+      last = base;
+      if (offset === 0 && i % 4 === 2) {
+        const side = Math.sin(i * 7.2 + x * 0.91) * 0.76,
+          X = x + side * w * dx,
+          Z = z + side * w * dz;
+        const start = pos.length / 3;
+        tmp.copy(fill).multiplyScalar(i % 3 ? 0.89 : 1.07);
+        for (const [u, v] of [
+          [-0.17, -0.04],
+          [0.09, -0.09],
+          [0.24, 0.025],
+          [-0.04, 0.07],
+        ]) {
+          pos.push(X + u, H(X + u, Z + v) + 0.092, Z + v);
+          col.push(tmp.r, tmp.g, tmp.b);
+        }
+        idx.push(start, start + 2, start + 1, start, start + 3, start + 2);
+      }
+    }
+  }
+  for (const r of ROUTES)
+    if (r.mode === "walk") {
+      const [tone, rim] =
+        r.id === "gelo"
+          ? ["#c0cbaf", "#a4bbad"]
+          : r.id === "baldias" || r.id === "gruta"
+            ? ["#e3bb86", "#c69c6b"]
+            : ["#ddbd7c", "#b6a365"];
+      strip(r.points, r.id === "casa" ? 1.68 : 1.24, tone, rim);
+    }
+  strip(
+    [
+      [17, -107],
+      [17, -101],
+      [20, -96],
+      [21, -90],
+      [25, -86],
+      [26, -83],
+    ],
+    2.2,
+    "#b4dde0",
+    "#cdded9",
+    0.065,
+  );
+  for (const [x, z, r] of VOLCANOES) {
+    const p = [
+      [x, z],
+      [x + 2, z + 3],
+      [x + 4, z + 5],
+      [x + 3, z + 8],
+      [x + 5, z + 10],
+      [x + 6, z + r * 0.9],
+      [x + 8, z + r * 1.02],
+    ];
+    strip(p, 0.9, "#ed6a34", "#704843", 0.055);
+    strip(p, 0.3, "#ffc653", "#f39337", 0.13);
+  }
+  const mat = new T.MeshBasicMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  return new T.Mesh(surface(pos, col, idx), mat);
+}
+export function ocean() {
+  // Só submete células que podem conter água. A profundidade por vértice gera
+  // a linha de arrebentação também nas praias, no lago e nos pequenos brejos.
+  const pos = [],
+    depth = [],
+    wetland = [],
+    idx = [];
+  for (let j = 0; j <= GRID; j++)
+    for (let i = 0; i <= GRID; i++) {
+      const a = j * (GRID + 1) + i;
+      pos.push(i * CELL - HALF, 0.014, j * CELL - HALF);
+      depth.push(-HEIGHTS[a]);
+      wetland.push(
+        1 -
+          smooth(
+            0.72,
+            1,
+            Math.hypot(
+              (i * CELL - HALF + 61) / 37,
+              (j * CELL - HALF - 44) / 21,
+            ),
+          ),
+      );
+    }
+  // Blocos profundos são coplanares. Quatro cantos bastam; a costa mantém a grade fina.
+  const row = GRID + 1;
+  for (let j = 0; j < GRID; j += 4)
+    for (let i = 0; i < GRID; i += 4) {
+      let hi = -Infinity;
+      for (let z = j; z <= j + 4; z++)
+        for (let x = i; x <= i + 4; x++)
+          hi = Math.max(hi, HEIGHTS[z * row + x]);
+      if (hi < -4) {
+        const a = j * row + i;
+        idx.push(a, a + 4 * row, a + 4, a + 4, a + 4 * row, a + 4 * row + 4);
+        continue;
+      }
+      for (let z = j; z < j + 4; z++)
+        for (let x = i; x < i + 4; x++) {
+          const a = z * row + x;
+          if (
+            Math.min(
+              HEIGHTS[a],
+              HEIGHTS[a + 1],
+              HEIGHTS[a + row],
+              HEIGHTS[a + row + 1],
+            ) <= 0.1
+          )
+            idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+        }
+    }
+  // Continuação até o horizonte, sem plano translúcido sobreposto no continente.
+  for (const [a, b, c, d] of [
+    [-900, -900, -HALF, 900],
+    [HALF, -900, 900, 900],
+    [-HALF, -900, HALF, -HALF],
+    [-HALF, HALF, HALF, 900],
+  ]) {
+    const n = depth.length;
+    pos.push(a, 0, b, c, 0, b, a, 0, d, c, 0, d);
+    depth.push(22, 22, 22, 22);
+    wetland.push(0, 0, 0, 0);
+    idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute("wetland", new T.Float32BufferAttribute(wetland, 1));
+  g.setAttribute("bathymetry", new T.Float32BufferAttribute(depth, 1));
+  g.setIndex(idx);
+  const uniforms = {
+    uTime: { value: 0 },
+    sub: { value: 0 },
+    mist: { value: C("#c9e4d8") },
+    shallow: { value: C("#73d5ba") },
+    deep: { value: C("#329aa7") },
+    foam: { value: C("#e0f5d9") },
+  };
+  const mat = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    uniforms,
+    vertexShader: `attribute float wetland,bathymetry; varying float marsh,dep; varying vec2 loc; varying float dist; void main(){marsh=wetland;dep=bathymetry;loc=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);dist=-mv.z;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader: `uniform float uTime,sub;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t);float ripple=smoothstep(.93,.995,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57,0.,1.)*(1.-marsh*.85));c=mix(c,mist,smoothstep(100.,370.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
+  });
+  return { mesh: new T.Mesh(g, mat), uniforms };
+}

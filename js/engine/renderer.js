@@ -37,6 +37,8 @@ import { renderSideViewMap } from './side-view.js';
 import { renderViadutoVetores } from './viaduto-view.js';
 import { animarFauna } from '../game/fauna-animacao.js';
 import { isDebugEnabled, drawDebugWorld } from '../game/debug.js';
+import { drawFlatGround } from './operator-ground.js';
+import { wornSuit, ownsEffect, activeForm } from '../data/operator-context.js';
 import { ACTION_SPRITES } from '../data/action-sprites.js';
 import { drawHubScreenFx, hasHubScreenFx } from './hub-screen-fx.js';
 import { getVelozAnimation, getVelozPulse } from '../data/veloz-animation.js';
@@ -3078,9 +3080,13 @@ function drawTrainingTarget(target) {
 
 function drawBasicAttack(player) {
   const a = player.combat;
-  if (!a?.timeLeft) return;
+  if (!a?.timeLeft || a.style !== state.progress.archetype) return;
+  // O soco civil já tem braço e contato desenhados: sem gume, jato ou maré
+  // emprestados do traje guardado. O retorno de dano do alvo permanece.
+  if (!wornSuit(a.style, player) && !activeForm(a.style, player)) return;
   const t = 1 - a.timeLeft/a.duration;
-  const ix = (player.x-player.y)*HW, iy = (player.x+player.y)*HH - 17;
+  if (t < .32 || t > .78) return;
+  const ix = (player.x-player.y)*HW, iy = (player.x+player.y)*HH - (player._topo ?? 140) * .54;
   const sx = (a.dx-a.dy)*HW, sy = (a.dx+a.dy)*HH;
   const angle = Math.atan2(sy,sx), radius = 30 + 12*t;
   ctx.save(); ctx.translate(ix,iy); ctx.rotate(angle);
@@ -5790,7 +5796,7 @@ function drawArchetypeSheet(spriteId, col, row, ix, iy, flip = false, options = 
 }
 
 function getVisualEffect(player) {
-  if (player.ability?.scanning > 0 && state.progress.archetype !== 'motor_bio_forja') {
+  if (player.ability?.scanning > 0 && player.ability.scanningOwner === state.progress.archetype && state.progress.archetype !== 'motor_bio_forja') {
     const scans = {
       lamina_dominio_anciao: ['postura_dominio', '#ffd264'],
       mare_astral: ['senso_corrente', '#53d9f4'],
@@ -5799,7 +5805,8 @@ function getVisualEffect(player) {
     const scan = scans[state.progress.archetype];
     if (scan) return { id: scan[0], color: scan[1], duration: 1, timeLeft: 1 - (performance.now() % 1200) / 1200 };
   }
-  return player.ability?.effect;
+  const effect = player.ability?.effect;
+  return effect?.timeLeft > 0 && ownsEffect(state.progress.archetype, effect) ? effect : null;
 }
 
 function drawMareFrame(player, ix, iy, col, kind) {
@@ -6006,8 +6013,8 @@ function drawDominioFx(player, ix, iy, gait) {
 }
 
 function drawPlayerSprite(player, ix, iy) {
-  // As folhas de referência têm poses, não quadros sequenciais. Usamos uma
-  // pose provisória com os pulsos animados, sem fingir que são animações finais.
+  // Prioridade: execução nativa de F/T/Q/R ou de uma forma, depois a faixa
+  // terrestre do corpo vestido. Na falta de faixa, a própria pele faz a reserva.
   const effect = getVisualEffect(player);
   // ULTIMATE DAS FORMAS DO NÚCLEO: execução desenhada, não só o efeito.
   // Carga (0,42 s) usa os dois primeiros quadros da folha da forma; a soltura
@@ -6048,7 +6055,7 @@ function drawPlayerSprite(player, ix, iy) {
       return true;
     }
   }
-  const suit = player.equippedSuit;
+  const suit = wornSuit(state.progress.archetype, player);
   // O exo do Bio-FORJA respira: vapor de pistão e a bobina da ferramenta.
   if (suit === 'bio_forja') drawBioForjaFx(player, ix, iy, player.moving ? 'walk' : 'idle');
   // O Maré carrega água: gotas orbitando as botas e anel de correnteza.
@@ -6057,14 +6064,14 @@ function drawPlayerSprite(player, ix, iy) {
   if (suit === 'dominio') drawDominioFx(player, ix, iy, player.moving ? 'walk' : 'idle');
   // A segunda forma do Núcleo (Quebra Sistemas) desenha o próprio peso:
   // poeira no passo, faísca das marretas e vapor na exaustão.
-  if (player.nucleoForm === NUCLEO_BRUTA) {
+  if (activeForm(state.progress.archetype, player)?.id === NUCLEO_BRUTA) {
     drawBrutaFx(player, ix, iy, player.moving ? 'walk' : 'idle');
   }
   // Pancada de Peso (Q da Quebra): fagulhas elétricas nos pistões durante a
   // preparação. O efeito é separado da transformação — antes o id era o mesmo
   // e o jogo refazia a metamorfose em vez de socar.
   const cast = player.ability?.cast;
-  if (cast?.id === 'pancada_quebra' && cast.timeLeft > 0) {
+  if (activeForm(state.progress.archetype, player)?.id === NUCLEO_BRUTA && cast?.id === 'pancada_quebra' && cast.timeLeft > 0) {
     const k = 1 - cast.timeLeft / (cast.duration || .55);
     ctx.save();
     ctx.globalAlpha = .35 + k * .6;
@@ -6089,6 +6096,7 @@ function drawPlayerSprite(player, ix, iy) {
     ctx.fill();
     ctx.restore();
   }
+  if (drawFlatGround(ctx, state.progress, player, ix, iy, performance.now() / 1000, effect)) return true;
   // ATAQUE DO EXO — quatro direções. Antes só existia a folha frontal: de
   // costas e de lado o soco acontecia sem arte. A lateral é espelhada para a
   // esquerda; a de costas é vista de trás, nunca espelhada.
@@ -6336,7 +6344,7 @@ function drawPlayerSprite(player, ix, iy) {
   // ===============================================
   // 1. ANIMAÇÃO DE ESCANEAMENTO (R)
   // ===============================================
-  if (player.ability?.scanning > 0 && state.progress.archetype === 'motor_bio_forja') {
+  if (player.ability?.scanning > 0 && player.ability.scanningOwner === 'motor_bio_forja' && state.progress.archetype === 'motor_bio_forja') {
     const sprite = CONFIG.PLAYER_BIO_FORJA_SCAN_SPRITE;
     const image = getSprite(sprite.ID);
     if (!image) return false;
@@ -6378,7 +6386,7 @@ function drawPlayerSprite(player, ix, iy) {
       return true;
     }
   }
-  if (player.ability?.active === 'bio_dash') {
+  if (state.progress.archetype === 'motor_bio_forja' && player.ability?.active === 'bio_dash') {
     const config = CONFIG.PLAYER_BIO_FORJA_SPRITE;
     const image = getSprite(config.ID);
     if (!image) return false;
@@ -6464,7 +6472,7 @@ function drawPlayerSprite(player, ix, iy) {
       return true;
     }
   }
-  const useBioForja = player.equippedSuit === 'bio_forja';
+  const useBioForja = suit === 'bio_forja';
   const sprite = useBioForja ? CONFIG.PLAYER_BIO_FORJA_SPRITE : CONFIG.PLAYER_SPRITE;
   const image = getSprite(sprite.ID);
   if (!image) return false;
@@ -6491,7 +6499,7 @@ function drawPlayerSprite(player, ix, iy) {
   const drawY = iy - drawH * sprite.FEET_ANCHOR_Y + offset.y;
 
   ctx.save();
-  if (player.equippedSuit === 'dominio' || player.equippedSuit === 'mare') {
+  if (suit === 'dominio' || suit === 'mare') {
     ctx.shadowColor = player.equippedSuit === 'dominio' ? '#ffd264' : '#53d9f4';
     ctx.shadowBlur = 15;
   }
@@ -7066,7 +7074,7 @@ function drawEntity(entity, state) {
         arquetipo: state.progress.archetype, HW, HH, t: performance.now() / 1000,
       })) return;
     // A Quebra Sistemas é ferro: sombra mais larga e mais densa que o operador.
-    if (entity.nucleoForm === NUCLEO_BRUTA) {
+    if (activeForm(state.progress.archetype, entity)?.id === NUCLEO_BRUTA) {
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,.34)';
       ctx.beginPath();
@@ -7076,7 +7084,7 @@ function drawEntity(entity, state) {
     } else drawShadow(ix, iy, 0.28);
     // Passo pesado: a câmera sente o chão a cada passada da Quebra Sistemas.
     // Tremor curto e fraco de propósito: some sozinho, sem quebrar leitura.
-    if (entity.nucleoForm === NUCLEO_BRUTA && entity.moving && !entity.ability?.dash) {
+    if (activeForm(state.progress.archetype, entity)?.id === NUCLEO_BRUTA && entity.moving && !entity.ability?.dash) {
       const passo = Math.floor(performance.now() / 150) % 4;
       const chave = `${passo}:${Math.floor(performance.now() / 600)}`;
       if (entity._brutaStep !== chave) {
@@ -7099,12 +7107,6 @@ function drawEntity(entity, state) {
       }
       ctx.restore();
     }
-    // Reação corporal provisória para todos os ataques; não inventa folhas direcionais.
-    const attack = entity.combat;
-    const t = attack?.timeLeft > 0 ? 1 - attack.timeLeft / attack.duration : 0;
-    const push = attack?.timeLeft > 0 ? Math.sin(Math.PI * t) * 4 : 0;
-    const dx = attack ? (attack.dx - attack.dy) : 0, dy = attack ? (attack.dx + attack.dy) * .5 : 0;
-    const length = Math.hypot(dx, dy) || 1;
     // Corpo se prepara durante a carga da Ultimate: peso para baixo e aura.
     const carga = entity.ultimate?.charge > 0
       ? 1 - entity.ultimate.charge / (entity.ultimate.chargeDuration || .42)
@@ -7120,7 +7122,7 @@ function drawEntity(entity, state) {
       ctx.transform(1, 0, gesto.side * gesto.amount * (agacha ? .025 : .11), 1 - gesto.amount * (agacha ? .18 : .03), 0, 0);
       ctx.translate(-ix, -iy);
     }
-    const desenhado = drawPlayerSprite(entity, ix + dx / length * push, iy + dy / length * push + afundar);
+    const desenhado = drawPlayerSprite(entity, ix, iy + afundar);
     ctx.restore();
     if (desenhado) return;
 

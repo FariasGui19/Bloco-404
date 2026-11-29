@@ -87,7 +87,8 @@ else {
     );
     await page.selectOption("#sculpt-focus", "lamina_dominio_anciao");
     await page.selectOption("#sculpt-motion", "idle");
-    for (const action of ["select", "interact", "primary", "secondary"]) {
+    assert(!(await page.locator('[data-performance="select"]').isVisible()));
+    for (const action of ["interact", "primary", "secondary"]) {
       await page.click(`[data-performance="${action}"]`);
       await page.waitForFunction(
         () => window.labGallery.models[3].root.userData.performance.phase > 0.4,
@@ -102,7 +103,7 @@ else {
     );
     assert.deepEqual(errors, []);
     console.log(
-      "Arrival browser: portrait in three angles, slender running / aggressive attack / recovery, ancient R/E/J/K and no storage/page errors OK.",
+      "Arrival browser: portrait in three angles, slender running / aggressive attack / recovery, ancient E/J/K without X10 selector and no storage/page errors OK.",
     );
   } finally {
     await browser.close();

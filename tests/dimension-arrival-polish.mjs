@@ -57,8 +57,9 @@ const state = {
 };
 const actions = createOperatorActions(state),
   snapshot = JSON.stringify(state);
-actions.select();
-assert.equal(actions.action.id, "select");
+assert.equal(actions.select(), false);
+assert.equal(actions.action.id, null);
+assert(actions.presentInteraction());
 assert.equal(JSON.stringify(state), snapshot);
 assert.equal(
   actions.presentInteraction(),

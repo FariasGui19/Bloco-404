@@ -47,10 +47,21 @@ if (!process.env.BROWSER_EXECUTABLE) {
         view,
       );
       assert(
-        report[view].textures <= 6,
-        "six resident textures after the structure pass, no reflection/depth render targets",
+        report[view].baseTextures <= 6,
+        "ambiente + tiles estruturais: até seis texturas além das pinturas residentes",
       );
-      assert(report[view].calls <= 145);
+      assert.equal(
+        report[view].offscreenPasses,
+        0,
+        "sem render targets extras",
+      );
+      assert(report[view].structureCalls <= 145);
+      // A mesma vista SEM operador/HUD agora inclui flora, sprites animados e
+      // props dos lotes 10–12. Tetos da cena INTEIRA também são verificados.
+      assert(
+        report[view].calls <= 220 && report[view].textures <= 40,
+        JSON.stringify(report[view]),
+      );
       assert(
         report[view].triangles < 42000,
         "environment plus authored structures stays inside the revised 42k triangle budget",

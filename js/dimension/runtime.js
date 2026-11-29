@@ -74,6 +74,7 @@ export function createSpatialWorld({
         camera,
         world.cameraSolids ?? [],
         space.terrainHeight,
+        sector.view,
       );
     store = createAtlasStore();
     operator = createSpriteOperator({
@@ -174,7 +175,7 @@ export function createSpatialWorld({
         if (!masterMorpher.active) onAnchor();
       },
     });
-    nucleoHUD = createNucleoHUD(mount, state, actions);
+    nucleoHUD = createNucleoHUD(mount, state, actions, space.traversal);
     consoleHUD = createFieldConsole({
       mount,
       state,
@@ -235,6 +236,7 @@ export function createSpatialWorld({
       nucleoHUD.update();
     }
     const ownsKey = (code) =>
+      (code === "KeyF" && controller.canFly) ||
       !["KeyR", "KeyF"].includes(code) ||
       state.progress.archetype === "nucleo_dez_forma";
     function key(e, down) {
@@ -431,11 +433,12 @@ export function createSpatialWorld({
       row.onclick = () => {
         const id = getChart().select(poi.id);
         el(".chart-caption").textContent = id
-          ? `Mira da carta · ${poi.name}`
+          ? `Mira da carta · ${poi.name}${poi.note ? " · " + poi.note : ""}`
           : "Curso · próximo objetivo";
         for (const [key, b] of landmarkRows)
           b.setAttribute("aria-pressed", String(id === key));
       };
+      if (poi.note) row.title = poi.name + " · " + poi.note;
       row.dataset.poiId = poi.id;
       row.style.color = poi.color;
       landmarkList.append(row);
@@ -446,7 +449,10 @@ export function createSpatialWorld({
     const trailTrack = el(".dimension-trail-track"),
       trailNext = el(".dimension-trail-next"),
       trailPips = Array.from(
-        { length: wayfinding.progress.total + 1 },
+        {
+          length:
+            wayfinding.progress.total + (wayfinding.goalPip === false ? 0 : 1),
+        },
         (_, i) => {
           const pip = document.createElement("span");
           pip.className = "dimension-trail-pip";
@@ -647,11 +653,14 @@ export function createSpatialWorld({
         const goalText = el(".field-goal");
         goalText.textContent = pinned ?? objective;
         goalText.title = goalText.textContent;
-        el(".dimension-capability").textContent = profileFor(state.progress).fly
-          ? `F · voo | espaço / ctrl · altitude${space.orbit ? ` | órbita a ${space.orbit.enter} m` : ""}`
-          : profileFor(state.progress).dive
-            ? "Maré Astral · mergulho livre | espaço / ctrl · profundidade"
-            : "E + avançar · escalar encosta | nado de superfície";
+        el(".dimension-capability").textContent =
+          space.traversal?.fly && space.traversal?.dive
+            ? "Travessia de Ooo · F alterna voo; espaço / Ctrl sobem e descem no ar e na água. Shift corre ou acelera."
+            : profileFor(state.progress).fly
+              ? `F · voo | espaço / ctrl · altitude${space.orbit ? ` | órbita a ${space.orbit.enter} m` : ""}`
+              : profileFor(state.progress).dive
+                ? "Maré Astral · mergulho livre | espaço / ctrl · profundidade"
+                : "E + avançar · escalar encosta | nado de superfície";
       }
     }
     function disposeTree(root) {
@@ -699,6 +708,9 @@ export function createSpatialWorld({
     }
     return {
       sectorId: sector.id,
+      selectLandmark(id) {
+        if (id) landmarkRows.get(id)?.click();
+      },
       frame,
       dispose,
       controller,

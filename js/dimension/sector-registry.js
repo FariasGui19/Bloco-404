@@ -59,23 +59,27 @@ export function createSectorRegistry(definitions, routes) {
     },
   });
 }
-export const OOO_BLUEPRINT = Object.freeze({
+export const OOO_DESTINATION = Object.freeze({
   id: "terra_de_ooo",
   name: "Terra de Ooo",
-  stage: "planejado",
+  stage: "jogável",
+  load: async () => (await import("./sectors/ooo.js")).OOO,
   eligible: (p) =>
     p?.archetype === "lamina_dominio_anciao" &&
     p.mareMission?.completed === true,
 });
+// Nome histórico mantido para leitores do contrato do Limiar.
+export const OOO_BLUEPRINT = OOO_DESTINATION;
 export const SPATIAL_SECTORS = createSectorRegistry(
   [
     {
       id: "setor_limiar",
       load: async () => (await import("./sectors/limiar.js")).LIMIAR,
     },
-    OOO_BLUEPRINT,
+    OOO_DESTINATION,
   ],
   {
+    [OOO_DESTINATION.id]: { sector: OOO_DESTINATION.id, spawn: "clareira" },
     sandbox: { sector: "setor_limiar", spawn: "entry" },
     "rupture-event": { sector: "setor_limiar", spawn: "entry" },
     [RUPTURE_ID]: { sector: "setor_limiar", spawn: "rupture" },

@@ -76,7 +76,7 @@ No [descritor do Limiar](../js/dimension/sectors/limiar.js) ficam a trilha, a Â
 
 ![Baía em primeira pessoa após sintonizar o sensor, com relé Maré e indicação do gerador](img/caderno-baia.webp)
 
-**Terra de Ooo é apenas uma regra para trabalho futuro:** `lamina_dominio_anciao` **e** `mareMission.completed === true`. Mesmo elegível, não há rota, carregador, cena, botão ou mudança no save. Concluir a Baía não desvia o jogador do Limiar nesta versão.
+**Naquela etapa, Terra de Ooo era apenas uma regra para trabalho futuro:** `lamina_dominio_anciao` **e** `mareMission.completed === true`. Mesmo elegível, não havia rota, carregador, cena, botão ou mudança no save nesta etapa. Concluir a Baía não desvia o jogador do Limiar nesta versão.
 
 ## Verificação e reprodução
 
@@ -97,3 +97,5 @@ BROWSER_EXECUTABLE=/caminho/chromium PLAYWRIGHT_MODULE=/caminho/playwright-core/
 ```
 
 [Etapa anterior: movimento e instrumentos](limiar-movimento-e-campo.md) · [Contrato dos atlas de base](limiar-sprites-foco-1.md) · [Circuito H-03 e retorno](mare-missao-lote13.md)
+
+O destino jogável posterior está documentado em [Terra de Ooo — carta de expedição](terra-de-ooo.md).

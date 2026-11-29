@@ -906,3 +906,10 @@
   width: max(100%, 210px);
   max-width: calc(100vw - 48px);
 }
+
+/* Fólio 01: instrumentos do visitante, não os verdes de quarentena da Baía. */
+#dimension-root[data-sector="terra_de_ooo"]{--glass:linear-gradient(115deg,#263e32f4,#23382fe8);--ink:#f8f2dc;--mint:#d6dcaa;--signal:#f0cc83;--rim:#cad1aa77}
+#dimension-root[data-sector="terra_de_ooo"] .field-brand b{font:600 20px/1.1 Georgia,serif;letter-spacing:-.02em}
+#dimension-root[data-sector="terra_de_ooo"] .field-brand i{color:#efcf86}
+#dimension-root[data-sector="terra_de_ooo"] .dimension-scanlines{display:none}
+#dimension-root[data-sector="terra_de_ooo"]:not(.underwater) .dimension-viewport::after{background:linear-gradient(transparent 83%,#1d342c25);box-shadow:none}

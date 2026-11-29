@@ -90,4 +90,6 @@ O [percurso por teclado/toque](../tests/dimension-refino-browser.mjs) entra pelo
 
 São **14 roteiros de navegador distintos**, não 14 dispositivos. O roteiro do menu principal foi repetido sem concorrência a 1440×900, com a resolução padrão do jogo: passou pelo barco, mergulho da Maré, reentrada e retorno seguro na perda de contexto. No ensaio ambiental, a vista de chão usou 145 chamadas e 20.818 triângulos; a de voo, 217 e 39.446, sem passada de renderização adicional. Não foram medidos FPS em GPU física, conforto em aparelho real, Safari ou Firefox.
 
-A Baía continua em primeira pessoa e a saída continua voltando ao mesmo slot 2D. Não há alteração no formato de save nem destino novo: Terra de Ooo permanece apenas o metadado de elegibilidade descrito no [caderno anterior](limiar-caderno-de-campo.md).
+A Baía continua em primeira pessoa e a saída continua voltando ao mesmo slot 2D. Não há alteração no formato de save nem destino novo: naquela etapa, Terra de Ooo era apenas o metadado de elegibilidade descrito no [caderno anterior](limiar-caderno-de-campo.md).
+
+O destino jogável posterior está documentado em [Terra de Ooo — carta de expedição](terra-de-ooo.md).

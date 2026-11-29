@@ -10,6 +10,12 @@ python3 -m http.server 8000
 # abra http://localhost:8000
 ```
 
+## Terra de Ooo — mundo aberto 3D
+
+No slot **Lâmina do Domínio Ancião** que já concluiu a missão da Baía, abra **◇ 3D // ESCOLHER DESTINO → Terra de Ooo → Iniciar expedição**. A Fenda continua levando ao Setor Limiar; Ooo é uma viagem opcional. A clareira da Casa na Árvore dá acesso a 12 trilhas, ao arquipélago e ao Reino Nuvem. Em Ooo, **F** alterna o voo e **espaço/Ctrl** controlam altitude ou profundidade sem trocar o kit. Use **M** para marcar um rumo, **E** para registrar a visita e **Esc** para voltar.
+
+[Expedição jogável sem save](docs/terra-de-ooo.html) · [Carta dos nove setores, arte e perfil de desempenho](docs/terra-de-ooo.md).
+
 ## Evolução dimensional — sandbox 3D opcional
 
 O jogo isométrico continua intacto. Após escolher seu arquétipo, use o botão

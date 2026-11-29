@@ -1558,6 +1558,7 @@ async function frame(now) {
 
   dimensional.tickRupture();
   dimensional.setAvailable(dimensional.manager.active || dimensional.manager.canEnter());
+  if (dimensional.choosing) { endInputFrame(); return; } // Carta aberta: preservar o ponto 2D.
   if (dimensional.manager.active) {
     dimensional.manager.tick(dt);
     endInputFrame();

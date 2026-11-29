@@ -7,7 +7,7 @@ import { ensureHealth } from "../game/health.js";
 
 export function initDimensionModule({
   state,
-  clearInput,
+  clearInput = () => {},
   canEnter,
   save,
   canvas,
@@ -25,7 +25,8 @@ export function initDimensionModule({
   entry.type = "button";
   entry.hidden = true;
   entry.textContent = "◇ 3D // SETOR LIMIAR";
-  entry.title = "Sandbox dimensional opcional. Não substitui o mapa 2D.";
+  const sandboxTitle = "Treinamento 3D opcional. Terra de Ooo abre após concluir a Baía com a Lâmina do Domínio.";
+  entry.title = sandboxTitle;
   document.body.append(entry);
   const root = document.createElement("section");
   root.id = "dimension-root";
@@ -117,6 +118,10 @@ export function initDimensionModule({
     if (audioEnabled) sound("rupture");
     else audio?.suspend().catch(() => {});
   };
+  let selector = null,
+    selectorLoading = false,
+    eligible = false;
+  const ooo = sectors.describe?.("terra_de_ooo");
   const manager = new DimensionManager({
     state,
     clearInput,
@@ -133,11 +138,14 @@ export function initDimensionModule({
         sectors.enter(options.reason, state),
       ]);
       ensureHealth(state.player, state.progress);
+      root.dataset.sector = arrival.sector.id;
       root.dataset.narrative = String(options.reason === RUPTURE_ID);
       root.querySelector(".dimension-rupture span").textContent =
         options.reason === RUPTURE_ID
           ? "INTERFERÊNCIA DO OPERADOR NULO · MEMÓRIA E RETORNO PRESERVADOS"
-          : "ESPAÇO TRIDIMENSIONAL DESBLOQUEADO";
+          : options.reason === ooo?.id
+            ? "TERRAS GRAMADAS · CHEGADA À CLAREIRA"
+            : "ESPAÇO TRIDIMENSIONAL DESBLOQUEADO";
       return createSpatialWorld({
         ...options,
         ...arrival,
@@ -159,6 +167,8 @@ export function initDimensionModule({
         m.mode === "entering",
       );
       if (m.mode === "loading") {
+        selector?.close();
+        delete root.dataset.sector;
         syncArrival();
         root.style.setProperty("--rupture", "1");
         root.querySelector(".dimension-rupture span").textContent = "AGUARDANDO O SINAL DO OUTRO LADO";
@@ -169,7 +179,9 @@ export function initDimensionModule({
       }
       if (m.mode === "entering") {
         root.querySelector(".dimension-rupture strong").textContent =
-          "CONTENÇÃO DIMENSIONAL ROMPIDA";
+          ooo && root.dataset.sector === ooo.id
+            ? "TERRA DE OOO"
+            : "CONTENÇÃO DIMENSIONAL ROMPIDA";
         sound("rupture");
       }
       if (m.mode === "3d") {
@@ -196,7 +208,50 @@ export function initDimensionModule({
         new CustomEvent("bloco404:rupture-phase", { detail }),
       ),
   });
-  entry.onclick = () => manager.enter({ reason: "sandbox" });
+  // Antes da Baía, a entrada de um clique continua sendo o laboratório.
+  // O fólio nunca é autoridade para desbloquear: enter() revalida o slot.
+  async function chooseSector() {
+    if (!ooo?.eligible?.(state.progress))
+      return manager.enter({ reason: "sandbox" });
+    if (selectorLoading || manager.active || !manager.canEnter()) return;
+    selectorLoading = true;
+    try {
+      if (!selector) {
+        const { createTravelFolio } = await import("./travel-folio.js");
+        selector = document.createElement("dialog");
+        selector.className = "ooo-selector";
+        selector.setAttribute("aria-label", "Escolher destino tridimensional");
+        document.body.append(selector);
+        const close = () => selector.close();
+        createTravelFolio(selector, {
+          close,
+          limiar() {
+            close();
+            manager.enter({ reason: "sandbox" });
+          },
+          async travel(poi) {
+            close();
+            if (await manager.enter({ reason: ooo.id }))
+              manager.runtime?.selectLandmark?.(poi);
+          },
+        });
+        selector.addEventListener("close", clearInput);
+        // O teclado do jogo 2D não deve capturar direção/E enquanto o livro está aberto.
+        for (const key of ["keydown", "keyup"])
+          selector.addEventListener(key, (e) => e.stopPropagation());
+      }
+      if (!manager.active && manager.canEnter() && ooo.eligible(state.progress) && !selector.open) {
+        clearInput();
+        selector.showModal();
+      }
+    } catch (e) {
+      error.textContent = "Não foi possível abrir a carta: " + e.message;
+      error.hidden = false;
+    } finally {
+      selectorLoading = false;
+    }
+  }
+  entry.onclick = chooseSector;
   root.querySelector(".dimension-exit").onclick = () => manager.exit();
   // Public debug/event entry point: eligibility and transactional guards still apply.
   window.addEventListener("bloco404:rupture", () =>
@@ -216,6 +271,9 @@ export function initDimensionModule({
   window.__dimension404 = manager;
   return {
     manager,
+    get choosing() {
+      return selector?.open === true;
+    },
     tickRupture: () => {
       if (state.progress.mareMissionRequested && !manager.active && manager.canEnter() && canRequestRupture(state)) {
         state.progress.mareMissionRequested = false;
@@ -226,6 +284,15 @@ export function initDimensionModule({
     },
     setAvailable(available) {
       entry.hidden = !available;
+      const next = !!ooo?.eligible?.(state.progress);
+      if ((!available || !next) && selector?.open) selector.close();
+      if (next !== eligible) {
+        eligible = next;
+        entry.textContent = eligible ? "◇ 3D // ESCOLHER DESTINO" : "◇ 3D // SETOR LIMIAR";
+        entry.title = eligible ? "Atlas de campo · Terra de Ooo ou Setor Limiar" : sandboxTitle;
+        if (eligible) entry.setAttribute("aria-haspopup", "dialog");
+        else entry.removeAttribute("aria-haspopup");
+      }
     },
   };
 }

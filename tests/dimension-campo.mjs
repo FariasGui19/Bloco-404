@@ -16,7 +16,7 @@ import { createOperatorActions } from "../js/dimension/operator-actions.js";
 import {
   createSectorRegistry,
   SPATIAL_SECTORS,
-  OOO_BLUEPRINT,
+  OOO_DESTINATION,
 } from "../js/dimension/sector-registry.js";
 import { SpatialController } from "../js/dimension/controller.js";
 import { RUPTURE_ID } from "../js/dimension/rupture.js";
@@ -386,7 +386,7 @@ test("arquivo novo ausente ou antigo: movimento → corpo anterior → ficha civ
     assert.equal(a.entries.size, 0);
   }
 });
-test("registro lazy, origens explícitas, Ooo não acessível: nem completar a Baía fabrica uma cena", async () => {
+test("registro lazy: origens explícitas, Ooo só para o slot pós-Baía elegível", async () => {
   const s = session("dominio"),
     copy = structuredClone(s);
   assert.equal(
@@ -398,11 +398,19 @@ test("registro lazy, origens explícitas, Ooo não acessível: nem completar a B
     LIMIAR.spawns.rupture,
   );
   assert.deepEqual(s, copy);
-  assert(!OOO_BLUEPRINT.eligible(s.progress));
+  assert(!OOO_DESTINATION.eligible(s.progress));
+  await assert.rejects(
+    SPATIAL_SECTORS.enter("terra_de_ooo", s),
+    /indisponível/,
+  );
   s.progress.mareMission = { completed: true };
-  assert(OOO_BLUEPRINT.eligible(s.progress));
-  assert(!OOO_BLUEPRINT.eligible({ ...s.progress, archetype: kits.mare }));
-  for (const id of ["terra_de_ooo", "mare-cromatica:baia-v1", "toString"])
+  assert(OOO_DESTINATION.eligible(s.progress));
+  assert(!OOO_DESTINATION.eligible({ ...s.progress, archetype: kits.mare }));
+  assert.equal(
+    (await SPATIAL_SECTORS.enter("terra_de_ooo", s)).sector.id,
+    "terra_de_ooo",
+  );
+  for (const id of ["mare-cromatica:baia-v1", "toString"])
     await assert.rejects(SPATIAL_SECTORS.enter(id, s), /indisponível/);
   let loads = 0;
   const desc = {

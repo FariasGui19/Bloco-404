@@ -66,7 +66,7 @@ export function braceletReading(state, selected) {
     recharge: Boolean(recharge),
   };
 }
-export function createNucleoHUD(mount, state, actions) {
+export function createNucleoHUD(mount, state, actions, traversal) {
   const panel = document.createElement("section");
   panel.className = "dimension-nucleo";
   panel.innerHTML = `<div class="wrist-line"><span class="nucleo-state" role="status"></span><b class="wrist-value"></b></div><progress max="1" value="0"></progress><div class="wrist-controls"><details><summary class="nucleo-selected">Cartucho</summary><div class="nucleo-cards"><div class="socket-wheel" aria-hidden="true"><i></i></div></div></details><footer><button type="button" data-spatial-key="KeyR">R · Selecionar</button><button type="button" data-spatial-key="KeyT">T · Ativar</button></footer></div>`;
@@ -160,8 +160,8 @@ export function createNucleoHUD(mount, state, actions) {
       '.dimension-touch [data-spatial-key="KeyF"]',
     );
     if (fly) {
-      fly.disabled = !r.x10;
-      fly.hidden = !r.x10;
+      fly.disabled = !r.x10 && !traversal?.fly;
+      fly.hidden = fly.disabled;
     }
     for (const [key, action] of [
       ["J", r.primary],

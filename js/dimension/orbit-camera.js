@@ -4,7 +4,12 @@ import { createCameraMotion } from "./camera-motion.js";
 
 // Orbita em torno do corpo, não ao redor da origem. O input não teleporta a
 // câmera. Apenas o recolhimento de segurança é imediato; a saída é amortecida.
-export function createOrbitCamera(camera, solids, floorAt = terrainHeight) {
+export function createOrbitCamera(
+  camera,
+  solids,
+  floorAt = terrainHeight,
+  view = {},
+) {
   const motion = createCameraMotion(),
     target = new T.Vector3(),
     desired = new T.Vector3(),
@@ -16,11 +21,11 @@ export function createOrbitCamera(camera, solids, floorAt = terrainHeight) {
     segment = new T.Box3();
   // The authored collision proxies are static; most orbit rays only touch one chunk.
   const boxes = solids.map((mesh) => new T.Box3().setFromObject(mesh));
-  let yaw = 0.3,
-    pitch = 0.38,
+  let yaw = view.yaw ?? 0.3,
+    pitch = view.pitch ?? 0.38,
     goalYaw = yaw,
     goalPitch = pitch,
-    zoom = 7.25,
+    zoom = view.zoom ?? 7.25,
     goalZoom = zoom,
     initialized = false,
     obstructed = false;

@@ -37,8 +37,14 @@ export function createSectorChart({
               ? [156, 143, 110]
               : [75, 101, 88],
         shade = h < sea ? Math.max(-12, h) : Math.min(32, h) * 0.95;
+      const ink = world.layout.mapPalette;
+      const at = ink?.index(
+        (x / N - 0.5) * 2 * space.mapHalf,
+        (z / N - 0.5) * 2 * space.mapHalf,
+      );
       for (let ch = 0; ch < 3; ch++)
-        tile.data[k * 4 + ch] = col[ch] + shade + (line ? 18 : 0);
+        tile.data[k * 4 + ch] =
+          (ink ? ink.inks[at + ch] : col[ch] + shade) + (line ? 18 : 0);
       tile.data[k * 4 + 3] = 255;
     }
   b.putImageData(tile, 0, 0);
@@ -141,6 +147,7 @@ export function createSectorChart({
     draw,
     select(id) {
       mark = id === mark ? null : id;
+      nav.select?.(mark);
       draw();
       return mark;
     },

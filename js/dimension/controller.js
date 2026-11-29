@@ -25,15 +25,19 @@ export class SpatialController {
     this.actionBoost = 0;
     this.time = 0;
   }
+  get canFly() {
+    return !!(this.space.traversal?.fly || profileFor(this.state.progress).fly);
+  }
+  get canDive() {
+    return !!(
+      this.space.traversal?.dive || profileFor(this.state.progress).dive
+    );
+  }
   step(dt, input, yaw = 0, pitch = 0) {
-    if (!profileFor(this.state.progress).fly) this.flying = false;
+    if (!this.canFly) this.flying = false;
     dt = clamp(dt, 0, 0.05);
     const n = Math.ceil(dt / 0.008) || 1;
-    if (
-      input.pressed.has("KeyF") &&
-      profileFor(this.state.progress).fly &&
-      !this.boating
-    ) {
+    if (input.pressed.has("KeyF") && this.canFly && !this.boating) {
       this.flying = !this.flying;
       if (this.flying) {
         // Impulso integrado pela colisão (sem teleporte, nem ficar a 30 cm do chão).
@@ -78,6 +82,7 @@ export class SpatialController {
     this.dash = Math.max(0, this.dash - dt);
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     const profile = profileFor(this.state.progress),
+      dive = this.space.traversal?.dive || profile.dive,
       water =
         sea != null &&
         this.y < sea - 0.15 &&
@@ -97,7 +102,7 @@ export class SpatialController {
       (forward ||
         side ||
         this.actionBoost > 0 ||
-        ((this.flying || (swimming && profile.dive)) &&
+        ((this.flying || (swimming && dive)) &&
           (keys.has("Space") ||
             keys.has("ControlLeft") ||
             keys.has("ControlRight")))) &&
@@ -118,7 +123,7 @@ export class SpatialController {
           ? 25 + orbit * 31
           : 12 + orbit * 14
         : swimming
-          ? (profile.dive ? 8 : 4) * (boosting ? 1.7 : 1)
+          ? (dive ? 8 : 4) * (boosting ? 1.7 : 1)
           : this.dash > 0
             ? 17
             : profile.heavy
@@ -139,10 +144,19 @@ export class SpatialController {
       speed *= getFormSpeedMultiplier(
         NUCLEO_FORMS[this.state.player.nucleoForm],
       );
+    if (
+      turbo &&
+      this.grounded &&
+      !this.flying &&
+      !this.boating &&
+      !swimming &&
+      this.dash <= 0
+    )
+      speed *= this.space.traversal?.run ?? 1;
     if (this.actionBoost > 0) speed *= 1.55;
     // W/S seguem o olhar nos meios livres. A zona neutra preserva o cruzeiro
     // horizontal; espaço/ctrl continuam eixos independentes, inclusive parado.
-    const free = this.flying || (swimming && profile.dive);
+    const free = this.flying || (swimming && dive);
     const tilt = free
       ? Math.sign(pitch) * Math.max(0, Math.abs(pitch) - 0.35)
       : 0;
@@ -196,7 +210,7 @@ export class SpatialController {
       // Neutral buoyancy at depth; surface swimmers gently recover their waterline.
       const target =
         verticalInput * (this.flying ? speed * 0.72 : 6) +
-        (swimming && (!profile.dive || this.surfaceFloat)
+        (swimming && (!dive || this.surfaceFloat)
           ? clamp((sea - 0.42 - this.y) * 3, -1.5, 2)
           : 0);
       this.vy += (target - this.vy) * (1 - Math.exp(-dt * 5));
@@ -287,7 +301,7 @@ export class SpatialController {
       !this.boating &&
       sea != null &&
       terrainHeight(this.x, this.z) < sea - 0.7 &&
-      !profile.dive &&
+      !dive &&
       this.y < sea - 0.65
     ) {
       this.y = sea - 0.65;

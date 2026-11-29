@@ -36,7 +36,7 @@ function rig(id, suit, spawn, missing = () => false) {
     scene = new T.Scene();
   const store = createAtlasStore(() => ({
     set src(url) {
-      if (missing(url)) return this.onerror();
+      if (missing(new URL(url).pathname)) return this.onerror();
       const f = readFileSync(new URL(url));
       this.width = f.readUInt32BE(16);
       this.height = f.readUInt32BE(20);

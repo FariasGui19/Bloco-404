@@ -58,9 +58,9 @@ else {
       );
       return { cells: await auditCells(), footprints: await auditMipGuard() };
     });
-    assert.equal(cells.filled, 302);
-    assert.equal(cells.used, 300);
-    assert.equal(cells.empty, 18);
+    assert.equal(cells.filled, 334);
+    assert.equal(cells.used, 332);
+    assert.equal(cells.empty, 10);
     assert(cells.minGutter >= 16);
     await page.click("#enter");
     await page.waitForFunction(
@@ -340,14 +340,20 @@ else {
     // Total atlas failure on a NEW world still draws a cutout, executes T, moves and exits.
     let blocked = 0;
     const refusedPaint = new Set();
-    await page.route("**/sprites/campo-dimensional/*.png", (route) => {
-      refusedPaint.add(route.request().url());
-      return route.abort();
-    });
-    await page.route("**/sprites/limiar-entidades/*.png", (route) => {
-      blocked++;
-      return route.abort();
-    });
+    await page.route(
+      /\/sprites\/campo-dimensional\/[^/?]+\.png(?:\?.*)?$/,
+      (route) => {
+        refusedPaint.add(route.request().url());
+        return route.abort();
+      },
+    );
+    await page.route(
+      /\/sprites\/limiar-entidades\/[^/?]+\.png(?:\?.*)?$/,
+      (route) => {
+        blocked++;
+        return route.abort();
+      },
+    );
     await page.click("#enter");
     await page.waitForFunction(
       () =>

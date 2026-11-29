@@ -1,298 +1,315 @@
-"""Dez estudos de figura, uma matriz de produção. Cada linha é uma frase de oito tempos.
-Os ângulos são relativos à anatomia da pintura; o registro comum é o esterno.
+"""Natação e voo do humano, oficina offline. Um corpo em texels físicos,
+cinco azimutes desenhados (mais três espelhos), oito tempos por frase. A
+perspectiva vem da oclusão/atitude dos ossos, nunca de um fit em X ou Y.
 """
 
 import math
 from functools import lru_cache
+from hashlib import sha256
 
 import numpy as np
 from PIL import Image
-from rig_campo import Skin
-from rosto_operador import study
-from rig_operador import puppet as ground_puppet
 from scipy import ndimage
+from volume_fluido import CELL, FIT, Cell, unit
 
-# nome, (tronco; cadeias ombro/quadril → junta → extremidade), esterno, largura/altura
-# em texels físicos. Escalas axiais são próprias: não mostrar o dorso de pé ao nadar.
-STUDIES = {
-    "nado-arrasto": (
-        [(73, 27), (72, 42), (65, 51), (52, 55), (43, 60)],
-        [
-            [(61, 47), (56, 10), (70, 7)],
-            [(64, 53), (82, 53), (96, 50)],
-            [(43, 59), (26, 63), (5, 38)],
-            [(44, 65), (36, 84), (13, 93)],
-        ],
-        (55, 54),
-        (195, 97),
-    ),
-    "nado-esteira": (
-        [(52, 14), (53, 29), (52, 46), (49, 60)],
-        [
-            [(70, 31), (85, 20), (82, 3)],
-            [(33, 31), (9, 41), (32, 49)],
-            [(40, 61), (35, 78), (35, 96)],
-            [(63, 61), (73, 69), (64, 82)],
-        ],
-        (51, 39),
-        (94, 110),
-    ),
-    "nado-proa": (
-        [(47, 20), (49, 37), (49, 49), (56, 52)],
-        [[(31, 44), (20, 59), (19, 90)], [(65, 36), (83, 19), (94, 46)]],
-        (52, 45),
-        (101, 106),
-    ),
-    "nado-boia": (
-        [(49, 7), (50, 26), (49, 46), (46, 55)],
-        [
-            [(34, 27), (19, 39), (7, 58)],
-            [(62, 29), (76, 43), (96, 53)],
-            [(46, 54), (44, 70), (39, 96)],
-            [(54, 55), (76, 68), (91, 96)],
-        ],
-        (49, 35),
-        (100, 156),
-    ),
-    "nado-quilha": (
-        [(55, 14), (50, 29), (46, 46), (38, 61)],
-        [
-            [(65, 33), (83, 22), (92, 3)],
-            [(33, 31), (12, 42), (30, 46)],
-            [(34, 62), (24, 78), (7, 97)],
-            [(47, 63), (55, 66), (26, 81)],
-        ],
-        (47, 41),
-        (97, 131),
-    ),
-    "voo-vetor": (
-        [(68, 9), (64, 20), (56, 32), (44, 48), (38, 56)],
-        [
-            [(61, 25), (76, 32), (95, 13)],
-            [(50, 27), (40, 38), (34, 51)],
-            [(43, 55), (60, 65), (39, 81)],
-            [(37, 57), (24, 75), (4, 94)],
-        ],
-        (46, 44),
-        (157, 126),
-    ),
-    "voo-lastro": (
-        [(50, 7), (50, 23), (49, 41), (49, 53)],
-        [
-            [(38, 28), (24, 38), (4, 45)],
-            [(62, 28), (76, 37), (96, 46)],
-            [(53, 52), (64, 50), (60, 72)],
-            [(42, 54), (40, 72), (40, 96)],
-        ],
-        (50, 36),
-        (123, 119),
-    ),
-    "voo-frente": (
-        [(50, 13), (51, 33), (51, 51), (51, 69)],
-        [
-            [(32, 40), (19, 46), (11, 29)],
-            [(72, 40), (87, 45), (95, 67)],
-            [(46, 71), (40, 78), (44, 91)],
-            [(57, 70), (62, 90), (55, 96)],
-        ],
-        (48, 52),
-        (120, 117),
-    ),
-    "voo-sustenta": (
-        [(71, 11), (67, 24), (55, 36), (47, 50), (39, 55)],
-        [
-            [(62, 30), (66, 46), (93, 38)],
-            [(42, 57), (61, 67), (39, 81)],
-            [(36, 57), (26, 73), (4, 95)],
-        ],
-        (45, 46),
-        (131, 133),
-    ),
-    "voo-freio": (
-        [(50, 7), (49, 25), (50, 41), (50, 57)],
-        [
-            [(37, 27), (25, 37), (3, 45)],
-            [(62, 27), (75, 37), (96, 45)],
-            [(45, 57), (41, 75), (46, 97)],
-            [(57, 56), (59, 76), (56, 97)],
-        ],
-        (50, 37),
-        (135, 153),
-    ),
-}
-# (estudo, frase, vistas, clips). Três quartos traseiros da Maré têm desenho próprio.
+# Ordem local estável, oito células por entrada. Os três meios de publicação
+# (pintura, intermediário e nativo) procuram a VISTA, não inferem pelo nome.
 PAGES = {
-    "nado-arrasto": [
-        ("nado-arrasto", "crawl", "right", "swim"),
-        ("nado-arrasto", "pull", "right", "dive surge"),
-        ("nado-proa", "crawl", "front frontRight", "swim"),
-        ("nado-proa", "pull", "front frontRight", "dive surge"),
-        ("nado-boia", "scull", "front frontRight right", "tread swimRise"),
-        ("nado-arrasto", "sound", "right", "swimDown"),
-        ("nado-proa", "sound", "front frontRight", "swimDown"),
-    ],
-    "nado-esteira": [
-        ("nado-esteira", "crawl", "back", "swim"),
-        ("nado-esteira", "pull", "back", "dive surge"),
-        ("nado-quilha", "crawl", "backRight", "swim"),
-        ("nado-quilha", "pull", "backRight", "dive surge"),
-        ("nado-esteira", "scull", "back backRight", "tread swimRise"),
-        ("nado-esteira", "sound", "back", "swimDown"),
-        ("nado-quilha", "sound", "backRight", "swimDown"),
-    ],
     "voo-vetor": [
-        ("voo-vetor", "cruise", "right", "flight"),
-        ("voo-vetor", "drive", "right", "boostFlight"),
-        ("voo-frente", "cruise", "front frontRight", "flight"),
-        ("voo-frente", "drive", "front frontRight", "boostFlight"),
-        ("voo-sustenta", "balance", "right", "hover descent"),
-        ("voo-sustenta", "lift", "right", "ascent"),
-        ("civil-frontal", "balance", "front frontRight", "hover descent"),
-        ("civil-frontal", "lift", "front frontRight", "ascent"),
+        ("right", "cruise", "flight"),
+        ("right", "drive", "boostFlight"),
+        ("front", "cruise", "flight"),
+        ("front", "drive", "boostFlight"),
+        ("right", "balance", "hover descent"),
+        ("right", "lift", "ascent"),
+        ("front", "balance", "hover ascent descent"),
+        ("frontRight", "balance", "hover ascent descent"),
     ],
     "voo-lastro": [
-        ("voo-lastro", "cruise", "back", "flight"),
-        ("voo-lastro", "drive", "back", "boostFlight"),
-        ("voo-freio", "balance", "back backRight", "hover descent"),
-        ("voo-freio", "lift", "back backRight", "ascent"),
-        ("voo-curva", "cruise", "backRight", "flight"),
-        ("voo-curva", "drive", "backRight", "boostFlight"),
+        ("back", "cruise", "flight"),
+        ("back", "drive", "boostFlight"),
+        ("back", "balance", "hover ascent descent"),
+        ("backRight", "balance", "hover ascent descent"),
+        ("backRight", "cruise", "flight"),
+        ("backRight", "drive", "boostFlight"),
+        ("frontRight", "cruise", "flight"),
+        ("frontRight", "drive", "boostFlight"),
+    ],
+    "nado-arrasto": [
+        ("right", "crawl", "swim"),
+        ("right", "pull", "dive surge"),
+        ("front", "crawl", "swim dive surge"),
+        ("frontRight", "crawl", "swim dive surge"),
+        ("front", "scull", "tread swimRise"),
+        ("right", "sound", "swimDown"),
+        ("frontRight", "scull", "tread swimRise"),
+        ("right", "scull", "tread swimRise"),
+    ],
+    "nado-esteira": [
+        ("back", "crawl", "swim dive surge"),
+        ("back", "sound", "swimDown"),
+        ("backRight", "crawl", "swim dive surge"),
+        ("backRight", "sound", "swimDown"),
+        ("back", "scull", "tread swimRise"),
+        ("backRight", "scull", "tread swimRise"),
+        ("front", "sound", "swimDown"),
+        ("frontRight", "sound", "swimDown"),
     ],
 }
+VIEWS = {
+    "front": (0, "F"),
+    "frontRight": (45, "Q"),
+    "right": (90, "R"),
+    "backRight": (135, "D"),
+    "back": (180, "B"),
+}
+# A mecha, lentes, bigode e queixo descoberto são a própria matriz do chão.
+# Coroa→queixo ~18% de 175 px. Nem a luva na proa nem o pé na esteira crescem.
+HEAD = 31.0
+ARM, FOREARM, HAND = 26.0, 23.0, 11.0
+THIGH, SHIN, SHOE = 37.0, 34.0, 14.0
+BODY_SCALE = {"civil": 1.0, "mare": 1.0, "bio_forja": 186 / 175, "dominio": 182 / 175}
 
 
-@lru_cache(maxsize=1)
-def master(src):
-    return Image.open(src / "estudos-fluidos.png").convert("RGBA")
+def tilt(deg):
+    c, s = np.cos(np.deg2rad(deg)), np.sin(np.deg2rad(deg))
+    return np.array([[1.0, 0, 0], [0, c, s], [0, -s, c]])
 
 
-@lru_cache(maxsize=1)
-def puppet(src, key):
-    if key == "civil-frontal":
-        # O repouso e a tirada do chão partilham a própria matriz frontal nova.
-        rig, w, h, _, _ = ground_puppet("civil", "front")
-        return rig, (w, h), (50, 35), (78, 170)
-    if key == "voo-curva":
-        im = study(key)
-        core = [[(68, 9), (64, 22), (53, 33), (43, 47), (40, 57)]]
-        limbs = [
-            [(64, 29), (78, 30), (96, 13)],
-            [(48, 25), (36, 31), (18, 43)],
-            [(42, 55), (61, 63), (39, 77)],
-            [(38, 56), (24, 69), (4, 89)],
-        ]
-        return Skin(im, key, (core, limbs)), im.size, (52, 39), (149, 119)
-    i = list(STUDIES).index(key)
-    x, y = 480 * (i % 5), 480 * (i // 5)
-    im = master(src).crop((x, y, x + 480, y + 480))
-    im = im.crop(im.getbbox())
-    core, limbs, anchor, size = STUDIES[key]
-    return Skin(im, key, ([core], limbs)), im.size, anchor, size
+def turn(deg):
+    c, s = np.cos(np.deg2rad(deg)), np.sin(np.deg2rad(deg))
+    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 
 
-def fluid_rows(src, name):
-    raw, tracks = [], []
-    for row, (key, phrase, views, clips) in enumerate(PAGES[name]):
-        rig, (w, h), anchor, (ww, hh) = puppet(src, key)
-        tracks.append({"row": row, "views": views.split(), "clips": clips.split()})
-        pivot = (512, 512)
-        origin = (512 - w * anchor[0] / 100, 512 - h * anchor[1] / 100)
-        for i in range(8):
-            t = math.tau * i / 8
-            s, c = math.sin(t), math.cos(t)
-            roll = 0
-            sy = 1
-            if key.startswith("nado"):
-                if phrase == "scull":
-                    angles = [
-                        (6 * c, -10 * s),
-                        (-7 * c, 9 * s),
-                        (5 * s, -6 * c),
-                        (-5 * s, 7 * c),
-                    ]
-                    sy = 1.22 if key == "nado-esteira" else 1
-                    roll = 1.5 * s
-                    if key == "nado-esteira":
-                        angles[0] = (-64 + 5 * c, -16 * s)
-                else:
-                    amp = 1.14 if phrase == "pull" else 1
-                    angles = [
-                        ((22 * c - 12) * amp, -21 * s),
-                        ((-27 * c - 9) * amp, 16 * s),
-                        (13 * s, -17 * c),
-                        (-15 * s, 13 * c),
-                    ]
-                    roll = (2.5 * c if phrase == "crawl" else -3 + 3 * s) + (
-                        -17 if key == "nado-quilha" else 0
-                    )
-                    if phrase == "sound":
-                        roll += -33 if key in ("nado-arrasto", "nado-quilha") else 0
-                        sy = 0.84
-                    if key == "nado-proa":
-                        tuck = (
-                            13 if phrase == "pull" else -8 if phrase == "sound" else 0
-                        )
-                        angles = [
-                            (10 * c + tuck, -8 * s - tuck),
-                            (-17 * c - tuck, 15 * s),
-                        ]
-            else:
-                drive = phrase == "drive"
-                lift = phrase == "lift"
-                quiet = phrase == "balance"
-                angles = [
-                    (5 * s + (12 if lift else -7 if drive else 0), -6 * c),
-                    (-7 * s, -4 * c),
-                    (7 * c, -9 * s),
-                    (-6 * c, 7 * s),
-                ]
-                if key == "voo-sustenta":
-                    angles = [
-                        (-18 + 7 * c, 10 * s),
-                        (11 + 5 * s, -9 * c),
-                        (-7 - 5 * s, 5 * c),
-                    ]
-                    roll = 26 if lift else 20
-                elif key == "civil-frontal":
-                    span = 20 if lift else 12
-                    angles = [
-                        (-span + 4 * s, -4 * c),
-                        (span - 4 * s, 4 * c),
-                        (-4 + 4 * c, -5 * s),
-                        (6 - 4 * c, 4 * s),
-                    ]
-                elif key == "voo-vetor":
-                    roll = -33 if drive else -27
-                elif key == "voo-curva":
-                    roll = -18 if drive else -8
-                    angles = [
-                        (8 * s + (5 if drive else 0), -8 * c),
-                        (-12 * c, 5 * s),
-                        (10 * c + 4, -9 * s),
-                        (7 * s, -8 * c),
-                    ]
-                elif key == "voo-lastro":
-                    sy = 0.81 if drive else 0.87
-                roll += (1.5 if quiet else 2.3) * s
-            out = rig.paint(angles, origin, 1024)
-            if roll:
-                out = out.rotate(roll, Image.Resampling.BICUBIC, center=pivot)
-            # Registro único no peito: recentrar a caixa faria o corpo deslizar a cada apoio.
-            sx = 2 * ww / w
-            sy *= 2 * hh / h
-            out = out.transform(
-                (512, 512),
-                Image.Transform.AFFINE,
-                (1 / sx, 0, 512 - 256 / sx, 0, 1 / sy, 512 - 256 / sy),
-                Image.Resampling.BICUBIC,
+def direction(angle, spread):
+    a = np.deg2rad(angle)
+    return unit(np.array([spread, np.cos(a), np.sin(a)]))
+
+
+def attitude(phrase, t):
+    # Inclinação do CORPO a partir da vertical, e rolagem dos ombros durante
+    # a troca de braçada. É idêntica nos cinco azimutes de uma mesma batida.
+    s, c = math.sin(t), math.cos(t)
+    return {
+        "crawl": (65 + 2 * c, 16 * s),
+        "pull": (73 + 2 * c, 12 * s),
+        "sound": (124 + 3 * c, 10 * s),
+        "scull": (-8 + 3 * s, 5 * c),
+        "balance": (9 + 2 * s, -3 + 4 * c),
+        "lift": (19 + 2 * c, -5 + 4 * s),
+        "cruise": (59 + 2 * s, -9 + 4 * c),
+        "drive": (71 + 1.6 * c, -14 + 4 * s),
+    }[phrase]
+
+
+def skeleton(phrase, i, side):
+    """Ombro/cotovelo/punho/ponta e quadril/joelho/tornozelo/ponta da bota.
+    Poses autorais de captura, puxada, saída e recuperação; perna contrária em
+    contrafase. Cada distância 3D é constante, até quando some atrás do tórax.
+    """
+    j = (i + (4 if side > 0 else 0)) % 8
+    t = math.tau * j / 8
+    s, c = math.sin(t), math.cos(t)
+    lead = side > 0
+    if phrase in ("crawl", "pull", "sound"):
+        # Ângulo medido desde a axila para cima/à frente: o cotovelo sai
+        # primeiro da água, a mão relaxa e passa por fora da orelha.
+        a = (18, 39, 72, 112, 157, 207, 259, 311)[j]
+        b = (25, 28, 35, 57, 114, 151, 194, 254)[j]
+        if phrase == "sound":
+            a, b = a * 0.82 + 12, b * 0.84 + 15
+        if phrase == "pull":
+            b -= 11
+        au, av = 180 - a, 180 - b
+        ax = 0.21 + 0.23 * s * s
+        bx = 0.085 + 0.13 * s * s
+        hu, kv = 14 + 22 * s, -13 + 22 * s - 12 * c
+        toe = kv + 15
+    elif phrase in ("cruise", "drive"):
+        fast = phrase == "drive"
+        au = (161 if fast else 145) + 6 * s if lead else 9 + 8 * c
+        av = (165 if fast else 141) + 5 * c if lead else 99 + 10 * s
+        ax, bx = (0.13, -0.04) if lead else (0.37, -0.17)
+        hu = (11 if fast else 7) + 5 * s if lead else 47 + 7 * c
+        kv = (-11 if fast else -17) + 4 * c if lead else -39 + 6 * s
+        toe = kv + 18
+    else:
+        scull = phrase == "scull"
+        lift = phrase == "lift"
+        au = (16 if scull else (-15 if lift else -7)) + 9 * c
+        av = (61 if scull else (28 if lift else 40)) + 13 * s
+        ax = (0.79 if scull else 0.57) + 0.1 * s
+        bx = (0.84 if scull else 0.49) - 0.18 * c
+        hu = (31 if scull or not lead else 7) + 11 * s
+        kv = -21 - 9 * c
+        toe = kv + (40 if scull else 56)
+    shoulder = np.array([side * 17.0, -13.0, 0.2])
+    hip = np.array([side * 9.2, 32.0, -1.5])
+    upper = direction(au, side * ax)
+    lower = direction(av, side * bx)
+    elbow = shoulder + upper * ARM
+    wrist = elbow + lower * FOREARM
+    palm = unit(lower + np.array([-0.10 * side, 0, 0.09]))
+    tip = wrist + HAND * palm
+    thigh = direction(hu, side * (0.17 if phrase == "scull" else 0.085))
+    shin = direction(kv, side * 0.065)
+    knee = hip + thigh * THIGH
+    ankle = knee + shin * SHIN
+    return np.array([shoulder, elbow, wrist, tip]), np.array(
+        [hip, knee, ankle, ankle + SHOE * direction(toe, side * 0.055)]
+    )
+
+
+def stations(chain, ts):
+    # Abscissa em ossos, não fração da bbox. Pequena calota antes da junta.
+    idx = np.clip(np.floor(ts).astype(int), 0, len(chain) - 2)
+    return chain[idx] + (np.array(ts) - idx)[:, None] * (chain[idx + 1] - chain[idx])
+
+
+# Estações ao longo de cada membro: posição, semilargura, semiespessura,
+# altura da tinta na folha em repouso. Dedos/sola fecham no MESMO volume.
+ARM_LOFT = [
+    (-0.22, 0.3, 0.3, 0.26),
+    (-0.17, 4.6, 4.4, 0.265),
+    (-0.03, 7.2, 7.5, 0.28),
+    (0.18, 7.5, 7.4, 0.308),
+    (0.48, 6.5, 6.1, 0.346),
+    (0.76, 5.7, 5.4, 0.385),
+    (1, 4.8, 5.1, 0.416),
+    (1.24, 5.8, 5.4, 0.452),
+    (1.52, 4.9, 4.5, 0.498),
+    (1.86, 3.5, 3.6, 0.543),
+    (2, 3.2, 3.3, 0.555),
+    (2.26, 4.2, 3.4, 0.577),
+    (2.55, 4.5, 3.1, 0.60),
+    (2.82, 3.8, 2.65, 0.615),
+    (3, 0.6, 0.6, 0.624),
+]
+LEG_LOFT = [
+    (-0.12, 0.5, 0.5, 0.536),
+    (-0.07, 7.5, 7.9, 0.55),
+    (0.12, 10.4, 10.0, 0.587),
+    (0.37, 9.8, 9.2, 0.63),
+    (0.71, 7.8, 7.5, 0.699),
+    (1, 6.3, 6.7, 0.752),
+    (1.24, 7.2, 7.7, 0.786),
+    (1.43, 7.7, 7.6, 0.815),
+    (1.7, 5.8, 6.3, 0.86),
+    (1.92, 4.7, 5.0, 0.895),
+    (2, 5.0, 5.5, 0.915),
+    (2.24, 5.3, 5.2, 0.936),
+    (2.60, 5.4, 4.6, 0.956),
+    (2.84, 5.0, 3.2, 0.978),
+    (3, 2.1, 1.35, 0.986),
+    (3.04, 0.1, 0.1, 0.988),
+]
+# eixo Y do esterno, profundidade, semilargura, espessura, tecido.
+TORSO = [
+    (-24, 1.6, 5.0, 4.7, 0.235),
+    (-21, 1.4, 6.6, 5.9, 0.246),
+    (-17.5, 0.5, 13.7, 7.8, 0.258),
+    (-13, 0, 18.7, 9.3, 0.278),
+    (-6, 0.2, 20.2, 10.1, 0.319),
+    (1, 0.6, 18.9, 10.2, 0.36),
+    (9, 0, 16.3, 9.2, 0.407),
+    (17, -0.5, 14.3, 8.3, 0.466),
+    (22, -0.9, 14.5, 8.8, 0.503),
+    (27, -1.4, 16.4, 10.0, 0.535),
+    (32, -1.7, 16.9, 10.4, 0.562),
+    (36, -1.7, 14.1, 8.8, 0.588),
+    (39, -1.6, 7.3, 5.5, 0.604),
+    (40, -1.6, 0.5, 0.5, 0.613),
+]
+
+
+def draw(skin, view, phrase, i):
+    az, face = VIEWS[view]
+    t = math.tau * i / 8
+    pitch, roll = attitude(phrase, t)
+    # Ligeira perspectiva de ilustração ao longo do curso: vê-se o peito na
+    # proa e a parte de cima das costas na esteira. A lente não muda de escala.
+    looking = math.cos(math.radians(az))
+    elev = -18 * looking if phrase in ("crawl", "pull", "cruise", "drive") else 9
+    matrix = tilt(elev) @ turn(az) @ tilt(pitch) @ turn(roll)
+    size = BODY_SCALE[skin]
+    cell = Cell(skin, matrix * size)
+    y, z, rx, rz, tex = np.array(TORSO).T
+    cell.loft(1, "body", 0, np.c_[y * 0, y, z], np.c_[rx, rz], tex)
+    for side in (-1, 1):
+        arm, leg = skeleton(phrase, i, side)
+        for chain, table, owner, part in [
+            (arm, ARM_LOFT, 2, "arm"),
+            (leg, LEG_LOFT, 4, "leg"),
+        ]:
+            pos, rx, rz, ty = np.array(table).T
+            kit = 1 if skin == "civil" else 1.09
+            cell.loft(
+                owner + int(side > 0),
+                part,
+                side,
+                stations(chain, pos),
+                np.c_[rx, rz] * kit,
+                ty,
             )
-            if key == "civil-frontal":
-                p = np.array(out)
-                mask = p[:, :, 3] > 36
-                # Não conservar fiapos da junção palma/bolso fora do recorte.
-                core = ndimage.binary_erosion(mask, np.ones((5, 5)))
-                edge = ndimage.binary_dilation(core, np.ones((7, 7)))
-                p[~edge] = 0
-                out = Image.fromarray(p)
-            raw.append(out)
-    return raw, tracks
+    # A inclinação do pescoço acompanha só parte da do esterno. A cabeça
+    # inteira roda em torno da nuca, inclusive no mergulho de perfil.
+    bank = math.radians(
+        (pitch * 0.36 + (1.6 * math.sin(t))) * math.sin(math.radians(az))
+    )
+    if phrase == "sound":
+        spine = matrix @ np.array([0.0, -1.0, 0.0])
+        bank = math.atan2(spine[0], -spine[1])
+    cell.face(face, np.array([0.0, -23.0, 2.0]), bank, HEAD)
+    return cell
+
+
+@lru_cache(maxsize=40)
+def fluid_cell(skin, view, phrase, i):
+    cell = draw(skin, view, phrase, i).finish()
+    a = np.asarray(cell.getchannel("A"))
+    ink = a >= 96
+    box = cell.getbbox()
+    if min(*box[:2], CELL - box[2], CELL - box[3]) < 16 or ink.sum() <= 2400:
+        raise ValueError((skin, view, phrase, i, "guarda/corpo", box, ink.sum()))
+    labels, n = ndimage.label(ink, np.ones((3, 3)))
+    if n > 1:
+        # A ponta da mecha frontal pode sobreviver à redução como UM texel
+        # isolado. Nunca esconder mão/bota solta sob uma limpeza por área.
+        areas = np.bincount(labels.ravel())[1:]
+        other = ink & (labels != 1 + areas.argmax())
+        if other.sum() > 2:
+            raise ValueError((skin, view, phrase, i, "peça desconectada", areas))
+        a = np.array(cell)
+        a[ndimage.binary_dilation(other) & ~((labels > 0) & ~other)] = 0
+        cell = Image.fromarray(a)
+    return cell
+
+
+def pixel_stamp(atlas):
+    """Mesma tinta, mesma URL, independente da compressão do PNG."""
+    return sha256(atlas.tobytes()).hexdigest()[:12]
+
+
+def fluid_atlas(name, skin, medium, view):
+    atlas = Image.new("RGBA", (8 * CELL, len(PAGES[name]) * CELL))
+    tracks = []
+    silhouettes = set()
+    for row, (angle, phrase, clips) in enumerate(PAGES[name]):
+        tracks.append({"row": row, "views": [angle], "clips": clips.split()})
+        for i in range(8):
+            tile = fluid_cell(skin, angle, phrase, i)
+            silhouettes.add(tile.getchannel("A").tobytes())
+            atlas.paste(tile, (i * CELL, row * CELL))
+    assert len(silhouettes) == 8 * len(tracks), (name, "fase repetida")
+    centre = 1.23 if medium == "air" else 0.44
+    return atlas, {
+        "skin": skin,
+        "medium": medium,
+        "view": view,
+        "views": [view],
+        "tracks": tracks,
+        "rows": len(tracks),
+        "stamp": pixel_stamp(atlas),
+        "fit": round(FIT, 6),
+        "dy": round(centre - (228 - 128) * FIT / 96, 5),
+    }

@@ -29,8 +29,7 @@ export const PAINTED_STRIPS = {
       {
         "row": 2,
         "views": [
-          "front",
-          "frontRight"
+          "front"
         ],
         "clips": [
           "flight"
@@ -39,8 +38,7 @@ export const PAINTED_STRIPS = {
       {
         "row": 3,
         "views": [
-          "front",
-          "frontRight"
+          "front"
         ],
         "clips": [
           "boostFlight"
@@ -68,28 +66,30 @@ export const PAINTED_STRIPS = {
       {
         "row": 6,
         "views": [
-          "front",
-          "frontRight"
+          "front"
         ],
         "clips": [
           "hover",
+          "ascent",
           "descent"
         ]
       },
       {
         "row": 7,
         "views": [
-          "front",
           "frontRight"
         ],
         "clips": [
-          "ascent"
+          "hover",
+          "ascent",
+          "descent"
         ]
       }
     ],
     "rows": 8,
-    "fit": 1.027778,
-    "dy": 0.1594
+    "stamp": "db7ca57fab86",
+    "fit": 1.125,
+    "dy": 0.05812
   },
   "voo-lastro": {
     "skin": "civil",
@@ -120,22 +120,23 @@ export const PAINTED_STRIPS = {
       {
         "row": 2,
         "views": [
-          "back",
-          "backRight"
+          "back"
         ],
         "clips": [
           "hover",
+          "ascent",
           "descent"
         ]
       },
       {
         "row": 3,
         "views": [
-          "back",
           "backRight"
         ],
         "clips": [
-          "ascent"
+          "hover",
+          "ascent",
+          "descent"
         ]
       },
       {
@@ -155,11 +156,30 @@ export const PAINTED_STRIPS = {
         "clips": [
           "boostFlight"
         ]
+      },
+      {
+        "row": 6,
+        "views": [
+          "frontRight"
+        ],
+        "clips": [
+          "flight"
+        ]
+      },
+      {
+        "row": 7,
+        "views": [
+          "frontRight"
+        ],
+        "clips": [
+          "boostFlight"
+        ]
       }
     ],
-    "rows": 6,
-    "fit": 1.0,
-    "dy": 0.18833
+    "rows": 8,
+    "stamp": "fdfac71d3c41",
+    "fit": 1.125,
+    "dy": 0.05812
   },
   "nado-arrasto": {
     "skin": "mare",
@@ -191,20 +211,21 @@ export const PAINTED_STRIPS = {
       {
         "row": 2,
         "views": [
-          "front",
-          "frontRight"
+          "front"
         ],
         "clips": [
-          "swim"
+          "swim",
+          "dive",
+          "surge"
         ]
       },
       {
         "row": 3,
         "views": [
-          "front",
           "frontRight"
         ],
         "clips": [
+          "swim",
           "dive",
           "surge"
         ]
@@ -212,9 +233,7 @@ export const PAINTED_STRIPS = {
       {
         "row": 4,
         "views": [
-          "front",
-          "frontRight",
-          "right"
+          "front"
         ],
         "clips": [
           "tread",
@@ -233,17 +252,28 @@ export const PAINTED_STRIPS = {
       {
         "row": 6,
         "views": [
-          "front",
           "frontRight"
         ],
         "clips": [
-          "swimDown"
+          "tread",
+          "swimRise"
+        ]
+      },
+      {
+        "row": 7,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "tread",
+          "swimRise"
         ]
       }
     ],
-    "rows": 7,
-    "fit": 1.032407,
-    "dy": -0.63542
+    "rows": 8,
+    "stamp": "963c0df0f71c",
+    "fit": 1.125,
+    "dy": -0.73188
   },
   "nado-esteira": {
     "skin": "mare",
@@ -259,7 +289,9 @@ export const PAINTED_STRIPS = {
           "back"
         ],
         "clips": [
-          "swim"
+          "swim",
+          "dive",
+          "surge"
         ]
       },
       {
@@ -268,8 +300,7 @@ export const PAINTED_STRIPS = {
           "back"
         ],
         "clips": [
-          "dive",
-          "surge"
+          "swimDown"
         ]
       },
       {
@@ -278,7 +309,9 @@ export const PAINTED_STRIPS = {
           "backRight"
         ],
         "clips": [
-          "swim"
+          "swim",
+          "dive",
+          "surge"
         ]
       },
       {
@@ -287,15 +320,13 @@ export const PAINTED_STRIPS = {
           "backRight"
         ],
         "clips": [
-          "dive",
-          "surge"
+          "swimDown"
         ]
       },
       {
         "row": 4,
         "views": [
-          "back",
-          "backRight"
+          "back"
         ],
         "clips": [
           "tread",
@@ -305,25 +336,36 @@ export const PAINTED_STRIPS = {
       {
         "row": 5,
         "views": [
-          "back"
+          "backRight"
+        ],
+        "clips": [
+          "tread",
+          "swimRise"
+        ]
+      },
+      {
+        "row": 6,
+        "views": [
+          "front"
         ],
         "clips": [
           "swimDown"
         ]
       },
       {
-        "row": 6,
+        "row": 7,
         "views": [
-          "backRight"
+          "frontRight"
         ],
         "clips": [
           "swimDown"
         ]
       }
     ],
-    "rows": 7,
-    "fit": 1.185185,
-    "dy": -0.79457
+    "rows": 8,
+    "stamp": "5f1a245327fd",
+    "fit": 1.125,
+    "dy": -0.73188
   },
   "pulso-civil": {
     "skin": "civil",

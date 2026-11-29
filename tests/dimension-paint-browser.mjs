@@ -270,7 +270,8 @@ else {
     await p.waitForFunction(
       () =>
         r.operator.display.page === "nado-esteira" &&
-        r.operator.display.cell >= 8 &&
+        ["dive", "swimDown"].includes(r.operator.display.clip) &&
+        r.operator.display.direction.startsWith("back") &&
         c.y < -2,
     );
     await p.keyboard.up("w");

@@ -1,5 +1,7 @@
 # O operador em campo
 
+> Registro da revisão anterior. Para as poses atuais de água/ar, contagens e prova de projeção, consulte [Anatomia do operador no nado e no voo](limiar-anatomia-fluida.md).
+
 No [laboratório sem save](setor-limiar-3d.html), clique em **ENTRAR**. Este é o personagem controlado por WASD no Setor Limiar, não o modelo da galeria. A referência para o rosto frontal veio da **braçada de proa da Maré**: a mecha, os óculos e o maxilar acompanham o humano tanto de regata quanto de armadura. Na vista de costas aparece a nuca, não um rosto frontal espelhado.
 
 ![No WebGL: respiração frontal, pernas cruzando no passo lateral e voo em três-quartos de costas.](img/operador-percurso.webp)

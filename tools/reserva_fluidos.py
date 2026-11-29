@@ -7,7 +7,8 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image
+from rig_fluidos import FIT, fluid_cell
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,71 +45,23 @@ def samples(page, clip, view, beats):
     ], spec["fit"]
 
 
-def mare(clip, view, beats):
-    return samples(
-        "nado-esteira" if view.startswith("back") else "nado-arrasto", clip, view, beats
+def fluid_samples(medium, clip, view, beats):
+    page = next(
+        name
+        for name, spec in pages().items()
+        if spec["medium"] == medium
+        and any(clip in t["clips"] and view in t["views"] for t in spec["tracks"])
     )
+    return samples(page, clip, view, beats)
+
+
+def mare(clip, view, beats):
+    return fluid_samples("water", clip, view, beats)
 
 
 def air(clip, view, beats):
-    return samples(
-        "voo-lastro" if view.startswith("back") else "voo-vetor", clip, view, beats
-    )
+    return fluid_samples("air", clip, view, beats)
 
 
-@lru_cache(maxsize=1)
-def bare_head():
-    # Estudo lateral civil (primeiro da segunda faixa). Isolar o perfil pela
-    # nuca e por baixo da mandíbula; não colar camiseta ou uma placa quadrada.
-    im = Image.open(
-        ROOT / "assets/source-art/campo-dimensional/estudos-fluidos.png"
-    ).crop((0, 480, 480, 960))
-    im = im.crop(im.getbbox())
-    mask = Image.new("L", im.size)
-    ImageDraw.Draw(mask).polygon(
-        [
-            (261, 0),
-            (380, 0),
-            (380, 78),
-            (361, 80),
-            (354, 96),
-            (342, 98),
-            (327, 91),
-            (315, 88),
-            (311, 76),
-            (299, 72),
-            (285, 67),
-            (275, 53),
-            (261, 47),
-        ],
-        fill=255,
-    )
-    im.putalpha(ImageChops.multiply(im.getchannel("A"), mask))
-    return im.crop(im.getbbox())
-
-
-def civil_swimmer(im, col):
-    # Fotos convencionais de 340×120: mão estendida e ombros ficam intactos.
-    x, y = ((208, 12), (208, 18))[col]
-    mask = Image.new("L", im.size)
-    ImageDraw.Draw(mask).polygon(
-        [
-            (x - 1, y),
-            (x + 49, y),
-            (x + 49, y + 37),
-            (x + 42, y + 40),
-            (x + 39, y + 49),
-            (x + 31, y + 50),
-            (x + 22, y + 45),
-            (x + 16, y + 43),
-            (x + 13, y + 32),
-            (x + 2, y + 28),
-        ],
-        fill=255,
-    )
-    out = im.copy()
-    out.paste((0, 0, 0, 0), (0, 0), mask)
-    out.alpha_composite(
-        bare_head().resize((49, 50), Image.Resampling.LANCZOS), (x - 1, y)
-    )
-    return out
+def water_skin(skin, view, beats, phrase="crawl"):
+    return [fluid_cell(skin, view, phrase, i) for i in beats], FIT

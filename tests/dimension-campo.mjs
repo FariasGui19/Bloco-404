@@ -50,11 +50,12 @@ const session = (skin = "civil") => ({
 function store(fault) {
   return createAtlasStore(() => ({
     set src(url) {
-      if (fault?.(url) === "missing") return this.onerror();
+      if (fault?.(new URL(url).pathname) === "missing") return this.onerror();
       const data = readFileSync(new URL(url));
       this.width = data.readUInt32BE(16);
       this.height =
-        data.readUInt32BE(20) + (fault?.(url) === "stale" ? 256 : 0);
+        data.readUInt32BE(20) +
+        (fault?.(new URL(url).pathname) === "stale" ? 256 : 0);
       this.onload();
     },
   }));
@@ -63,13 +64,17 @@ const cam = new T.PerspectiveCamera();
 cam.position.set(0, 3, 10);
 cam.lookAt(0, 2, 0);
 const xyz = { front: 0, right: 2, back: 4, backRight: 3, frontRight: 1 };
-test("18 pranchas independentes: IHDR RGBA, guarda e todas as 568 células alcançáveis", () => {
+test("18 pranchas independentes: IHDR RGBA, guarda e todas as 600 células alcançáveis", () => {
   const used = new Map();
   for (const clips of Object.values(library.painted))
     for (const [name, group] of Object.entries(clips))
       for (const [view, plate] of Object.entries(group.pages)) {
         const meta = sheets[plate.page];
-        assert(plate.url.endsWith(`/campo-dimensional/${plate.page}.png`));
+        assert(
+          new URL(plate.url).pathname.endsWith(
+            `/campo-dimensional/${plate.page}.png`,
+          ),
+        );
         assert.equal(plate.scale, (256 / 96) * meta.fit);
         assert.equal(plate.gutter, 16);
         assert.deepEqual(plate.anchor, [0.5, 228 / 256]);
@@ -94,7 +99,7 @@ test("18 pranchas independentes: IHDR RGBA, guarda e todas as 568 células alcan
     assert.equal(cells.size, sheets[page].rows * 8, page);
   assert.equal(
     [...used.values()].reduce((n, cells) => n + cells.size, 0),
-    568,
+    600,
   );
 });
 test("X nativo nos seis corpos, incluindo os novos frontais equipados: contato no quadro 3, sem virar o dorso em frente ao orbitar", () => {

@@ -38,7 +38,7 @@ else {
     });
     if (absent)
       await p.route(
-        /\/sprites\/(campo-dimensional\/[^/]+|limiar-entidades\/(vetor|corrente))\.png$/,
+        /\/sprites\/(campo-dimensional\/[^/]+|limiar-entidades\/(vetor|corrente))\.png(?:\?.*)?$/,
         (route) => route.abort(),
       );
     await p.goto(

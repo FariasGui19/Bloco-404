@@ -359,7 +359,17 @@ test("escala em metros segue a faixa sem deslocar a âncora; nearest de tela só
     const size = def.scale * def.cellScale[cell];
     assert.equal(actor.quad.parent.scale.y, size);
     assert.equal(actor.quad.parent.scale.x, size);
-    assert.equal(actor.quad.position.y + 0.5, def.anchor[1]);
+    const track = def.clips[key].views[actor.display.direction];
+    assert.equal(actor.quad.position.y + 0.5, track.pivotY ?? def.anchor[1]);
+    // Mesmo no giro pelo peito, a coordenada de repouso da âncora não muda.
+    assert(
+      Math.abs(
+        actor.quad.parent.parent.position.y +
+          actor.quad.parent.position.y +
+          size * (actor.quad.position.y + 0.5 - def.anchor[1]) -
+          (track.offset?.[1] ?? 0),
+      ) < 1e-6,
+    );
     const u = cell % def.cols,
       v = Math.floor(cell / def.cols);
     const expected = [

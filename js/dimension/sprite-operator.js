@@ -86,7 +86,9 @@ export function operatorPlayback(
     clip = boosted ? "boost" : "walk";
   if (
     transitionClip &&
-    (painted[skin]?.[transitionClip] || motion[skin]?.[transitionClip])
+    (painted[skin]?.[transitionClip] ||
+      motion[skin]?.[transitionClip] ||
+      base[skin]?.clips[transitionClip])
   )
     clip = transitionClip;
   if (
@@ -254,8 +256,8 @@ export function createSpriteOperator({
       clothing: p.appearance === "civil" ? "civilian" : p.appearance,
       skin: p.appearance,
     });
-    const free =
-      !p.effect && (c.flying || p.medium === "water" || bridge === p.clip);
+    const suspended = c.flying || water || bridge === p.clip;
+    const free = suspended && !p.effect;
     // Cadência visual independente da simulação, mas um redraw parado não
     // move as solas e um draw muito lento não salta de contato a contato.
     const travelClock =
@@ -330,7 +332,7 @@ export function createSpriteOperator({
     const breath =
       p.state === "idle" && !p.effect ? 0.009 * Math.sin(seconds * 2.6) : 0;
     pose.stretch =
-      reducedMotion || free
+      reducedMotion || suspended
         ? 1
         : pose.stretch +
           (1 +
@@ -344,9 +346,7 @@ export function createSpriteOperator({
       ? 0
       : p.state === "walk" && !p.painted
         ? Math.abs(stride) * 0.037
-        : p.medium === "water" || c.flying
-          ? Math.sin(seconds * 3.8) * 0.04
-          : 0;
+        : 0;
     let lift = c.boating ? 0.58 : c.flying ? 0.3 : 0;
     // O tirante da forma ereta cruza a água no peito; não "caminhar" sobre ela.
     if (p.medium === "water") lift = p.effect ? -0.74 : 0;
@@ -356,16 +356,11 @@ export function createSpriteOperator({
     const natural = water ? 0.44 : 1.23;
     chestLevel ??= natural;
     chestLevel += (natural - chestLevel) * (1 - Math.exp(-dt * 12));
-    if (!reducedMotion && !p.effect)
-      lift += chestLevel - (p.clip === "tread" ? 0.44 : natural);
+    if (!p.effect) lift += chestLevel - (p.clip === "tread" ? 0.44 : natural);
     pose.transfer = bridge;
     const strike = p.effect === "strike";
-    // Componente da viagem ao longo da lente final. No eixo há encurtamento;
-    // de perfil, a mesma subida/descida aparece como rotação de silhueta.
-    const along =
-      ((vx * Math.sin(yaw) + vz * Math.cos(yaw)) * Math.cos(elevation) +
-        c.vy * Math.sin(elevation)) /
-      Math.max(1, Math.hypot(planar, c.vy));
+    // O azimute escolhe uma pintura já projetada. Inclinar só em Z, no
+    // plano da tela: uma segunda projeção de Y achataria inclusive os óculos.
     entity.update(c, camera, {
       ...p,
       seconds,
@@ -381,10 +376,6 @@ export function createSpriteOperator({
           : 0),
       bob: pose.bob + lift,
       stretch: pose.stretch,
-      foreshorten:
-        free && p.moving && !reducedMotion
-          ? 1 - (p.medium === "water" ? 0.25 : 0.12) * Math.abs(along)
-          : 1,
       radius: p.appearance === "forma_bruta" ? 0.72 : 0.47,
     });
     if (p.effect && action.serial !== serial) {

@@ -11,7 +11,8 @@ from statistics import median
 import numpy as np
 from bio_arte import SOURCE_BIO, SOURCE_MARE, disc_mask, load_frames, remove_magenta
 from PIL import Image
-from reserva_fluidos import air, civil_swimmer, mare, samples
+from reserva_fluidos import air, mare, samples, water_skin
+from rig_fluidos import pixel_stamp
 from rosto_operador import REG, registered, study
 from scipy import ndimage as nd
 
@@ -115,8 +116,6 @@ def source_frame(name, cols, rows, col, row):
     w, h = src.size
     ys = [round(i * h / rows) for i in range(rows + 1)]
     im = matte(src.crop((round(col * w / cols), ys[row], round((col + 1) * w / cols), ys[row + 1])))
-    if name == 'nado-civil':
-        im = civil_swimmer(im, col)
     return im
 
 
@@ -247,11 +246,6 @@ def collect():
     atlas = Atlas()
     strip = atlas.strip
 
-    def swimmer(skin, name):
-        # Registro nativo: pés x14, centro da cabeça x230, eixo do corpo y68.
-        # A mão que estende não reposiciona o corpo para o meio da nova bbox.
-        strip(skin, 'stroke', 'nado-' + name, 2, ref=216, target=HEIGHT[skin] * 0.92, pivot=130, foot=96)
-
     # As reservas terrestres/voadoras são outras texturas, mas agora mostram a
     # mesma mandíbula e as mesmas botas. Entrada de rede lenta não troca de ator.
     def idle(skin, pages):
@@ -269,7 +263,7 @@ def collect():
     for clip, key in [('hover', 'hover'), ('flight', 'glide')]:
         for view in ('front', 'back', 'right') + (('backRight',) if key == 'glide' else ()):
             atlas.add('civil', key + '-' + view, *air(clip, view, [0, 3, 6]))
-    swimmer('civil', 'civil')
+    atlas.add('civil', 'stroke', *water_skin('civil', 'right', [0, 4]))
     atlas.add('civil', 'bracelet', *samples('civil-mostrador', 'bracelet', 'front', [0, 2, 4, 6]))
     strip('civil', 'pulse', 'player-10x-q', foot=662, pivot='stance', ref=481)
     strip('civil', 'echo', 'player-10x-r', seq=[0, 1, 1, 0], foot=662, pivot='stance', ref=481)
@@ -301,7 +295,7 @@ def collect():
         if skin == 'mare':
             atlas.add(skin, 'stroke', *mare('swim', 'right', [0, 4]))
         else:
-            swimmer(skin, title)
+            atlas.add(skin, 'stroke', *water_skin(skin, 'right', [0, 4]))
 
     strip('bio_forja', 'boost', 'fx:bio-propulsor', ref=448, pivot='center')
     strip('bio_forja', 'diagnose', 'player-bio-ult-cabos', foot=276, ref=230)
@@ -313,8 +307,8 @@ def collect():
     strip('mare', 'boost', 'player-mare-q', rows=2, ref=380, pivot='center')
     strip('mare', 'boost-back', 'fx:mare-propulsor-costas', ref=434, pivot='center')
     for key, clip, view, beats in [
-        ('dive', 'dive', 'right', [1, 5]),
-        ('surge', 'surge', 'right', [2, 6]),
+        ('tread-right', 'tread', 'right', [1, 5]),
+        ('stroke-frontRight', 'swim', 'frontRight', [2, 6]),
         ('stroke-quarter', 'swim', 'backRight', [1]),
         ('stroke-quarter-b', 'swim', 'backRight', [5]),
         ('tread-back', 'tread', 'back', [0, 4]),
@@ -323,6 +317,15 @@ def collect():
         ('float', 'tread', 'front', [1, 5]),
     ]:
         atlas.add('mare', key, *mare(clip, view, beats))
+
+    # Usar o espaço da própria folha, sem deslocar índices dos comandos antigos.
+    # Civil tem quatro slots livres; as armaduras têm também diagonais e boia.
+    for skin in ('civil', 'bio_forja', 'dominio'):
+        for view in ('front', 'back') if skin == 'civil' else ('front', 'back', 'frontRight', 'backRight'):
+            atlas.add(skin, 'stroke-' + view, *water_skin(skin, view, [0, 4]))
+        if skin != 'civil':
+            for view in ('front', 'back', 'right'):
+                atlas.add(skin, 'tread-' + view, *water_skin(skin, view, [1, 5], 'scull'))
 
     v = 'forma_veloz'
     side = '../../source-art/proximas-animacoes/veloz-lateral'
@@ -379,18 +382,19 @@ def embedded():
     }
 
 
-def pack(atlas, check):
+def pack(atlas, check, fluids_only=False):
     index = {}
     if set(atlas.skins) != HEIGHT.keys():
         raise ValueError('conjunto de folhas inesperado')
     for skin, strips in atlas.skins.items():
+        compare = check or (fluids_only and skin not in ('civil', 'bio_forja', 'dominio', 'mare'))
         count = sum(map(len, strips.values()))
         cols = min(8, count)
         rows = (count + cols - 1) // cols
         size = (CELL * cols, CELL * rows)
         path = DEST / (skin + '.png')
-        sheet = Image.open(path) if check else Image.new('RGBA', size)
-        if check and (sheet.mode != 'RGBA' or sheet.size != size):
+        sheet = Image.open(path) if compare else Image.new('RGBA', size)
+        if compare and (sheet.mode != 'RGBA' or sheet.size != size):
             raise ValueError(f'{path}: formato/tamanho divergente')
         if max(size) > 2048:
             raise ValueError('atlas excede o mínimo garantido no WebGL2')
@@ -407,13 +411,13 @@ def pack(atlas, check):
             spec['strips'][key] = [offset, len(line)]
             for im in line:
                 x, y = offset % cols * CELL, offset // cols * CELL
-                if check:
+                if compare:
                     if im.tobytes() != sheet.crop((x, y, x + CELL, y + CELL)).tobytes():
                         raise ValueError(f'{path}#{offset}: pixels divergentes')
                 else:
                     sheet.paste(im, (x, y))
                 offset += 1
-        if check:
+        if compare:
             for i in range(count, rows * cols):
                 x, y = i % cols * CELL, i // cols * CELL
                 if sheet.crop((x, y, x + CELL, y + CELL)).getbbox():
@@ -421,6 +425,8 @@ def pack(atlas, check):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             sheet.save(path, optimize=True)
+        if skin in ('civil', 'mare', 'bio_forja', 'dominio'):
+            spec['stamp'] = pixel_stamp(sheet)
         print(f'{skin:12s} {cols}×{rows}, {count:2d} células; {len(spec["fit"])} faixas compensadas')
     fmt = lambda v: json.dumps(v, separators=(',', ':'))
     layout = {'cell': CELL, 'foot': FOOT, 'gutter': GUTTER, 'ppm': PPM, 'cutoff': CUTOFF}
@@ -444,5 +450,6 @@ def pack(atlas, check):
 if __name__ == '__main__':
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('--check', action='store_true')
+    args.add_argument('--fluidos', action='store_true', help='conferir sem regravar os três não humanos')
     options = args.parse_args()
-    pack(collect(), options.check)
+    pack(collect(), options.check, options.fluidos)

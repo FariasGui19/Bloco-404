@@ -1,5 +1,7 @@
 # Setor Limiar · nado, voo e leitura de campo
 
+> Registro da revisão anterior. Para as poses atuais de água/ar, contagens e prova de projeção, consulte [Anatomia do operador no nado e no voo](limiar-anatomia-fluida.md).
+
 > Registro da etapa de nado/voo (`f7709b1`). Para as folhas atuais, o rosto do operador e os novos gestos terrestres, veja [O operador em campo](limiar-operador-em-campo.md).
 
 No [laboratório sem save](setor-limiar-3d.html), escolha o arquétipo e clique em **ENTRAR**. A **Galeria 3B.2** continua histórica: não é o renderizador que estas capturas testam.

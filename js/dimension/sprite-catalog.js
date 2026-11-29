@@ -1,13 +1,15 @@
 // Contrato do renderizador: célula 0 no alto/esquerda, âncora medida a partir
 // do alto. Direções descrevem o que o observador vê, não os eixos do mapa.
+import { atlasURL } from "./atlas-url.js";
 import { NUCLEO_FORMS } from "../data/nucleo-forms.js";
 import { ATLAS_LAYOUT, STRIPS } from "./sprite-strips.js";
 import { TRANSFORM_SHEETS } from "../data/transform-animation.js";
 
 export const SPRITE_CATALOG = {};
-for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
-  STRIPS,
-)) {
+for (const [
+  skin,
+  { cols, rows, count, bodyPx, strips, fit, stamp },
+] of Object.entries(STRIPS)) {
   // Desfaz o ajuste necessário para guardar a faixa mais larga sem amputar
   // armas/caudas. Vale também quando um clipe combina frames de várias faixas.
   const cellScale = new Float32Array(count).fill(1);
@@ -52,6 +54,24 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
     back: frame(name + "-back"),
   });
   const join = (...tracks) => ({ frames: tracks.flatMap((t) => t.frames) });
+  // O pivô público continua no pé (128,228). Para um corpo suspenso,
+  // inclinar no esterno registrado SEM reposicioná-lo ao trocar de folha.
+  const suspended = (key, centre, track = frame(key)) => ({
+    ...track,
+    pivotY: 0.5,
+    offset: [
+      0,
+      centre - ((ATLAS_LAYOUT.foot - 128) * (fit[key] ?? 1)) / ATLAS_LAYOUT.ppm,
+    ],
+  });
+  const waterTracks = (prefix) =>
+    Object.fromEntries(
+      ["front", "frontRight", "right", "backRight", "back"].flatMap((v) => {
+        const key =
+          prefix === "stroke" && v === "right" ? prefix : prefix + "-" + v;
+        return strips[key] ? [[v, suspended(key, 0.44)]] : [];
+      }),
+    );
   const clips = {};
   if (skin === "nexo") {
     clips.idle = clip(1, views("views"));
@@ -68,26 +88,13 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
     clips.walk = clip(6, walking);
     clips.boost = clip(11, walking);
     clips.hit = clip(8, stripsFor("hit"));
-    clips.swim = clip(3.8, { right: frame("stroke") });
-    const inAir = (key, directions) =>
+    const swim = waterTracks("stroke");
+    clips.swim = clips.surge = clips.dive = clip(3.8, swim);
+    const inAir = (key, directions, centre = 1.23) =>
       Object.fromEntries(
-        directions.map((dir) => {
-          const strip = key + "-" + dir;
-          return [
-            dir,
-            {
-              ...frame(strip),
-              pivotY: 0.5,
-              offset: [
-                0,
-                1.23 -
-                  ((ATLAS_LAYOUT.foot - 128) * (fit[strip] ?? 1)) /
-                    ATLAS_LAYOUT.ppm,
-              ],
-            },
-          ];
-        }),
+        directions.map((dir) => [dir, suspended(key + "-" + dir, centre)]),
       );
+    clips.tread = clip(3, inAir("hover", ["front", "back", "right"], 0.44));
     const hover = inAir("hover", ["front", "back", "right"]),
       glide = inAir("glide", ["front", "back", "right", "backRight"]);
     clips.hover = clips.descent = clip(4, hover);
@@ -168,38 +175,24 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
         right: veloz ? frame("bound") : hit.right,
       });
     } else {
-      clips.swim = clip(4, { right: frame("stroke") });
+      const swim = waterTracks("stroke");
+      clips.swim = clips.surge = clips.dive = clip(4, swim);
+      clips.tread = clip(3, waterTracks("tread"));
       if (skin === "bio_forja") {
         clips.pulse = one("boost");
         clips.scan = one("diagnose");
       } else if (skin === "mare") {
-        // Recorte de reserva com o mesmo esterno/rosto da pintura: pelo menos
-        // dois tempos por vista, mesmo em flutuação de costas com a rede fora.
-        const wet = (key, t = frame(key)) => ({
-          ...t,
-          pivotY: 0.5,
-          offset: [
-            0,
-            0.44 -
-              ((ATLAS_LAYOUT.foot - 128) * (fit[key] ?? 1)) / ATLAS_LAYOUT.ppm,
-          ],
-        });
-        const swim = {
-          right: wet("stroke"),
-          front: wet("stroke-front"),
-          back: wet("stroke-back"),
-          backRight: wet(
-            "stroke-quarter",
-            join(frame("stroke-quarter"), frame("stroke-quarter-b")),
-          ),
-        };
+        swim.backRight = suspended(
+          "stroke-quarter",
+          0.44,
+          join(frame("stroke-quarter"), frame("stroke-quarter-b")),
+        );
         clips.swim = clip(3.5, swim);
-        clips.dive = clip(4, { ...swim, right: wet("dive") });
-        clips.surge = clip(7, { ...swim, right: wet("surge") });
+        clips.dive = clip(4, swim);
+        clips.surge = clip(7, swim);
         clips.tread = clip(3, {
-          front: wet("float"),
-          right: wet("float"),
-          back: wet("tread-back"),
+          ...waterTracks("tread"),
+          front: suspended("float", 0.44),
         });
         clips.pulse = clip(8, {
           right: frame("boost"),
@@ -274,10 +267,11 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
     clips.fall = airborne(0);
   }
   SPRITE_CATALOG[skin] = {
-    url: new URL(
+    url: atlasURL(
       `../../assets/sprites/limiar-entidades/${skin}.png`,
       import.meta.url,
-    ).href,
+      stamp,
+    ),
     cols,
     rows,
     count,

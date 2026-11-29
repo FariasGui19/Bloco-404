@@ -9,8 +9,9 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw
-from reserva_fluidos import air, mare, samples
+from PIL import Image
+from reserva_fluidos import air, mare, samples, water_skin
+from rig_fluidos import pixel_stamp
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,48 +68,6 @@ def warp(im, grid):
     return im.transform(im.size, Image.Transform.MESH, mesh, resample=BIC)
 
 
-def kick(layer, length, beat, reach=1):
-    # Eixo horizontal: tornozelo, joelho, quadril, ombro. A mão também muda
-    # de altura na entrada na água; o tórax não gira com a ponta do pé.
-    grid = []
-    for y in (0, C - 22, C, C + 22, 2 * C):
-        line = []
-        for f, bend in ((-2, 0), (-0.63, 1), (-0.33, 0.38), (-0.02, 0), (0.38, 0), (0.70, 0.48), (2, 0)):
-            x = round(C + f * length) if abs(f) < 2 else (0 if f < 0 else 2 * C)
-            dy = beat * bend * length * 0.12 * reach
-            line.append((x, y, x + abs(beat) * bend * length * 0.023, y - dy))
-        grid.append(line)
-    return warp(layer, grid)
-
-
-def swimmer(skin, i):
-    # A faixa base já inclui a cabeça registrada. Recolocar o esterno na
-    # coordenada de curso, desfazendo o fit da guarda antes de dobrar o joelho.
-    phase = int(i >= 2)
-    start, _ = BASE[skin]['strips']['stroke']
-    pos = start + phase
-    x, y = pos % 8 * CELL, pos // 8 * CELL
-    fit = BASE[skin]['fit'].get('stroke', 1)
-    im = sheet(skin).crop((x, y, x + CELL, y + CELL))
-    scale = BASE[skin]['bodyPx'] * 0.92 / 216
-    layer = place(
-        im.resize((round(CELL * fit), round(CELL * fit)), LAN),
-        (128 * fit + 10 * scale, FOOT * fit - 29 * scale),
-    )
-    beat = (-1, 0.45, 1, -0.4)[i]
-    return rotate(kick(layer, 216 * scale, beat), (C, C), (3, 0, -3, 0)[i])
-
-
-# Frações anatômicas (não retângulos de frame): pescoço/ombro, punho, quadril,
-# borda interna da mão. As duas formas não herdam as articulações do humano.
-RIG = {
-    'civil': (0.24, 0.65, 0.56, 0.19),
-    'bio_forja': (0.25, 0.64, 0.56, 0.21),
-    'dominio': (0.27, 0.64, 0.57, 0.18),
-    'mare': (0.26, 0.64, 0.57, 0.19),
-}
-
-
 def piston(im, action, beat, cat):
     # Garras, cauda e marreta se sobrepõem ao corpo. Aqui o contorno tem
     # topologia contínua: dobrar a malha sem recortar nem duplicar a arma.
@@ -140,73 +99,10 @@ def axial(skin, view, action, beat):
     im = source(
         skin, 'walk-' + view if skin == 'forma_veloz' else 'views', 0 if skin == 'forma_veloz' else idx
     )
-    if skin in X10[1:]:
-        if view == 'right':
-            im = source(skin, 'bound' if skin == 'forma_veloz' else 'walk-right', 1)
-        return piston(im, action, beat, skin == 'forma_veloz')
-    w, h = im.size
-    shoulder, wrist, hip, inner = RIG[skin]
-    assert view in ('front', 'back') and action in ('scull', 'pull')
-    cx, cy = 0.50 * w, shoulder * h
-    legs = blank()
-    core = im.copy()
-    arms = []
-    for hand in (-1, 1):
-        poly = [
-            (-0.08, shoulder + 0.03),
-            (0.26, shoulder - 0.025),
-            (0.32, shoulder + 0.035),
-            (0.26, shoulder + 0.16),
-            (inner, wrist - 0.12),
-            (inner + 0.012, wrist - 0.045),
-            (inner, wrist + 0.012),
-            (-0.08, wrist + 0.04),
-        ]
-        if hand == 1:
-            poly = [(1 - x, y) for x, y in poly]
-        joint = ((0.26 if hand == -1 else 0.74) * w, (shoulder + 0.025) * h)
-        mask = Image.new('L', im.size)
-        ImageDraw.Draw(mask).polygon([(round(x * w), round(y * h)) for x, y in poly], fill=255)
-        # A parte externa da máscara cruza o quadril. Não carregar tecido da
-        # calça junto com a mão; separar a ilha do braço antes de movê-lo.
-        rgba = np.asarray(im)
-        area = (np.asarray(mask) > 0) & (rgba[:, :, 3] > 4)
-        yy, xx = np.ogrid[:h, :w]
-        if skin == 'civil':
-            rgb = rgba[:, :, :3].astype(int)
-            cloth = (yy > h * 0.49) & (rgb.min(2) > 62) & ((rgb.max(2) - rgb.min(2)) < 40)
-            area &= ~cloth
-        parts, _ = ndimage.label(area, np.ones((3, 3)))
-        area = parts == (1 + np.bincount(parts.ravel())[1:].argmax())
-        mask = Image.fromarray((area * 255).astype('uint8'))
-        arm = im.copy()
-        arm.putalpha(ImageChops.multiply(mask, im.getchannel('A')))
-        socket = ((xx - joint[0]) / (h * 0.043)) ** 2 + ((yy - joint[1]) / (h * 0.045)) ** 2 < 1
-        core.paste((0, 0, 0, 0), (0, 0), Image.fromarray(((area & ~socket) * 255).astype('uint8')))
-        arms.append((arm, joint, hand))
-    proj, legproj, spread, knee = (0.95, 0.83, 30, 10) if action == 'scull' else (0.74, 0.55, 62, 13)
-    waist = round(hip * h)
-    # Quadril e joelhos continuam ligados; cada perna tem seu próprio batimento.
-    members = [(0, round(w / 2)), (round(w / 2), w)]
-    for n, (left, right) in enumerate(members):
-        leg = core.crop((left, waist, right, h))
-        pivot = (C + left - cx + leg.width * 0.5, C + (waist - cy) * proj)
-        leg = leg.resize((leg.width, max(1, round(leg.height * legproj))), LAN)
-        l = place(leg, (leg.width * 0.5, 2), pivot)
-        ang = (knee * (0.4 + beat * (1 if n else -1))) * (1 if n else -1)
-        legs.alpha_composite(rotate(l, pivot, ang))
-    torso = core.crop((0, 0, w, waist + 2))
-    chest = round(cy)
-    # Escorço abaixo do pescoço, não uma escala vertical no sprite inteiro.
-    top = torso.crop((0, 0, w, chest))
-    body = torso.crop((0, chest, w, torso.height))
-    legs.alpha_composite(place(body.resize((w, max(1, round(body.height * proj))), LAN), (cx, 0)))
-    legs.alpha_composite(place(top, (cx, chest)))
-    for arm, joint, hand in arms:
-        fulcrum = (C + joint[0] - cx, C + (joint[1] - cy) * proj)
-        angle = hand * (spread + (beat * hand) * (21 if action == 'pull' else 11))
-        legs.alpha_composite(rotate(place(arm, joint, fulcrum), fulcrum, angle))
-    return legs
+    assert skin in X10[1:]
+    if view == 'right':
+        im = source(skin, 'bound' if skin == 'forma_veloz' else 'walk-right', 1)
+    return piston(im, action, beat, skin == 'forma_veloz')
 
 
 def beast_side(skin, action, i):
@@ -309,29 +205,28 @@ def build(name):
                     ('front', [0, 4]),
                     ('back', [1, 5]),
                     ('right', [0, 2, 4, 6]),
-                    ('backRight', [1, 3, 5, 7]),
+                    ('backRight', [1, 5]),
                 ]:
-                    for clip, stem in [('swim', 'pull')] + (
-                        [('tread', 'scull')] if view in ('front', 'back') else []
-                    ):
-                        reserve(skin, stem + '-' + view, mare(clip, view, beat), -(FOOT - 128) / PPM)
-                continue
-            for view in ('front', 'back'):
-                add(skin, 'pull-' + view, [axial(skin, view, 'pull', b) for b in (-1, 1)])
-                if skin in SUITS:
-                    poses = [axial(skin, view, 'scull', b) for b in (-1, 1)]
-                    add(skin, 'scull-' + view, poses)
-            add(
-                skin,
-                'pull-right',
-                [beast_side(skin, 'water', i) if skin in X10[1:] else swimmer(skin, i) for i in range(4)],
-            )
+                    reserve(skin, 'pull-' + view, mare('swim', view, beat), -(FOOT - 128) / PPM)
+                for view in VIEWS:
+                    reserve(skin, 'scull-' + view, mare('tread', view, [1, 5]), -(FOOT - 128) / PPM)
+            elif skin in X10[1:]:
+                for view in ('front', 'back'):
+                    add(skin, 'pull-' + view, [axial(skin, view, 'pull', b) for b in (-1, 1)])
+                add(skin, 'pull-right', [beast_side(skin, 'water', i) for i in range(4)])
+            else:
+                # As duas boias equipadas estão na base, já residente. Estes
+                # quatro lugares passam a servir azimutes, não braços recortados.
+                angles = VIEWS + (('frontRight', 'backRight') if skin == 'civil' else ('backRight',))
+                for view in angles:
+                    beats = [0, 2, 4, 6] if view == 'right' else [0, 4]
+                    reserve(skin, 'pull-' + view, water_skin(skin, view, beats), -(FOOT - 128) / PPM)
     rows = math.ceil(len(cells) / 8)
     assert rows <= 8
     atlas = Image.new('RGBA', (CELL * 8, CELL * rows))
     for i, c in enumerate(cells):
         atlas.paste(c, (CELL * (i % 8), CELL * (i // 8)))
-    return atlas, {'rows': rows, 'count': len(cells), 'actors': actors}
+    return atlas, {'rows': rows, 'count': len(cells), 'actors': actors, 'stamp': pixel_stamp(atlas)}
 
 
 def main():

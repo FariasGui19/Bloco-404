@@ -281,15 +281,18 @@ else {
     touch.setDefaultTimeout(90000);
     touch.on("pageerror", (e) => errors.push(e.message));
     let misses = 0;
-    await touch.route(/\/(vetor|corrente)\.png$/, (route) => {
+    await touch.route(/\/(vetor|corrente)\.png(?:\?.*)?$/, (route) => {
       misses++;
       return route.abort();
     });
     let absentPaint = 0;
-    await touch.route("**/sprites/campo-dimensional/*.png", (route) => {
-      absentPaint++;
-      return route.abort();
-    });
+    await touch.route(
+      /\/sprites\/campo-dimensional\/[^/?]+\.png(?:\?.*)?$/,
+      (route) => {
+        absentPaint++;
+        return route.abort();
+      },
+    );
     await touch.goto(url);
     await touch.click("#enter");
     await touch.waitForFunction(() => labDimension.mode === "3d");

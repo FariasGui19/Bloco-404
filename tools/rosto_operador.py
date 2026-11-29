@@ -259,7 +259,7 @@ def standing(skin, view):
     im = im.crop(im.getbbox())
     # Na altura das têmporas só há cabeça, inclusive no traje com gola alta.
     visible = np.asarray(im.getchannel("A")) > 64
-    yy, xx = np.where(visible[: round(im.height * 0.144)])
+    _yy, xx = np.where(visible[: round(im.height * 0.144)])
     x, r = max(0, xx.min() - 2), min(im.width, xx.max() + 3)
     h = round(
         im.height
@@ -285,7 +285,6 @@ REG = {
         "hit-right": "Q127,51,44,49 Q119,50,43,49 Q104,55,44,47 Q133,50,43,48",
         "hit-back": "B108,41,33,35 D94,41,35,37 D88,41,34,37 B110,41,33,35",
         "transform": "F112,41,36,42 F109,40,36,43 F114,41,36,42 F110,41,36,44",
-        "stroke": "R180,182,27,31 R178,179,27,31",
         "boost": "F108,74,37,45 Q131,32,39,44 R200,67,40,45 F134,52,39,46",
         "diagnose": "F82,58,35,44 F43,60,35,43 F102,67,34,43 F113,59,34,43",
         "signature": "F104,39,43,54 F109,32,43,54 R187,60,45,49 Q143,62,45,54",
@@ -295,7 +294,6 @@ REG = {
         "hit-right": "R120,41,38,40 R110,48,38,39 R110,61,37,39 R113,43,38,40",
         "hit-back": "B111,43,34,38 D109,49,37,36 D89,48,39,36 B113,44,34,38",
         "transform": "F91,44,34,41 F113,44,34,42 F111,45,34,42 F113,45,34,42",
-        "stroke": "R181,181,25,30 R181,181,25,30",
         "read-views": "F116,46,32,40 B112,40,32,37 L107,45,38,38 F108,52,33,42",
         "signature": "F114,46,34,44 F131,46,34,43 Q127,60,36,41 F109,45,34,42",
     },

@@ -45,7 +45,7 @@ const stateFor = (skin) => ({
 function atlasStore(fail = "") {
   return createAtlasStore(() => ({
     set src(url) {
-      if (fail && url.endsWith(fail)) return this.onerror();
+      if (fail && new URL(url).pathname.endsWith(fail)) return this.onerror();
       const bytes = readFileSync(new URL(url));
       this.width = bytes.readUInt32BE(16);
       this.height = bytes.readUInt32BE(20);
@@ -388,4 +388,118 @@ test("última carga da marreta termina o contato, depois retorna à forma civil"
   a.update(0.4);
   assert.equal(st.player.nucleoForm, null);
   assert(a.action.returning);
+});
+
+test("esterno no mundo e plano quadrado: oito rumos, pitch, duas reservas e golpe durante a suspensão", () => {
+  const dirs = [
+    "front",
+    "frontRight",
+    "right",
+    "backRight",
+    "back",
+    "backLeft",
+    "left",
+    "frontLeft",
+  ];
+  for (const skin of ["civil", "mare", "dominio", "bio_forja"])
+    for (let layer = 0; layer < 3; layer++) {
+      const store = createAtlasStore(() => ({
+        set src(url) {
+          if (
+            (layer > 0 && url.includes("/campo-dimensional/")) ||
+            (layer === 2 &&
+              /\/(vetor|corrente)\.png$/.test(new URL(url).pathname))
+          )
+            return this.onerror();
+          const bytes = readFileSync(new URL(url));
+          this.width = bytes.readUInt32BE(16);
+          this.height = bytes.readUInt32BE(20);
+          this.onload();
+        },
+      }));
+      const state = stateFor(skin),
+        c = new SpatialController(state),
+        scene = new T.Scene(),
+        cam = new T.PerspectiveCamera();
+      const op = createSpriteOperator({ state, scene, store, sound() {} }),
+        wet = skin !== "civil",
+        centre = wet ? 0.44 : 1.23;
+      Object.assign(c, {
+        x: 7,
+        y: 20,
+        z: 6,
+        grounded: false,
+        flying: !wet,
+        mode: wet ? "SUBMERSO" : "VOO LIVRE",
+        speed: 7,
+      });
+      const tick = (act = { remaining: 0 }) =>
+        op.animate(c, cam, 1 / 30, { reducedMotion: false, action: act });
+      const chest = new T.Vector3(c.x, c.y + centre, c.z);
+      const objects = op.root.getObjectsByProperty("name", "atlas-cutout");
+      assert.equal(objects.length, 1);
+      for (let i = 0; i < 8; i++) {
+        const az = (i - 2) * 0.57,
+          pitch = [-0.45, 0.2, 0.78][i % 3];
+        cam.position
+          .copy(chest)
+          .add(
+            new T.Vector3(
+              10 * Math.sin(az) * Math.cos(pitch),
+              10 * Math.sin(pitch),
+              10 * Math.cos(az) * Math.cos(pitch),
+            ),
+          );
+        cam.lookAt(chest);
+        c.yaw = az + (i * Math.PI) / 4;
+        c.vy = 3;
+        c.travelX = 7 * Math.sin(c.yaw);
+        c.travelZ = 7 * Math.cos(c.yaw);
+        c.boosting = !!(i % 2);
+        for (let j = 0; j < 45; j++) tick();
+        assert.equal(op.display.skin, skin);
+        assert.equal(op.pose.stretch, 1);
+        const q = op.quad,
+          scale = q.getWorldScale(new T.Vector3());
+        assert(Math.abs(scale.x - 3) < 1e-6 && Math.abs(scale.y - 3) < 1e-6);
+        assert(q.getWorldPosition(new T.Vector3()).distanceTo(chest) < 1e-4);
+        const normal = new T.Vector3()
+          .setFromMatrixColumn(q.matrixWorld, 2)
+          .normalize();
+        assert(
+          normal.dot(new T.Vector3(0, 0, 1).applyQuaternion(cam.quaternion)) >
+            0.999999,
+        );
+        if (layer === 0 || skin === "dominio" || skin === "bio_forja")
+          assert.equal(op.display.direction, dirs[i]);
+        if (layer === 0) assert(!op.display.fallback);
+        if (layer === 2) assert.equal(op.display.page, "base");
+      }
+      const actions = createOperatorActions(state);
+      assert(actions.basic(c));
+      actions.update(actions.action.duration * 0.25);
+      for (let j = 0; j < 4; j++) tick(actions.action);
+      assert.equal(op.display.clip, "basic");
+      assert.equal(op.pose.stretch, 1);
+      const scale = op.quad.getWorldScale(new T.Vector3());
+      assert(Math.abs(scale.x - scale.y) < 1e-6);
+      Object.assign(c, {
+        flying: false,
+        grounded: true,
+        mode: "TERRA",
+        speed: 0,
+        vy: 0,
+        boosting: false,
+      });
+      for (let j = 0; j < 60; j++) tick();
+      assert.equal(op.display.clip, "idle");
+      assert.equal(
+        op.quad.parent.parent.position.y,
+        0,
+        "o apoio terrestre herdou o pivô molhado",
+      );
+      op.dispose();
+      store.dispose();
+      assert.equal(scene.children.length, 0);
+    }
 });

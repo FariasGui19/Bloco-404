@@ -10,8 +10,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 from rig_campo import Skin
-from rig_fluidos import fluid_rows
-from rig_operador import PAGES as HUMAN_PAGES, ground_rows
+from rig_fluidos import PAGES as FLUID_PAGES
+from rig_fluidos import fluid_atlas
+from rig_operador import PAGES as HUMAN_PAGES
+from rig_operador import ground_rows
 from rosto_operador import replace_head
 from scipy import ndimage
 
@@ -252,6 +254,8 @@ class Puppet:
 
 def build(name):
     skin, medium, view, *ground_ref = META[name]
+    if name in FLUID_PAGES:
+        return fluid_atlas(name, skin, medium, view)
     tracks = None
     if name in HUMAN_PAGES:
         raw, tracks = ground_rows(name)
@@ -273,8 +277,7 @@ def build(name):
         ]
         scale = px / p.h
     else:
-        raw, tracks = fluid_rows(SRC, name)
-        pivot, scale = (256, 256), 0.5
+        raise ValueError((name, medium))
     rows = len(raw) // 8
     bounds = [im.getbbox() for im in raw]
     ground = medium in ("strike", "ground")
@@ -361,11 +364,19 @@ def build(name):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--check", action="store_true")
-    check = ap.parse_args().check
+    ap.add_argument(
+        "--fluidos", action="store_true", help="somente as quatro folhas de ar/água"
+    )
+    args = ap.parse_args()
+    check = args.check
     if not check:
         DEST.mkdir(exist_ok=True, parents=True)
-    index = {}
-    for name in META:
+    index = (
+        json.loads(INDEX.read_text().split("STRIPS = ")[1].strip().rstrip(";"))
+        if args.fluidos
+        else {}
+    )
+    for name in FLUID_PAGES if args.fluidos else META:
         atlas, index[name] = build(name)
         path = DEST / (name + ".png")
         if check:

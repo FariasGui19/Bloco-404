@@ -1,5 +1,6 @@
 // Registro visual portátil. Resolver o ângulo entre TODAS as vistas primeiro:
 // um perfil pintado nunca substitui as costas só por a textura estar pronta.
+import { atlasURL } from "./atlas-url.js";
 import { ATLAS_LAYOUT } from "./sprite-strips.js";
 import { SPRITE_CATALOG } from "./sprite-catalog.js";
 import { MOTION_CATALOG } from "./motion-catalog.js";
@@ -36,7 +37,7 @@ export function createPoseLibrary({
       throw Error(`Prancha inválida: ${page}`);
     const def = {
       page,
-      url: new URL(page + ".png", directory).href,
+      url: atlasURL(page + ".png", directory, m.stamp),
       cols: 8,
       rows: m.rows,
       count: m.rows * 8,

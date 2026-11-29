@@ -268,20 +268,18 @@ export function createSpriteEntity({
     const aspect =
       texture.image.width / def.cols / (texture.image.height / def.rows);
     const stretch = options.stretch ?? 1;
-    pose.scale.set(
-      (size * aspect) / stretch,
-      size * stretch * (options.foreshorten ?? 1),
-      1,
-    );
+    pose.scale.set((size * aspect) / stretch, size * stretch, 1);
     // No ar/água a inclinação gira em torno do peito, não da borda inferior
     // da célula. O registro físico em repouso fica idêntico.
     const pivot = track.pivotY ?? anchor[1];
     quad.position.set(flip ? anchor[0] - 0.5 : 0.5 - anchor[0], pivot - 0.5, 0);
-    pose.position.set(
-      offset[0],
-      (options.bob ?? 0) + offset[1] + (anchor[1] - pivot) * size,
-      0,
-    );
+    const pivotHeight =
+      (options.bob ?? 0) + offset[1] + (anchor[1] - pivot) * size;
+    // O esterno é um ponto no MUNDO. Transladar no filho já virado para
+    // a câmera fazia o peito orbitar o pé quando o jogador mudava o pitch.
+    // Limpar a translação ao voltar a um golpe/apoio da grade terrestre.
+    facing.position.y = track.pivotY != null ? pivotHeight : 0;
+    pose.position.set(offset[0], track.pivotY != null ? 0 : pivotHeight, 0);
     pose.rotation.z = options.lean ?? 0;
     Object.assign(display, {
       skin: id,
@@ -304,8 +302,15 @@ export function createSpriteEntity({
       tex = store.get(def?.url);
     const extra = options.motionPage,
       motionClip = options.motionClip ?? options.clip;
-    const painted = options.painted;
-    const dir = painted && nearestView(painted.views, angle, display.direction);
+    const painted = options.painted,
+      backup = options.backupClip ?? options.clip;
+    const allViews =
+      painted?.views ??
+      (extra && {
+        ...def?.clips[backup]?.views,
+        ...extra.clips[motionClip]?.views,
+      });
+    const dir = allViews && nearestView(allViews, angle, display.direction);
     const plate = painted?.pages[dir];
     const fromPainting =
       plate &&
@@ -320,60 +325,45 @@ export function createSpriteEntity({
         options.phase ?? options.paintPhase,
       );
     const phase = options.phase ?? (painted ? options.paintPhase : undefined);
-    const backup = options.backupClip ?? options.clip;
     // Propor a direção exata às duas camadas anteriores. Uma faixa nova só
     // frontal não toma o lugar das costas já desenhadas no atlas da pele.
     let fromExtra = false,
       fromBase = false;
     if (!fromPainting) {
-      const track = extra?.clips[motionClip]?.views[dir];
-      if (extra && (!dir || track))
-        fromExtra = show(
+      const motionTex = store.get(extra?.url),
+        extraViews = motionTex && extra.clips[motionClip]?.views,
+        baseViews = tex && def.clips[backup]?.views;
+      // A diagonal pode existir SOMENTE na base. Escolher entre as vistas
+      // disponíveis; não rotular a proa parada como um perfil nem preferir
+      // a primeira folha carregada a uma vista exata da mesma roupa.
+      const v =
+        dir && (extraViews?.[dir] || baseViews?.[dir])
+          ? dir
+          : nearestView(
+              { ...baseViews, ...extraViews },
+              angle,
+              display.direction,
+            );
+      const tryMotion = (d) =>
+        show(
           extra,
           motionClip,
           options.skin,
-          store.get(extra.url),
+          motionTex,
           options,
           angle,
-          dir,
+          d,
           phase,
         );
-      if (!fromExtra)
-        fromBase = show(
-          def,
-          backup,
-          options.skin,
-          tex,
-          options,
-          angle,
-          dir,
-          phase,
-        );
-      // A faixa exata pode estar ausente/em trânsito: tente a vizinha pronta
-      // antes de recuar para repouso ou trocar de aparência.
-      if (dir && !fromExtra && !fromBase) {
-        if (extra && !track)
-          fromExtra = show(
-            extra,
-            motionClip,
-            options.skin,
-            store.get(extra.url),
-            options,
-            angle,
-            undefined,
-            phase,
-          );
-        if (!fromExtra)
-          fromBase = show(
-            def,
-            backup,
-            options.skin,
-            tex,
-            options,
-            angle,
-            undefined,
-            phase,
-          );
+      const tryBase = (d) =>
+        show(def, backup, options.skin, tex, options, angle, d, phase);
+      fromExtra = tryMotion(v);
+      if (!fromExtra) fromBase = tryBase(v);
+      // Uma resposta 200 antiga pode ter dimensões/índice errados. Tentar
+      // a vizinha válida em vez de reter no material o desenho anterior.
+      if (v && !fromExtra && !fromBase) {
+        fromExtra = tryMotion();
+        if (!fromExtra) fromBase = tryBase();
       }
     }
     if (

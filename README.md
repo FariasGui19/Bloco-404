@@ -21,6 +21,7 @@ Há voo do Núcleo X10 (**F**, espaço/Ctrl, Shift para turbo), órbita navegáv
 mergulho livre da Maré Astral, plataformas, escalada, barco pilotável, farol e Núcleo de Âncora.
 O voo civil, a braçada da Maré e o **X** de seis aparências têm pranchas próprias. Experimente o golpe no ressonador da chegada.
 Só o X10 tem roda de cartuchos, seleção **R** e leitura de duração/recarga. Os demais kits exibem seu próprio relé e usam **T** para vestir ou recolher o traje. **I/P/M** abrem a maleta, a progressão e o atlas de missões do slot.
+[Nado e voo: correção de anatomia e escala](docs/limiar-anatomia-fluida.md) · [Lupa das oito fases nos cinco ângulos](docs/limiar-lupa-de-movimento.html).
 [Operador em campo: rosto da braçada de proa, passadas, mostrador, golpes e curva de voo no jogo](docs/limiar-operador-em-campo.md).
 [Refino em jogo: guia de nado e voo, quadros em movimento, HUD por kit e comparação do chão](docs/limiar-refino-em-jogo.md).
 [Caderno de campo: dez animações, capturas em jogo, contrato para novos setores e testes](docs/limiar-caderno-de-campo.md).

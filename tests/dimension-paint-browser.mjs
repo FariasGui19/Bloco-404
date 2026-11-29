@@ -81,14 +81,16 @@ else {
       assert.equal(await p.evaluate(() => labDimension.mode), "3d");
     }
     const meshes = await p.evaluate(async () => {
-      const { PAINTED_STRIPS } = await import(
-          "/js/dimension/painted-strips.js"
-        ),
+      const { FIELD_STRIPS } = await import("/js/dimension/pose-library.js"),
         stat = {};
-      for (const [page, { rows }] of Object.entries(PAINTED_STRIPS)) {
+      for (const [page, { rows, file, stamp }] of Object.entries(
+        FIELD_STRIPS,
+      )) {
         const image = await createImageBitmap(
           await (
-            await fetch(`/assets/sprites/campo-dimensional/${page}.png`)
+            await fetch(
+              `/assets/sprites/campo-dimensional/${file ?? page + ".png"}${stamp ? "?arte=" + stamp : ""}`,
+            )
           ).blob(),
         );
         const canvas = document.createElement("canvas");

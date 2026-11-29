@@ -25,6 +25,7 @@ export const FIELD_KEYS = Object.fromEntries(
 );
 export function createFieldConsole({
   mount,
+  visiting = false,
   state,
   controller,
   wayfinding,
@@ -101,7 +102,9 @@ export function createFieldConsole({
         ? `NÍVEL ${level} · ${Number.isFinite(limit) ? `${getArchetypeXp(p)} / ${limit} XP` : "MÁXIMO"}`
         : page === "routes"
           ? `${sector.code} · ${Math.round(controller.x)} E / ${Math.round(controller.z)} S`
-          : "ACERVO DO SLOT · LEITURA LOCAL";
+          : visiting
+            ? "ACERVO DA VISITA · SEM GRAVAÇÃO"
+            : "ACERVO DO SLOT · LEITURA LOCAL";
     buttons.forEach((b, k) =>
       b.setAttribute("aria-pressed", String(k === page)),
     );

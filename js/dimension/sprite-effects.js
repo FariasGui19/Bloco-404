@@ -221,7 +221,7 @@ export function createSpriteEffects(scene) {
       const active = t >= -0.24 && t < 1,
         twin = strike.style === "double";
       const beat = twin && t > 0.46 ? (t - 0.46) * 2 : t;
-      arc.visible = active;
+      arc.visible = active && strike.style !== "palm"; // lê o punho civil, não uma lâmina de energia
       wave.visible = false;
       if (active) {
         const sweep = ["edge", "claw", "double"].includes(strike.style);

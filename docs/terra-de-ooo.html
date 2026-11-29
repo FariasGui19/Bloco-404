@@ -25,42 +25,19 @@
     <script type="module">
       import { createTravelFolio } from "../js/dimension/travel-folio.js";
       import { initDimensionModule } from "../js/dimension/ui.js";
-      import { ARCHETYPE_KITS } from "../js/data/archetype-kits.js";
-      const kit = "lamina_dominio_anciao";
-      // Bilhete de demonstração em memória. A entrada do jogo real usa seu próprio slot e a mesma rota.
-      const state = {
-        world: { currentMapId: "atlas_demonstracao" },
-        player: { x: 0, y: 0, facing: "down", energy: 100, maxEnergy: 100 },
-        progress: {
-          archetype: kit,
-          abilities: [ARCHETYPE_KITS[kit].q, ARCHETYPE_KITS[kit].r],
-          archetypeProgress: {},
-          inventory: [],
-          flags: {},
-          mareMission: { completed: true },
-        },
-      };
-      const { manager } = initDimensionModule({
-        state,
-        canEnter: () => true,
-        clearInput() {},
-        save() {},
+      import { newExpedition } from "../js/dimension/expedition.js";
+      // O mesmo porto pré-slot do título. Não há ticket de missão fabricado
+      // nem segundo laço de animação da página de demonstração.
+      const { startExpedition } = initDimensionModule({
+        state: newExpedition(),
+        canEnter: () => false,
+        canVisit: () => true,
       });
       createTravelFolio(document.querySelector("#expedition"), {
         demo: true,
-        async travel(poi) {
-          if (await manager.enter({ reason: "terra_de_ooo" }))
-            manager.runtime?.selectLandmark(poi);
-        },
-        limiar: () => manager.enter({ reason: "sandbox" }),
+        travel: (poi, opener) => startExpedition(opener, poi),
+        limiar: () => location.assign("setor-limiar-3d.html"),
       });
-      let last = performance.now();
-      function frame(now) {
-        if (manager.active) manager.tick((now - last) / 1000);
-        last = now;
-        requestAnimationFrame(frame);
-      }
-      requestAnimationFrame(frame);
     </script>
   </body>
 </html>

@@ -94,7 +94,8 @@
       Compare a mesma batida nas cinco vistas. Cada quadro mostra a célula
       inteira de 256 × 256, sem ampliar a figura para caber. As imagens são as
       do jogo. Para testar a câmera, a água e os comandos, use
-      <a href="setor-limiar-3d.html">ENTRAR no laboratório</a>.
+      o <a href="../index.html">jogo (Expedição: Terra de Ooo)</a> ou o
+      <a href="setor-limiar-3d.html">laboratório do Limiar</a>.
     </p>
   </header>
   <fieldset>
@@ -112,7 +113,7 @@
   </fieldset>
   <main id="frames"></main>
   <p id="note">
-    Registro: cruz verde = esterno (128, 128); marca branca = pivô público (128,
+    Registro: cruz verde = centro da célula (128, 128); marca branca = pivô público (128,
     228). A sobreposição de uma mão sobre o tronco depende da profundidade, não
     de outra célula.
   </p>
@@ -121,13 +122,23 @@
     const $ = (id) => document.getElementById(id),
       names = {
         civil: {
+          idle: "Em pé · respiração",
+          walk: "Caminhada",
+          boost: "Corrida",
+          basic: "Ataque básico",
+          interact: "Interação com marco",
+          bracelet: "Mostrador 10X",
           flight: "Voo · cruzeiro",
           boostFlight: "Voo · turbo",
           hover: "Voo · sustentação",
           ascent: "Voo · subida",
           descent: "Voo · descida",
         },
+        bio_forja: { idle: "Forja · repouso", walk: "Forja · caminhada", basic: "Forja · punho" },
+        dominio: { idle: "Domínio · repouso", walk: "Domínio · caminhada", basic: "Domínio · lâmina" },
         mare: {
+          idle: "Maré · repouso", walk: "Maré · caminhada",
+          basic: "Maré · golpe",
           swim: "Nado · braçada",
           dive: "Nado · curso submerso",
           surge: "Nado · impulso",
@@ -190,12 +201,18 @@
                   ? "left"
                   : angle.replace("Right", "Left")
                 : angle,
-              p = g.pages[v],
-              track = p.clips[clip].views[v],
+              p = g.pages[v];
+            const { ctx, label, id } = figures[k];
+            if (!p) {
+              ctx.clearRect(0, 0, 256, 256);
+              label.textContent = titles[v];
+              id.textContent = "Sem faixa pintada nesta vista · o jogo usa a reserva";
+              return;
+            }
+            const track = p.clips[clip].views[v],
               n = track.frames[i],
               im = await decoded(p.url);
             if (generation !== serial) return;
-            const { ctx, label, id } = figures[k];
             ctx.clearRect(0, 0, 256, 256);
             ctx.save();
             if (track.flip) {

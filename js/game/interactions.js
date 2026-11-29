@@ -9,6 +9,7 @@ import { iniciarTravessiaNeblina } from '../ui/travessia-neblina.js';
 // =====================================================================
 
 import { state } from './state.js';
+import { clearOperatorAction, SENSOR_ACTION } from '../data/operator-context.js';
 import { usePortal, isPortalLocked } from './portals.js';
 import { openDialogue, isDialogueOpen } from '../ui/dialogue.js';
 import { startActorTalking, stopActorTalking } from './actors.js';
@@ -164,10 +165,9 @@ export function getInteractionPrompt(interaction) {
     }
     if (data.gate.requiresFlag && !state.progress.flags?.[data.gate.requiresFlag] &&
         state.progress.archetype === data.gate.diagnosisArchetype) {
-      return 'EXAMINAR • R: DIAGNOSTICAR';
-    }
-    if (data.gate.requiresFlag && state.progress.flags?.[data.gate.requiresFlag]) {
-      return 'PRONTO PARA AGIR • Q';
+      const kit = state.progress.archetype;
+      return SENSOR_ACTION[kit] && state.progress.abilities?.includes(ARCHETYPE_KITS[kit]?.r)
+        ? `EXAMINAR • R: ${SENSOR_ACTION[kit]}` : 'EXAMINAR';
     }
     return data.gate.promptFalha ?? 'BLOQUEADO';
   }
@@ -232,6 +232,7 @@ export function getInteractionPrompt(interaction) {
   }
   if (kind === 'object' && data.id === 'contrapeso_viaduto' && data.gate) {
     if (isGateOpen(data)) return 'CONTRAPESO PARTIDO • ROTA LIBERADA';
+    if (state.progress.archetype !== 'nucleo_dez_forma') return 'CONTRAPESO • OUTRO MÓDULO';
     const flags = state.progress.flags ?? {};
     if (!flags[data.gate.prerequisiteFlag]) return data.gate.promptPrerequisito;
     const nivel = getArchetypeLevel(state.progress);
@@ -305,6 +306,7 @@ function interactWithFauna(animal) {
 function sintonizarArquetipoEnseada(archetypeId) {
   const arq = ARCHETYPES[archetypeId];
   if (!arq || !state.progress) return false;
+  if (state.player && state.progress.archetype !== archetypeId) clearOperatorAction(state.player);
   state.progress.archetype = archetypeId;
   state.progress.abilities = getArchetypeAbilities(archetypeId);
   ensureArchetypeProgress(state.progress);

@@ -72,9 +72,15 @@ export function createOrbitCamera(
   function resolve(
     c,
     dt,
-    { reducedMotion = false, combat = false, stature = 1, entry = 1 } = {},
+    {
+      reducedMotion = false,
+      combat = false,
+      aimZoom = combat,
+      stature = 1,
+      entry = 1,
+    } = {},
   ) {
-    const f = motion.update(c, dt, { reducedMotion, combat, stature });
+    const f = motion.update(c, dt, { reducedMotion, combat, aimZoom, stature });
     target.set(c.x + f.lookX, c.y + f.lookY, c.z + f.lookZ);
     const intro = reducedMotion ? 0 : 1 - entry,
       az = yaw + intro * 0.8,

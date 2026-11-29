@@ -4,6 +4,7 @@ import { atlasURL } from "./atlas-url.js";
 import { ATLAS_LAYOUT } from "./sprite-strips.js";
 import { SPRITE_CATALOG } from "./sprite-catalog.js";
 import { MOTION_CATALOG } from "./motion-catalog.js";
+import { GROUND_PAGES, groundDirectory } from "../data/operator-ground.js";
 import { PAINTED_STRIPS } from "./painted-strips.js";
 
 const rows = {
@@ -37,7 +38,7 @@ export function createPoseLibrary({
       throw Error(`Prancha inválida: ${page}`);
     const def = {
       page,
-      url: atlasURL(page + ".png", directory, m.stamp),
+      url: atlasURL(m.file ?? page + ".png", directory, m.stamp),
       cols: 8,
       rows: m.rows,
       count: m.rows * 8,
@@ -84,12 +85,10 @@ export function createPoseLibrary({
   }
   return { base, motion, painted: tracks };
 }
+export const FIELD_STRIPS = { ...PAINTED_STRIPS, ...GROUND_PAGES };
 export const OPERATOR_LIBRARY = createPoseLibrary({
   base: SPRITE_CATALOG,
   motion: MOTION_CATALOG,
-  paintings: PAINTED_STRIPS,
-  directory: new URL(
-    "../../assets/sprites/campo-dimensional/",
-    import.meta.url,
-  ),
+  paintings: FIELD_STRIPS,
+  directory: groundDirectory,
 });

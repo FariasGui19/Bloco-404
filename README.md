@@ -12,13 +12,15 @@ python3 -m http.server 8000
 
 ## Terra de Ooo — mundo aberto 3D
 
-No slot **Lâmina do Domínio Ancião** que já concluiu a missão da Baía, abra **◇ 3D // ESCOLHER DESTINO → Terra de Ooo → Iniciar expedição**. A Fenda continua levando ao Setor Limiar; Ooo é uma viagem opcional. A clareira da Casa na Árvore dá acesso a 12 trilhas, ao arquipélago e ao Reino Nuvem. Em Ooo, **F** alterna o voo e **espaço/Ctrl** controlam altitude ou profundidade sem trocar o kit. Use **M** para marcar um rumo, **E** para registrar a visita e **Esc** para voltar.
+**Para visitar agora:** no título ou em **Selecione uma assinatura**, escolha **Expedição: Terra de Ooo**. Você chega à clareira como visitante, sem criar, escolher ou alterar um arquivo. Esc ou **Voltar ao menu** encerra a visita.
 
-[Expedição jogável sem save](docs/terra-de-ooo.html) · [Carta dos nove setores, arte e perfil de desempenho](docs/terra-de-ooo.md).
+**Na campanha:** no slot **Lâmina do Domínio Ancião** que já concluiu a missão da Baía, abra **◇ 3D // ESCOLHER DESTINO → Terra de Ooo → Iniciar expedição**. A Fenda continua levando ao Setor Limiar; Ooo é uma viagem opcional. A clareira da Casa na Árvore dá acesso a 12 trilhas, ao arquipélago e ao Reino Nuvem. Em Ooo, **F** alterna o voo e **espaço/Ctrl** controlam altitude ou profundidade sem trocar o kit. Use **M** para marcar um rumo, **E** para registrar a visita e **Esc** para voltar.
+
+[Entrar pelo jogo](index.html) · [Pranchas do operador: antes/depois e verificação](docs/operador-em-terra.md) · [Atlas de demonstração](docs/terra-de-ooo.html) · [Carta dos nove setores, arte e perfil de desempenho](docs/terra-de-ooo.md).
 
 ## Evolução dimensional — sandbox 3D opcional
 
-O jogo isométrico continua intacto. Após escolher seu arquétipo, use o botão
+A campanha continua começando no jogo isométrico. Após escolher seu arquétipo, use o botão
 **◇ 3D // SETOR LIMIAR** para experimentar a ruptura dimensional e o setor
 aberto em Three.js local. **Esc** fecha o instrumento aberto ou, em exploração, retorna ao mesmo ponto do 2D.
 

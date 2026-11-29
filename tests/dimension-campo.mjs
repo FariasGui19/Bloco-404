@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as T from "../js/vendor/three.module.js";
-import { PAINTED_STRIPS as sheets } from "../js/dimension/painted-strips.js";
 import {
   OPERATOR_LIBRARY as library,
+  FIELD_STRIPS as sheets,
   createPoseLibrary,
 } from "../js/dimension/pose-library.js";
 import {
@@ -64,7 +64,7 @@ const cam = new T.PerspectiveCamera();
 cam.position.set(0, 3, 10);
 cam.lookAt(0, 2, 0);
 const xyz = { front: 0, right: 2, back: 4, backRight: 3, frontRight: 1 };
-test("18 pranchas independentes: IHDR RGBA, guarda e todas as 600 células alcançáveis", () => {
+test("18 pranchas independentes: IHDR RGBA, guarda e todas as 896 células alcançáveis", () => {
   const used = new Map();
   for (const clips of Object.values(library.painted))
     for (const [name, group] of Object.entries(clips))
@@ -72,7 +72,7 @@ test("18 pranchas independentes: IHDR RGBA, guarda e todas as 600 células alcan
         const meta = sheets[plate.page];
         assert(
           new URL(plate.url).pathname.endsWith(
-            `/campo-dimensional/${plate.page}.png`,
+            `/campo-dimensional/${meta.file ?? plate.page + ".png"}`,
           ),
         );
         assert.equal(plate.scale, (256 / 96) * meta.fit);
@@ -99,7 +99,7 @@ test("18 pranchas independentes: IHDR RGBA, guarda e todas as 600 células alcan
     assert.equal(cells.size, sheets[page].rows * 8, page);
   assert.equal(
     [...used.values()].reduce((n, cells) => n + cells.size, 0),
-    600,
+    896,
   );
 });
 test("X nativo nos seis corpos, incluindo os novos frontais equipados: contato no quadro 3, sem virar o dorso em frente ao orbitar", () => {
@@ -205,7 +205,7 @@ test("passada marcha nos próprios segundos; em T a roupa muda, mas o suporte e 
         stride.add(op.display.cell);
       }
       assert.equal(op.display.clip, "walk");
-      assert.equal(stride.size, view === "right" && skin !== "civil" ? 4 : 8);
+      assert.equal(stride.size, 8);
       assert(!op.display.fallback);
       const cell = op.display.cell;
       op.animate(c, cam, 0, {
@@ -214,7 +214,7 @@ test("passada marcha nos próprios segundos; em T a roupa muda, mas o suporte e 
         action: { remaining: 0 },
       });
       assert.equal(op.display.cell, cell);
-      if (skin === "civil" || view !== "right") {
+      {
         const starts = new Set();
         for (let beat = 0; beat < 8; beat++) {
           for (let n = 0; n < 72 && op.display.cell % 8 !== beat; n++)

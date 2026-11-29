@@ -43,11 +43,20 @@ else {
     await p
       .locator(".dimension-quality")
       .evaluate((input, q) => (input.value = q), quality);
+    await p.click('[data-trip="ooo.nuvem"]');
+    await p.locator('[data-site="ooo.nuvem"][aria-pressed="true"]').waitFor();
     await p.click(".atlas-launch");
     await p.waitForFunction(
       () => __dimension404.mode === "3d" || __dimension404.error,
     );
     assert.equal(await p.evaluate(() => __dimension404.error), "");
+    await p.waitForFunction(() =>
+      document.querySelector(".field-goal").textContent.includes("Reino Nuvem"),
+    );
+    assert.equal(
+      await p.evaluate(() => __dimension404.state.progress.mareMission),
+      undefined,
+    );
     const report = await p.evaluate(() => {
       const canvas = document.querySelector(".dimension-viewport canvas"),
         gl = canvas.getContext("webgl2"),
@@ -142,6 +151,19 @@ else {
       if (mode !== "câmera") assert(stats.meters > 1);
       report.samples.push(stats);
     }
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(
+      () =>
+        __dimension404.mode === "2d" &&
+        !document.querySelector(".dimension-viewport canvas"),
+    );
+    assert(
+      await p
+        .locator(".atlas-launch")
+        .evaluate(
+          (el) => el === document.activeElement && !el.closest("[inert]"),
+        ),
+    );
     assert.deepEqual(errors, []);
     mkdirSync(".qa/ooo", { recursive: true });
     writeFileSync(

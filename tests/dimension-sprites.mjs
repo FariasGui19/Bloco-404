@@ -307,7 +307,7 @@ test("T e volta automática usam ação nativa, som único, fases e luz; J/K/L n
   }
 });
 
-test("o loop usa segundos visuais, a aterrissagem usa velocidade física, e motion reduzido neutraliza ambos os desvios", () => {
+test("a passada segue distância, a aterrissagem segue velocidade física e motion reduzido neutraliza os desvios", () => {
   const { store } = images(),
     state = stateFor("nucleo_dez_forma"),
     c = new SpatialController(state),
@@ -327,10 +327,12 @@ test("o loop usa segundos visuais, a aterrissagem usa velocidade física, e moti
   draw(0.016, 0);
   const first = op.display.cell;
   draw(0.016, 0.2);
+  assert.equal(op.display.cell, first, "espera de render não adianta o pé");
+  for (let i = 0; i < 8; i++) draw(0.016, 0.016);
   assert.notEqual(
     op.display.cell,
     first,
-    "o FPS da física não é a cadência do sprite",
+    "deslocamento suficiente troca de apoio",
   );
   assert(op.pose.lean < 0);
   Object.assign(c, { grounded: false, vy: -14 });

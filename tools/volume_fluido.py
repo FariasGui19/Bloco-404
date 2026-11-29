@@ -36,12 +36,12 @@ def paint(skin, rear):
 
 
 @lru_cache(maxsize=128)
-def bands(skin, rear, part, side):
+def bands(skin, rear, part, side, surface=paint):
     """Limites de tinta, linha por linha, na vista de repouso. Entre o braço e
     a calça há fundo ou uma costura: nunca tomar a próxima ilha como mão.
     Coordenadas laterais referem-se à esquerda VISÍVEL da ficha de origem.
     """
-    _rgb, mask = paint(skin, rear)
+    _rgb, mask = surface(skin, rear)
     h, w = mask.shape
     y = np.arange(h) / h
     if part == "body":
@@ -102,7 +102,8 @@ def triangles(rings):
 
 
 class Cell:
-    def __init__(self, skin, matrix):
+    def __init__(self, skin, matrix, surface=paint):
+        self.surface = surface
         self.skin, self.matrix = skin, matrix
         self.depth = np.full(S * S, -np.inf)
         self.rgb = np.zeros((S * S, 3), np.uint8)
@@ -178,9 +179,9 @@ class Cell:
         self.owner[pixel] = owner
         for rear in (False, True):
             m = (v < 0) == rear
-            rgb, _ = paint(self.skin, rear)
+            rgb, _ = self.surface(self.skin, rear)
             row = np.clip(np.rint(t[m] * (len(rgb) - 1)).astype(int), 0, len(rgb) - 1)
-            left, right = bands(self.skin, rear, part, side)[row].T
+            left, right = bands(self.skin, rear, part, side, self.surface)[row].T
             col = np.clip(
                 np.rint(
                     left
@@ -202,10 +203,10 @@ class Cell:
                 (rgb[row, col] * light[:, None]).clip(0, 255).astype(np.uint8)
             )
 
-    def face(self, view, neck, angle, height):
+    def face(self, view, neck, angle, height, art=None):
         # Similaridade 2D estrita: o mesmo fator para as lentes e o queixo.
         # A nuca gira, mas não é arrastada junto com o braço que faz a entrada.
-        im = head(view)
+        im = head(view) if art is None else art
         pivot = {
             "F": (0.5, 0.88),
             "Q": (0.40, 0.86),
@@ -213,11 +214,14 @@ class Cell:
             "D": (0.44, 0.84),
             "B": (0.50, 0.88),
         }[view]
+        self.stamp(im, neck, angle, height, pivot, 6)
+
+    def stamp(self, im, joint, angle, height, pivot, owner):
         pin = np.array(pivot) * im.size
-        x, y, z = self.project(neck)
+        x, y, z = self.project(joint)
         co, si = np.cos(angle), np.sin(angle)
         inv = np.array([[co, si], [-si, co]]) * (im.height / (PX * height))
-        rect = round(PX * height * 1.55)
+        rect = round(PX * height * max(1.55, im.width / im.height + 0.05))
         left, top = max(0, int(x) - rect), max(0, int(y) - rect)
         w, h = min(S - left, 2 * rect), min(S - top, 2 * rect)
         dx, dy = pin + inv @ np.array([left - x, top - y])
@@ -238,7 +242,7 @@ class Cell:
         q = pixel[hit]
         self.depth[q] = d[hit]
         self.rgb[q] = art[iy[hit], ix[hit], :3]
-        self.owner[q] = 6
+        self.owner[q] = owner
 
     def finish(self):
         own = self.owner.reshape(S, S)

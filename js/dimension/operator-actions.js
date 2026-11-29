@@ -4,6 +4,7 @@ import {
   TRANSFORM_DURATION,
   TRANSFORM_SHEETS,
 } from "../data/transform-animation.js";
+import { wornSuit } from "../data/operator-context.js";
 import { ARCHETYPE_KITS } from "../data/archetype-kits.js";
 import { NUCLEO_FORMS, getSelectedNucleoForm } from "../data/nucleo-forms.js";
 import {
@@ -164,21 +165,17 @@ export function createOperatorActions(
       return false;
     const x10 = progress.archetype === "nucleo_dez_forma";
     const stats =
-      getDerivedStats(
-        progress,
-        !x10 && player.nucleoForm ? { ...player, nucleoForm: null } : player,
-      ) ?? getDerivedStats(progress, null, "nucleo_dez_forma");
+      getDerivedStats(progress, player) ??
+      getDerivedStats(progress, null, "nucleo_dez_forma");
     const duration = 0.32 + stats.windup * 0.6;
     const heavy = x10 && player.nucleoForm === "forma_bruta";
     const style = heavy
       ? "hammer"
       : x10 && player.nucleoForm === "forma_veloz"
         ? "claw"
-        : ({
-            lamina_dominio_anciao: "edge",
-            motor_bio_forja: "drive",
-            mare_astral: "double",
-          }[progress.archetype] ?? "palm");
+        : ({ dominio: "edge", bio_forja: "drive", mare: "double" }[
+            wornSuit(progress.archetype, player)
+          ] ?? "palm");
     const strained = ++chain >= stats.strain.hits;
     cooldown = stats.cooldown + (strained ? stats.strain.extra : 0);
     chainWindow = strained ? 0 : 1.3;
@@ -222,10 +219,8 @@ export function createOperatorActions(
             cost: getBioDashProfile(progress, player).energyCost,
           }
         : PROFILES[id];
-    if (
-      (action.remaining > 0 && action.id !== "select") ||
-      (player.ability.cooldowns[id] ?? 0) > 0
-    ) {
+    if (action.remaining > 0 && action.id !== "select") return false;
+    if ((player.ability.cooldowns[id] ?? 0) > 0) {
       notify("HABILIDADE RECARREGANDO");
       return false;
     }
@@ -317,8 +312,10 @@ export function createOperatorActions(
         });
     },
     activeLabel() {
+      if (action.remaining > 0 && action.id === "interact")
+        return "INTERAÇÃO LOCAL";
       if (action.remaining > 0 && action.id === "basic")
-        return action.stats.label;
+        return action.style === "palm" ? "ATAQUE BÁSICO" : action.stats.label;
       if (action.remaining > 0 && PROFILES[action.id])
         return PROFILES[action.id].name;
       const form =

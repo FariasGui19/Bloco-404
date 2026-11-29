@@ -15,6 +15,7 @@ export class SpatialController {
     this.flying = false;
     this.orbital = false;
     this.boosting = false;
+    this.running = false;
     this.turboEmpty = false;
     this.surfaceFloat = false;
     this.boating = false;
@@ -144,15 +145,16 @@ export class SpatialController {
       speed *= getFormSpeedMultiplier(
         NUCLEO_FORMS[this.state.player.nucleoForm],
       );
-    if (
+    this.running = Boolean(
       turbo &&
-      this.grounded &&
-      !this.flying &&
-      !this.boating &&
-      !swimming &&
-      this.dash <= 0
-    )
-      speed *= this.space.traversal?.run ?? 1;
+        (forward || side) &&
+        (this.space.traversal?.run ?? 1) > 1 &&
+        !this.flying &&
+        !this.boating &&
+        !swimming &&
+        this.dash <= 0,
+    );
+    if (this.running && this.grounded) speed *= this.space.traversal.run;
     if (this.actionBoost > 0) speed *= 1.55;
     // W/S seguem o olhar nos meios livres. A zona neutra preserva o cruzeiro
     // horizontal; espaço/ctrl continuam eixos independentes, inclusive parado.

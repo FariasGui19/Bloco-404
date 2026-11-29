@@ -1,6 +1,6 @@
 # Terra de Ooo · carta de expedição 01
 
-**Primeiro mundo aberto oficial do módulo 3D.** O Setor Limiar continua sendo o campo de testes. Ooo é um continente percorrível em terceira pessoa, não uma imagem usada como chão. [Abrir a expedição sem save](terra-de-ooo.html) (sirva a raiz por HTTP, como no README).
+**Primeiro mundo aberto oficial do módulo 3D.** O Setor Limiar continua sendo o campo de testes. Ooo é um continente percorrível em terceira pessoa, não uma imagem usada como chão. [Abrir o jogo](../index.html) · [Atlas de demonstração](terra-de-ooo.html) (sirva a raiz por HTTP, como no README).
 
 ![Voo sobre as Terras Gramadas no renderer do jogo, com lago, Casa, Reino Doce, gelo e terraços de nuvem visíveis.](img/terra-de-ooo-em-voo.webp)
 
@@ -8,12 +8,14 @@ _Captura de verificação no jogo, não a ilustração do seletor. O operador es
 
 ## Entrada, controles e retorno
 
-No jogo, use um slot `lamina_dominio_anciao` com **`mareMission.completed === true`**. Depois de voltar ao 2D, abra **◇ 3D // ESCOLHER DESTINO**. O fólio oferece Ooo e o treinamento no Limiar. Pode-se escolher um marco na carta antes de partir; o rumo muda, o ponto de chegada não. Antes da liberação, o botão de um clique continua abrindo só o sandbox. A rota também verifica a elegibilidade no registro, independentemente do botão.
+**Visita livre:** na tela inicial ou na seleção de assinaturas, escolha **Expedição: Terra de Ooo**. A rota abre a mesma clareira com um operador Domínio civil em memória. Não é um quinto arquivo: a maleta e os selos são da visita e são descartados ao voltar. A demonstração do atlas usa esse mesmo porto.
+
+**Viagem da campanha:** use um slot `lamina_dominio_anciao` com **`mareMission.completed === true`**. Depois de voltar ao 2D, abra **◇ 3D // ESCOLHER DESTINO**. O fólio oferece Ooo e o treinamento no Limiar. Pode-se escolher um marco na carta antes de partir; o rumo muda, o ponto de chegada não. Antes da liberação, o botão de um clique continua abrindo só o sandbox. A rota também verifica a elegibilidade no registro, independentemente do botão.
 
 - **WASD** caminha, **Shift** corre, **espaço** pula. Arraste para orbitar; a roda ajusta a distância. **Q** acompanha o rumo marcado.
 - Na água, **Ctrl** mergulha e **espaço** sobe. **F** inicia/encerra o voo; subir/descer também funciona parado. Descer até o terraço das nuvens pousa o operador. São recursos de travessia **do setor**: não vestem traje, não liberam cartuchos X10 e não mudam as capacidades no Limiar.
-- **M** mostra a carta batimétrica/topográfica e seus 13 marcos. **E** registra um selo por proximidade em três dimensões: passar debaixo da nuvem ou nadar por cima do recife não basta. Os selos são **desta visita**, sem novas chaves de save. **I/P** continuam lendo o inventário e a progressão do slot.
-- **Esc** recolhe o painel aberto; em exploração, volta ao mesmo ponto 2D. Não há viagem automática para Ooo. A sequência Fenda → Baía → ruptura narrativa → Limiar continua separada. `dimension-manager.js`, `rupture.js`, a missão da Baía, a persistência e as pranchas do operador não foram modificados.
+- **M** mostra a carta batimétrica/topográfica e seus 13 marcos. **E** registra um selo por proximidade em três dimensões: passar debaixo da nuvem ou nadar por cima do recife não basta. Os selos são **desta visita**, sem novas chaves de save. **I/P** leem a maleta e a progressão da sessão atual; não leem arquivos na visita livre.
+- **Esc** recolhe o painel aberto; em exploração, volta ao botão de onde saiu (visita livre) ou ao mesmo ponto 2D (campanha). Não há viagem automática para Ooo. A sequência Fenda → Baía → ruptura narrativa → Limiar continua separada. A rota da campanha e o formato dos arquivos não mudaram. [Ver o restauro do operador e a prova de isolamento](operador-em-terra.md).
 
 ## O mapa e as conexões
 
@@ -35,7 +37,9 @@ Norte = `−Z`, leste = `+X`, mar = `Y 0`. O contorno principal mede **296 × 25
 
 As 12 polilinhas terrestres somam **1.076,9 m** em projeção horizontal. As duas referências orientaram o recorte da costa, a hierarquia Casa → reino murado → gelo e a oposição fogo/terras secas. A inspiração náutica de _Pirates of the Enchiridion_ aparece na aproximação dos lugares pela água e nas silhuetas vistas de longe. Não há letreiros da ilustração espalhados pelo terreno.
 
-## Arte: 4 imagens novas de um limite de 10
+## Arte do continente
+
+As quatro imagens abaixo são da entrega pós-Baía (`48c0a35`). A visita pelo menu reutiliza todas elas; as dez imagens do restauro posterior são do operador, não do cenário.
 
 | Arquivo em `assets/sprites/terra-de-ooo/` |  Dimensões | Uso                                                                                                                                              |
 | ----------------------------------------- | ---------: | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -52,7 +56,7 @@ As 12 polilinhas terrestres somam **1.076,9 m** em projeção horizontal. As dua
 - `ooo/landmarks.js` e `nature.js` descrevem a maquete em metros; `space.js` indexa **277 sólidos** em células de 12 m. Altura dos pés diferencia apoios sobrepostos. A câmera usa proxies estáticos, não raycasts contra as folhagens detalhadas.
 - `scenery.js`, `terrain.js` e `scene.js` agrupam volumes por material e setor. A luz fixa é gravada na cor dos vértices dos volumes; juncos, pedras e gramas pequenos só são submetidos perto do observador. As **6.500 peças de autoria não são 6.500 chamadas de desenho**. Bosques têm versões distantes com histerese; o terreno alterna índices mantendo toda a borda entre quadrantes. A água profunda usa blocos coplanares, mas as margens conservam a grade fina. A névoa vai de 104 a 360 m no ar e de 3 a 42 m debaixo d’água. Não há sombras dinâmicas por peça, pós-processamento obrigatório nem dependência de CDN.
 
-### Fluidez medida, não presumida
+### Fluidez medida no continente (`48c0a35`)
 
 Chromium headless / WebGL2, ANGLE Vulkan **SwiftShader (CPU)**, janela 960 × 600, DPR 1, animações ativas. Duas execuções **em série**, sem outras suítes em paralelo. Por estado: 10 quadros de aquecimento, depois 48 intervalos reais de `requestAnimationFrame` com a cena sendo desenhada (240 por resolução). Os pontos de partida foram preparados para isolar os meios; os movimentos usaram o controlador. O teste de câmera gira ao redor do operador parado, não move o operador. FPS = quadros / tempo decorrido; p95 é intervalo de quadro, não latência de rede nem tempo exclusivo de GPU.
 
@@ -67,6 +71,8 @@ Chromium headless / WebGL2, ANGLE Vulkan **SwiftShader (CPU)**, janela 960 × 60
 **Leitura:** os cinco estados funcionaram durante as amostras. O voo teve o maior FPS médio; a superfície da água teve o pior p95 a 85%. Reduzir a resolução ajudou o FPS médio em todos os casos, mas **não houve 30 FPS sustentados em software**. Não é uma certificação de fluidez em GPU física, Safari, Firefox ou telefone real. A escala de resolução continua ajustável no cabeçalho, sem alterar a física ou a distância das rotas.
 
 ## Validação reproduzível
+
+Este é o registro da entrega original do continente. Para a revisão do operador e da entrada sem slot, veja a [prova no jogo atual](operador-em-terra.md).
 
 - **329/329 testes Node**, em série, zero falhas ou saltos. Os oito testes específicos de Ooo verificam o portão de progressão, a malha/altura, a rede conectada a partir do spawn, a posição dos reinos na matriz, as **24 travessias terrestres** (12 caminhos, ida e volta), corrida/salto, interior da gruta, cais → recife → praia, voo completo desde a clareira até o pouso e selos sem escrita no progresso. **4/4 testes Python** de anatomia e registro do operador também passaram.
 - **No navegador, com o menu e o armazenamento reais do jogo:** dois slots de QA, um bloqueado e um elegível. O primeiro não carrega o setor. O segundo abre o seletor, muda a página do guia/carta, embarca com rumo marcado, caminha, pula, gira e aproxima a câmera, usa I/P/M e registra os selos subaquático e aéreo. O teste aciona **F pelo botão de toque emulado**. Confere o mapa, as coordenadas, referências e inventário após Esc; volta ao Limiar sem os recursos de travessia de Ooo; reentra em Ooo e força perda de contexto WebGL para verificar o retorno 2D.

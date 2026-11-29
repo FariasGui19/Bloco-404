@@ -1,4 +1,5 @@
 import { ABILITY_ART, SPRITE_CATALOG, operatorSkin } from "./sprite-catalog.js";
+import { ownsEffect } from "../data/operator-context.js";
 import { OPERATOR_LIBRARY } from "./pose-library.js";
 import { createSpriteEntity } from "./sprite-entity.js";
 import { createSpriteEffects } from "./sprite-effects.js";
@@ -28,6 +29,16 @@ export function operatorPlayback(
         : swimming
           ? "water"
           : "land";
+  // Na malha inclinada há pequenos trechos balísticos entre triângulos. Não
+  // alternar marcha/queda a cada batida; não mudar a colisão, o salto ou o cais.
+  const onFoot =
+    c.grounded ||
+    (medium === "land" &&
+      c.speed > 0.25 &&
+      c.vy <= 0 &&
+      c.vy > -3.5 &&
+      c.space &&
+      c.y - c.space.groundAt(c.x, c.z, c.y + 0.25) < 0.32);
   const state = c.boating
     ? "boat"
     : c.flying
@@ -36,7 +47,7 @@ export function operatorPlayback(
         : "flight"
       : swimming
         ? "swim"
-        : !c.grounded
+        : !onFoot
           ? c.vy > 0
             ? "rise"
             : "fall"
@@ -45,7 +56,7 @@ export function operatorPlayback(
             : c.speed > 0.25
               ? "walk"
               : "idle";
-  const boosted = c.dash > 0 || c.actionBoost > 0 || c.boosting;
+  const boosted = c.running || c.dash > 0 || c.actionBoost > 0 || c.boosting;
   const moving = c.speed > 0.4;
   let skin = appearance,
     clip = "idle",
@@ -99,6 +110,7 @@ export function operatorPlayback(
     clip = swimming ? "swim" : c.flying ? "flight" : "idle";
   const active =
     action?.remaining > 0 &&
+    (!ABILITY_ART[action.id] || ownsEffect(progress.archetype, action)) &&
     (action.id !== "select" || progress.archetype === "nucleo_dez_forma") &&
     (!action.archetype || action.archetype === progress.archetype);
   const u = active ? clamp(1 - action.remaining / action.duration, 0, 1) : 0;
@@ -136,8 +148,11 @@ export function operatorPlayback(
         !base[skin]?.clips[clip]
       )
         clip = "pulse";
-    } else if (action.id === "select" || action.id === "interact")
-      clip = effect = action.id;
+    } else if (action.id === "interact") {
+      // Recolher um selo/abrir uma caixa não é atacar, escanear nem montar traje.
+      if (state === "idle" && painted[skin]?.interact) clip = "interact";
+      else phase = null; // em água/ar, continuar a braçada/voo corrente
+    } else if (action.id === "select") clip = effect = "select";
   }
   const alternate =
     clip === "swimRise" ? "tread" : clip === "swimDown" ? "dive" : clip;
@@ -194,6 +209,7 @@ export function createSpriteOperator({
     lastVx = 0,
     lastVz = 0,
     serial = null,
+    warmedGround,
     lastKit,
     fluidYaw,
     previousMedium,
@@ -250,6 +266,12 @@ export function createSpriteOperator({
         store.get(library.base[id]?.url);
       lastKit = kit;
     }
+    if (p.medium === "land" && warmedGround !== p.appearance) {
+      warmedGround = p.appearance;
+      // O primeiro X não espera todo o download de uma folha durante o golpe.
+      const hit = library.painted?.[p.appearance]?.basic?.pages.right;
+      if (hit) store.get(hit.url, true);
+    }
     Object.assign(identity, {
       archetype: kit,
       form: Object.hasOwn(NUCLEO_FORMS, p.appearance) ? p.appearance : null,
@@ -270,13 +292,15 @@ export function createSpriteOperator({
     else {
       if (gaitRate && previousGaitRate && gaitRate !== previousGaitRate)
         seconds *= previousGaitRate / gaitRate;
-      seconds +=
-        (travelClock ? (dt > 0 ? Math.min(visualDt, 1 / 8) : 0) : visualDt) *
-        (p.clip === "walk"
-          ? clamp(c.speed / 6, 0.65, 1.65)
-          : free
-            ? 0.85 + Math.min(0.4, c.speed * 0.025)
-            : 1);
+      // A passada segue distância resolvida (após colisão). Nem a espera de
+      // decode nem o tempo de parede de um frame lento faz o sapato escorregar.
+      const groundSpeed =
+        c.travelX != null && c.travelZ != null
+          ? Math.hypot(c.travelX, c.travelZ)
+          : c.speed;
+      seconds += travelClock
+        ? dt * Math.min(2, groundSpeed / (p.clip === "boost" ? 11 : 6))
+        : visualDt * (free ? 0.85 + Math.min(0.4, c.speed * 0.025) : 1);
     }
     previousGaitRate = gaitRate;
     if (free) {
@@ -371,11 +395,11 @@ export function createSpriteOperator({
       visualYaw: strike ? action.yaw : fluidYaw,
       lean:
         pose.lean +
-        (!reducedMotion && strike
+        (!p.painted && !reducedMotion && strike
           ? -0.11 * Math.sin(action.yaw - yaw) * Math.sin(Math.PI * p.u)
           : 0),
       bob: pose.bob + lift,
-      stretch: pose.stretch,
+      stretch: p.painted && p.medium === "land" ? 1 : pose.stretch,
       radius: p.appearance === "forma_bruta" ? 0.72 : 0.47,
     });
     if (p.effect && action.serial !== serial) {

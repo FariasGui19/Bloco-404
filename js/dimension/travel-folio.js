@@ -97,8 +97,8 @@ export function createTravelFolio(
       );
     render();
   }
-  function launch() {
-    return travel(chosen);
+  function launch(event) {
+    return travel(chosen, event.currentTarget);
   }
   function hero() {
     main.innerHTML = `<section class="folio-hero"><div class="hero-copy"><div class="folio-eyebrow"><i></i> ATLAS DIMENSIONAL <span>/</span> EXP. 001</div><h1>Terra de <em>Ooo</em></h1><p class="folio-subtitle">Um continente, muitos reinos.</p><p class="folio-intro">Siga as trilhas além da Casa na Árvore. Explore reinos de açúcar e gelo, mergulhe entre ilhas e descubra o que flutua acima das colinas.</p><div class="folio-facts"><span>${glyph.grid}<b>9</b> setores</span><span>${glyph.pin}<b>13</b> marcos</span><span>${glyph.layers}Mundo aberto</span></div><div class="folio-cta"><button class="atlas-launch">${glyph.go} Iniciar expedição ${glyph.arrow}</button><button class="atlas-chart">${glyph.map} Ver carta</button></div><small class="folio-launch-note"><i></i>${demo ? "Prévia jogável · sessão sem save" : "Rota pós-Maré · slot habilitado"}</small></div><figure class="folio-plate"><div class="plate-img"><img src="${ART}" alt="A Casa na Árvore, o lago e a trilha que leva ao castelo cor-de-rosa e às montanhas de gelo."><span class="plate-id">PAISAGEM &nbsp;Nº 01</span><span class="plate-cross">✣</span></div><figcaption><span><b>Fig. 01</b> &nbsp; Terras Gramadas</span><small>ESTUDO DE PAISAGEM</small></figcaption></figure></section><section class="folio-trips"><div class="folio-sectionline"><span class="folio-eyebrow"><i></i> CADERNO DO VIAJANTE</span><small>03 ROTEIROS</small></div><h2>Rotas de exploração</h2><div class="trip-grid">${trips.map(([key, n, title, type, id]) => `<button class="trip-card" data-trip="${id}"><span class="trip-art ${key}">${drawings[key]}</span><span><small>ROTA ${n} <em>/</em> ${type}</small><b>${title}</b></span><i>${glyph.up}</i></button>`).join("")}</div></section>`;

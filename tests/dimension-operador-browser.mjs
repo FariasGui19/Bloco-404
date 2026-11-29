@@ -23,7 +23,7 @@ else {
       LD_LIBRARY_PATH: process.env.BROWSER_LIBRARY_PATH ?? "",
     },
   });
-  const folder = ".qa/onda/jogo";
+  const folder = process.env.OPERATOR_EVIDENCE ?? ".qa/onda/jogo";
   mkdirSync(folder, { recursive: true });
   const report = {},
     gates = {};
@@ -33,7 +33,7 @@ else {
     p.setDefaultTimeout(90000);
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("request", (q) => {
-      if (q.url().includes("/source-art/campo-dimensional/estudos-"))
+      if (q.url().includes("/source-art/campo-dimensional/"))
         errors.push("matriz de produção pedida pelo jogo");
     });
     if (absent)

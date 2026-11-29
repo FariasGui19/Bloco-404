@@ -1,7 +1,13 @@
 import { fieldIdentity, fieldSeal, syncPortrait } from "./field-identity.js";
+import { EXPEDITION, expeditionPort, newExpedition } from "./expedition.js";
 import { SPATIAL_SECTORS } from "./sector-registry.js";
-import { createRuptureBridge, RUPTURE_ID, requestRupture, canRequestRupture } from "./rupture.js";
-import { MARE_MISSION } from './mare-mission-model.js';
+import {
+  createRuptureBridge,
+  RUPTURE_ID,
+  requestRupture,
+  canRequestRupture,
+} from "./rupture.js";
+import { MARE_MISSION } from "./mare-mission-model.js";
 import { DimensionManager } from "./dimension-manager.js";
 import { ensureHealth } from "../game/health.js";
 
@@ -9,6 +15,7 @@ export function initDimensionModule({
   state,
   clearInput = () => {},
   canEnter,
+  canVisit = () => false,
   save,
   canvas,
   developerTools = false,
@@ -25,7 +32,8 @@ export function initDimensionModule({
   entry.type = "button";
   entry.hidden = true;
   entry.textContent = "◇ 3D // SETOR LIMIAR";
-  const sandboxTitle = "Treinamento 3D opcional. Terra de Ooo abre após concluir a Baía com a Lâmina do Domínio.";
+  const sandboxTitle =
+    "Treinamento 3D opcional. Terra de Ooo abre após concluir a Baía com a Lâmina do Domínio.";
   entry.title = sandboxTitle;
   document.body.append(entry);
   const root = document.createElement("section");
@@ -44,12 +52,14 @@ export function initDimensionModule({
   document.body.append(root);
   const portrait = root.querySelector(".dimension-portrait");
   const showPortrait = () => {
-    portrait.dataset.decoded = String(portrait.complete && portrait.naturalWidth > 0);
+    portrait.dataset.decoded = String(
+      portrait.complete && portrait.naturalWidth > 0,
+    );
   };
   portrait.addEventListener("load", showPortrait);
   portrait.addEventListener("error", showPortrait);
-  function syncArrival() {
-    const identity = fieldIdentity(state);
+  function syncArrival(traveler = state) {
+    const identity = fieldIdentity(traveler);
     root.dataset.kit = identity.id ?? "unknown";
     root.querySelector(".arrival-seal").innerHTML = fieldSeal(identity.id);
     syncPortrait(portrait, identity);
@@ -72,29 +82,117 @@ export function initDimensionModule({
       const now = audio.currentTime;
       // Presets curtos: passo do operador, pilar ativado e âncora estável.
       const presets = {
-        step: { base: 96, top: 62, gain: 0.012, hz: 0.16, voices: 1, type: "triangle" },
-        transform: { base: 165, top: 810, gain: .025, hz: .64, voices: 2, type: "triangle" },
-        revert: { base: 620, top: 145, gain: .02, hz: .55, voices: 2, type: "sine" },
-        scan: { base: 460, top: 700, gain: .019, hz: .25, voices: 1, type: "sine" },
-        swing: { base: 195, top: 65, gain: .014, hz: .11, voices: 1, type: "triangle" },
-        contact: { base: 540, top: 104, gain: .026, hz: .19, voices: 2, type: "sine" },
-        skill: { base: 210, top: 82, gain: .021, hz: .22, voices: 2, type: "triangle" },
-        pillar: { base: 320, top: 640, gain: 0.028, hz: 0.7, voices: 2, type: "sine" },
-        anchor: { base: 180, top: 720, gain: 0.032, hz: 1.2, voices: 3, type: "sine" },
-        rupture: { base: 110, top: 440, gain: 0.035, hz: 1.4, voices: 3, type: "sine" },
-        lantern: { base: 520, top: 780, gain: 0.02, hz: 0.5, voices: 2, type: "triangle" },
-        crate: { base: 140, top: 90, gain: 0.03, hz: 0.22, voices: 1, type: "triangle" },
-        shrine: { base: 240, top: 960, gain: 0.03, hz: 1.6, voices: 3, type: "sine" },
+        step: {
+          base: 96,
+          top: 62,
+          gain: 0.012,
+          hz: 0.16,
+          voices: 1,
+          type: "triangle",
+        },
+        transform: {
+          base: 165,
+          top: 810,
+          gain: 0.025,
+          hz: 0.64,
+          voices: 2,
+          type: "triangle",
+        },
+        revert: {
+          base: 620,
+          top: 145,
+          gain: 0.02,
+          hz: 0.55,
+          voices: 2,
+          type: "sine",
+        },
+        scan: {
+          base: 460,
+          top: 700,
+          gain: 0.019,
+          hz: 0.25,
+          voices: 1,
+          type: "sine",
+        },
+        swing: {
+          base: 195,
+          top: 65,
+          gain: 0.014,
+          hz: 0.11,
+          voices: 1,
+          type: "triangle",
+        },
+        contact: {
+          base: 540,
+          top: 104,
+          gain: 0.026,
+          hz: 0.19,
+          voices: 2,
+          type: "sine",
+        },
+        skill: {
+          base: 210,
+          top: 82,
+          gain: 0.021,
+          hz: 0.22,
+          voices: 2,
+          type: "triangle",
+        },
+        pillar: {
+          base: 320,
+          top: 640,
+          gain: 0.028,
+          hz: 0.7,
+          voices: 2,
+          type: "sine",
+        },
+        anchor: {
+          base: 180,
+          top: 720,
+          gain: 0.032,
+          hz: 1.2,
+          voices: 3,
+          type: "sine",
+        },
+        rupture: {
+          base: 110,
+          top: 440,
+          gain: 0.035,
+          hz: 1.4,
+          voices: 3,
+          type: "sine",
+        },
+        lantern: {
+          base: 520,
+          top: 780,
+          gain: 0.02,
+          hz: 0.5,
+          voices: 2,
+          type: "triangle",
+        },
+        crate: {
+          base: 140,
+          top: 90,
+          gain: 0.03,
+          hz: 0.22,
+          voices: 1,
+          type: "triangle",
+        },
+        shrine: {
+          base: 240,
+          top: 960,
+          gain: 0.03,
+          hz: 1.6,
+          voices: 3,
+          type: "sine",
+        },
       };
       const preset = presets[kind] ?? presets.anchor;
       for (let i = 0; i < preset.voices; i++) {
         const oscillator = audio.createOscillator(),
           gain = audio.createGain();
         oscillator.type = preset.type;
-        oscillator.frequency.setValueAtTime(
-          preset.base * [1, 1.5, 2][i],
-          now,
-        );
+        oscillator.frequency.setValueAtTime(preset.base * [1, 1.5, 2][i], now);
         oscillator.frequency.exponentialRampToValueAtTime(
           preset.top * [1, 1.25, 1.5][i],
           now + preset.hz,
@@ -120,85 +218,162 @@ export function initDimensionModule({
   };
   let selector = null,
     selectorLoading = false,
-    eligible = false;
+    eligible = false,
+    visitorError = false;
   const ooo = sectors.describe?.("terra_de_ooo");
+  let visit = null;
+  const activeManager = () => visit ?? manager;
+  const exitButton = root.querySelector(".dimension-exit");
+  const background = [];
+  const createWorld = async (options, free = false) => {
+    const traveler = options.state;
+    if (free && options.reason !== EXPEDITION)
+      throw Error("Rota de visita indisponível.");
+    if (options.reason === MARE_MISSION) {
+      const { createMareMission } = await import("./mare-mission.js");
+      return createMareMission({
+        ...options,
+        mount: root,
+        save,
+        complete: () => {
+          requestRupture(state);
+          save();
+        },
+      });
+    }
+    const [{ createSpatialWorld }, arrival] = await Promise.all([
+      import("./runtime.js"),
+      (free ? expeditionPort : sectors).enter(options.reason, traveler),
+    ]);
+    // Escape/contexto perdido durante import(): não montar o mundo cancelado.
+    if (!traveler.world.dimensionActive) throw Error("Viagem cancelada.");
+    ensureHealth(traveler.player, traveler.progress);
+    root.dataset.sector = arrival.sector.id;
+    root.dataset.narrative = String(options.reason === RUPTURE_ID);
+    root.querySelector(".dimension-rupture span").textContent =
+      options.reason === RUPTURE_ID
+        ? "INTERFERÊNCIA DO OPERADOR NULO · MEMÓRIA E RETORNO PRESERVADOS"
+        : free || options.reason === ooo?.id
+          ? "TERRAS GRAMADAS · CHEGADA À CLAREIRA"
+          : "ESPAÇO TRIDIMENSIONAL DESBLOQUEADO";
+    return createSpatialWorld({
+      ...options,
+      ...arrival,
+      mount: root,
+      sourceCanvas: free ? undefined : canvas,
+      sound,
+      visiting: free,
+      developerTools: !free && developerTools,
+      ...(!free && { onAnchor: save, onLoadoutChange: save }),
+    });
+  };
+  const changed = (m) => {
+    root.hidden = !m.active;
+    entry.disabled = m.active;
+    root.dataset.mode = m.mode;
+    document.body.classList.toggle("dimension-active", m.active);
+    document.body.classList.toggle("dimension-entering", m.mode === "entering");
+    if (m.mode === "loading") {
+      selector?.close();
+      delete root.dataset.sector;
+      syncArrival(m.state);
+      root.querySelector(".dimension-rupture small").textContent =
+        m === visit
+          ? "VISITA SEM ARQUIVO / COORDENADAS"
+          : "FREQUÊNCIA 66.6 // DESCOMPRESSÃO";
+      root.querySelector(".field-brand small").textContent =
+        m === visit ? "EXPEDIÇÃO LIVRE / SEM SAVE" : "B404 / CARTOGRAFIA";
+      root.style.setProperty("--rupture", "1");
+      root.querySelector(".dimension-rupture span").textContent =
+        "AGUARDANDO O SINAL DO OUTRO LADO";
+      if (m !== visit) focusBefore = document.activeElement;
+      exitButton.textContent =
+        m === visit ? "ESC · VOLTAR AO MENU" : "ESC · 2D";
+      if (m === visit) exitButton.focus({ preventScroll: true });
+      error.hidden = true;
+      visitorError = false;
+      root.querySelector(".dimension-rupture strong").textContent =
+        "SINTONIZANDO COORDENADAS";
+    }
+    if (m.mode === "entering") {
+      root.querySelector(".dimension-rupture strong").textContent =
+        ooo && root.dataset.sector === ooo.id
+          ? "TERRA DE OOO"
+          : "CONTENÇÃO DIMENSIONAL ROMPIDA";
+      sound("rupture");
+    }
+    if (m.mode === "3d") {
+      root
+        .querySelector(".dimension-viewport canvas")
+        ?.focus({ preventScroll: true });
+    }
+    if (m.mode === "2d") {
+      if (m.error) {
+        visitorError = m === visit;
+        error.textContent = m.error;
+        error.hidden = false;
+      }
+      if (m === visit) {
+        visit = null;
+        window.__dimension404 = manager;
+        document.body.classList.remove("free-expedition");
+        for (const el of background.splice(0)) el.inert = false;
+      }
+      focusBefore?.focus?.({ preventScroll: true });
+      audio?.suspend().catch(() => {});
+    }
+  };
   const manager = new DimensionManager({
     state,
     clearInput,
-    canEnter,
-    createWorld: async (options) => {
-      if (options.reason === MARE_MISSION) {
-        const { createMareMission } = await import('./mare-mission.js');
-        return createMareMission({ ...options, mount: root, save,
-          complete: () => { requestRupture(state); save(); },
-        });
-      }
-      const [{ createSpatialWorld }, arrival] = await Promise.all([
-        import("./runtime.js"),
-        sectors.enter(options.reason, state),
-      ]);
-      ensureHealth(state.player, state.progress);
-      root.dataset.sector = arrival.sector.id;
-      root.dataset.narrative = String(options.reason === RUPTURE_ID);
-      root.querySelector(".dimension-rupture span").textContent =
-        options.reason === RUPTURE_ID
-          ? "INTERFERÊNCIA DO OPERADOR NULO · MEMÓRIA E RETORNO PRESERVADOS"
-          : options.reason === ooo?.id
-            ? "TERRAS GRAMADAS · CHEGADA À CLAREIRA"
-            : "ESPAÇO TRIDIMENSIONAL DESBLOQUEADO";
-      return createSpatialWorld({
-        ...options,
-        ...arrival,
-        mount: root,
-        sourceCanvas: canvas,
-        sound,
-        developerTools,
-        onAnchor: () => save(),
-        onLoadoutChange: () => save(),
-      });
-    },
-    changed: (m) => {
-      root.hidden = !m.active;
-      entry.disabled = m.active;
-      root.dataset.mode = m.mode;
-      document.body.classList.toggle("dimension-active", m.active);
-      document.body.classList.toggle(
-        "dimension-entering",
-        m.mode === "entering",
-      );
-      if (m.mode === "loading") {
-        selector?.close();
-        delete root.dataset.sector;
-        syncArrival();
-        root.style.setProperty("--rupture", "1");
-        root.querySelector(".dimension-rupture span").textContent = "AGUARDANDO O SINAL DO OUTRO LADO";
-        focusBefore = document.activeElement;
-        error.hidden = true;
-        root.querySelector(".dimension-rupture strong").textContent =
-          "SINTONIZANDO COORDENADAS";
-      }
-      if (m.mode === "entering") {
-        root.querySelector(".dimension-rupture strong").textContent =
-          ooo && root.dataset.sector === ooo.id
-            ? "TERRA DE OOO"
-            : "CONTENÇÃO DIMENSIONAL ROMPIDA";
-        sound("rupture");
-      }
-      if (m.mode === "3d") {
-        root
-          .querySelector(".dimension-viewport canvas")
-          ?.focus({ preventScroll: true });
-      }
-      if (m.mode === "2d") {
-        if (m.error) {
-          error.textContent = m.error;
-          error.hidden = false;
-        }
-        focusBefore?.focus?.({ preventScroll: true });
-        audio?.suspend().catch(() => {});
-      }
-    },
+    canEnter: () => !visit && (canEnter?.() ?? true),
+    createWorld,
+    changed,
   });
+  // Antes de escolher um arquivo não existe loop 2D. Uma visita possui o seu
+  // próprio RAF e manager efêmeros, inclusive durante a transição de saída.
+  function startExpedition(button, poi = null) {
+    if (
+      visit ||
+      manager.active ||
+      selectorLoading ||
+      selector?.open ||
+      !canVisit()
+    )
+      return;
+    const trip = new DimensionManager({
+      state: newExpedition(),
+      clearInput,
+      changed,
+      canEnter: () => visit === trip && canVisit(),
+      createWorld: (opts) => createWorld(opts, true),
+    });
+    visit = trip;
+    window.__dimension404 = trip;
+    focusBefore = button;
+    document.body.classList.add("free-expedition");
+    for (const el of document.body.children) {
+      if (el !== root && el !== error && !el.inert && el.tagName !== "SCRIPT") {
+        el.inert = true;
+        background.push(el);
+      }
+    }
+    let last = performance.now();
+    function frame(now) {
+      if (visit !== trip) return;
+      trip.tick((now - last) / 1000);
+      last = now;
+      if (trip.active) requestAnimationFrame(frame);
+    }
+    const entering = trip.enter({ reason: EXPEDITION });
+    requestAnimationFrame(frame);
+    if (poi)
+      entering.then((ok) => {
+        if (ok && visit === trip) trip.runtime?.selectLandmark?.(poi);
+      });
+  }
+  for (const button of document.querySelectorAll("[data-ooo-expedition]"))
+    button.addEventListener("click", () => startExpedition(button));
   const rupture = createRuptureBridge({
     state,
     manager,
@@ -240,7 +415,12 @@ export function initDimensionModule({
         for (const key of ["keydown", "keyup"])
           selector.addEventListener(key, (e) => e.stopPropagation());
       }
-      if (!manager.active && manager.canEnter() && ooo.eligible(state.progress) && !selector.open) {
+      if (
+        !manager.active &&
+        manager.canEnter() &&
+        ooo.eligible(state.progress) &&
+        !selector.open
+      ) {
         clearInput();
         selector.showModal();
       }
@@ -252,7 +432,7 @@ export function initDimensionModule({
     }
   }
   entry.onclick = chooseSector;
-  root.querySelector(".dimension-exit").onclick = () => manager.exit();
+  exitButton.onclick = () => activeManager().exit();
   // Public debug/event entry point: eligibility and transactional guards still apply.
   window.addEventListener("bloco404:rupture", () =>
     manager.enter({ reason: "rupture-event" }),
@@ -260,10 +440,11 @@ export function initDimensionModule({
   window.addEventListener(
     "keydown",
     (e) => {
-      if (manager.active && e.code === "Escape") {
+      const current = activeManager();
+      if (current.active && e.code === "Escape") {
         e.preventDefault();
-        if (e.repeat || manager.runtime?.closeFieldPanel?.()) { e.stopImmediatePropagation(); return; }
-        manager.exit();
+        e.stopImmediatePropagation();
+        if (!e.repeat && !current.runtime?.closeFieldPanel?.()) current.exit();
       }
     },
     { capture: true },
@@ -271,11 +452,17 @@ export function initDimensionModule({
   window.__dimension404 = manager;
   return {
     manager,
+    startExpedition,
     get choosing() {
       return selector?.open === true;
     },
     tickRupture: () => {
-      if (state.progress.mareMissionRequested && !manager.active && manager.canEnter() && canRequestRupture(state)) {
+      if (
+        state.progress.mareMissionRequested &&
+        !manager.active &&
+        manager.canEnter() &&
+        canRequestRupture(state)
+      ) {
         state.progress.mareMissionRequested = false;
         save();
         manager.enter({ reason: MARE_MISSION });
@@ -283,13 +470,23 @@ export function initDimensionModule({
       rupture.tick();
     },
     setAvailable(available) {
+      // Este aviso pertence ao menu, não ao Saguão do arquivo que acabou
+      // de ser aberto. Erros do próprio retorno de campanha continuam visíveis.
+      if (visitorError && !canVisit()) {
+        error.hidden = true;
+        visitorError = false;
+      }
       entry.hidden = !available;
       const next = !!ooo?.eligible?.(state.progress);
       if ((!available || !next) && selector?.open) selector.close();
       if (next !== eligible) {
         eligible = next;
-        entry.textContent = eligible ? "◇ 3D // ESCOLHER DESTINO" : "◇ 3D // SETOR LIMIAR";
-        entry.title = eligible ? "Atlas de campo · Terra de Ooo ou Setor Limiar" : sandboxTitle;
+        entry.textContent = eligible
+          ? "◇ 3D // ESCOLHER DESTINO"
+          : "◇ 3D // SETOR LIMIAR";
+        entry.title = eligible
+          ? "Atlas de campo · Terra de Ooo ou Setor Limiar"
+          : sandboxTitle;
         if (eligible) entry.setAttribute("aria-haspopup", "dialog");
         else entry.removeAttribute("aria-haspopup");
       }

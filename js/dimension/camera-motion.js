@@ -12,7 +12,16 @@ export function createCameraMotion() {
   };
   return {
     value,
-    update(c, dt, { reducedMotion = false, stature = 1, combat = false } = {}) {
+    update(
+      c,
+      dt,
+      {
+        reducedMotion = false,
+        stature = 1,
+        combat = false,
+        aimZoom = combat,
+      } = {},
+    ) {
       const water = c.mode === "NADO" || c.mode === "SUBMERSO",
         space = c.mode === "ÓRBITA";
       const mode = space
@@ -39,14 +48,14 @@ export function createCameraMotion() {
               : combat
                 ? 0.025
                 : 0.045;
-      const baseHeight = water ? 0.54 : combat ? 1.03 : space ? 1.16 : 1.15;
+      const baseHeight = water ? 0.54 : aimZoom ? 1.03 : space ? 1.16 : 1.15;
       const framing = space
         ? 2.3
         : c.flying
           ? 0.5
           : water
             ? -1.25
-            : combat
+            : aimZoom
               ? -1.35
               : c.boating
                 ? 1

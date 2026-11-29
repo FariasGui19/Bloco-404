@@ -28,6 +28,7 @@ export function createSpatialWorld({
   onLoadoutChange = () => {},
   sound = () => {},
   developerTools = false,
+  visiting = false,
 }) {
   // Local facade: creative player/progress can never replace application refs.
   state = { ...state };
@@ -148,6 +149,7 @@ export function createSpatialWorld({
         orbit,
       }));
     const resonator = sector.target?.(world.scene);
+    notice.textContent = ""; // próxima visita não herda o último selo/ressonador
     let noticeTime = 0;
     function report(message) {
       notice.textContent = message;
@@ -177,6 +179,7 @@ export function createSpatialWorld({
     });
     nucleoHUD = createNucleoHUD(mount, state, actions, space.traversal);
     consoleHUD = createFieldConsole({
+      visiting,
       mount,
       state,
       controller,
@@ -398,7 +401,13 @@ export function createSpatialWorld({
       );
     const contextLost = (e) => {
       e.preventDefault();
-      fail(new Error("Contexto WebGL perdido. Retorno seguro ao 2D."));
+      fail(
+        new Error(
+          visiting
+            ? "Contexto WebGL perdido. Visita encerrada; nenhum arquivo foi alterado."
+            : "Contexto WebGL perdido. Retorno seguro ao 2D.",
+        ),
+      );
     };
     renderer.domElement.addEventListener(
       "webglcontextlost",
@@ -562,6 +571,7 @@ export function createSpatialWorld({
       orbit.resolve(c, dt, {
         reducedMotion,
         combat,
+        aimZoom: !!lock, // Só a mira aproxima a lente, não cada soco.
         stature:
           state.progress.archetype === "nucleo_dez_forma" &&
           state.player.nucleoForm === "forma_bruta"

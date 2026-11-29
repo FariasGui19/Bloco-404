@@ -102,7 +102,7 @@ for (const [
     clips.flight = clip(4.5, glide);
     clips.boostFlight = clip(8, glide);
     clips.select = one("bracelet", 0, 1, 1, 0);
-    clips.interact = one("echo", 0, 1, 0);
+    clips.interact = clips.idle; // E não dispara Leitura de Eco.
     clips.bracelet = one("bracelet");
     clips.pulse = one("pulse");
     clips.scan = one("echo");
@@ -217,15 +217,7 @@ for (const [
       }
     }
     clips.select = clips.scan;
-    clips.interact = clip(
-      3,
-      Object.fromEntries(
-        Object.entries(hit).map(([k, t]) => [
-          k,
-          { frames: [t.frames[0], t.frames[1], t.frames[0]] },
-        ]),
-      ),
-    );
+    clips.interact = clips.idle; // Sem gesto dedicado: manter o corpo, não encenar um golpe.
   }
   if (clips.walk) {
     // O básico tem preparação, contato e recolhimento. Não usar o Q civil:

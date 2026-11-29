@@ -6,6 +6,29 @@
 
 _Captura de verificação no jogo (SwiftShader), não a ilustração do seletor. O operador está em voo, olhando do sul para o norte; os flocos vêm do clima do bioma. A captura da entrega original continua em [`img/terra-de-ooo-em-voo.webp`](img/terra-de-ooo-em-voo.webp)._
 
+## Evolução: continente vivo (escala 2,25×, portas, rotinas e clima)
+
+- **Escala e jornada.** A planta passa por `P(x, z)` com `PLAN = 2,25`: o continente mede **666 × 576 m** (1,156:1, a mesma matriz 3×3). As 12 trilhas terrestres somam **2.423 m**; cruzar a pé da Casa ao Reino Doce leva da ordem de um minuto de caminhada — o mundo não se atravessa em segundos. Pico da Cordilheira Gelada a **79,1 m**; **1.028 sólidos** e **21.369 peças** de autoria; **14 ilhas** periféricas; **14 rotas** (a pé, água, ar) com pontes de lava automáticas onde a trilha cruza o magma.
+- **Sem fendas.** O leque distante do terreno conserva todos os vértices de borda (blocos até 6×6 com erro ≤ 1,2 m), e a resolução cheia fica só no quadrante da câmera (45–52 m de histerese) — encostas e montanhas não abrem buracos. Onde a trilha cruza o fosso de lava do Fogo, o leito fica em nível (`routeDistance` achata a vala) e o tabuleiro da ponte assenta nesse chão firme, com guarda-corpos. Vaus e pontes dos riachos continuam secos para a física.
+- **Acessos interativos.** `landmarks.js` define **15 entradas** (`porta`, `arco`, `escada`, `caverna`, `portal`) com fachada construída: vão escuro, batentes, degrau e farol losango flutuante. `doors.js` desenha folhas e faróis em **duas malhas instanciadas** (2 draw calls para o mundo inteiro); a folha abre suavemente a até 5 m e o farol cresce quando o operador se aproxima. `E` interage: escadas teletransportam ao outro patamar (varanda da Casa), portas e portais respondem com o aviso do lugar. A escadaria de glacê do castelo Doce tem degraus ≤ 0,1 m e a soleira nasce desbloqueada.
+- **Vida com rotina.** O atlas `vida-de-ooo.png` cresceu para **1280 × 1024** com **11 espécies** — entra o **cidadão do Reino Doce** — e quadros A/B por criatura. Cada indivíduo tem tom próprio e rotina no estado: `prop` (doces, cogumelos), `wander` com coleira territorial (cidadão, gomadinho…), `patrol` em anel (geleca, chama), `hover`, `swim` e `fly`. As reações leem a posição do **operador** (não a da câmera): curioso aproxima, tímido recua, caracol se esconde, pássaro se espalha e levanta voo, geleca e chama perseguem dentro do território. Censo **509** figuras em 3 lotes de GPU.
+- **Clima perceptível sem cegar.** Os **13 climas** (entram `rocha` e `brilho`) agora tingem também o **zênite do céu**, o horizonte e a **luz**: Floresta Negra escurece de verdade (luz ×0,7), o Fogo esquenta, o Gelado esfria. Névoas continuam com luminância contida e partículas ≤ 0,8 de opacidade; com movimento reduzido, partículas ficam paradas e mais discretas.
+- **Custo controlado.** Oceano dividido em **9 malhas por quadrante** (mais horizonte separado) e rede de trilhas em 9 malhas: o frustum culling descarta o que está fora da vista. Copas 6×4, troncos 9 lados, mares mesclados abaixo de −1,15 m, grama com contagem ~área^1,5 e 1 lâmina por tufo. Perfis abaixo.
+
+### Fluidez depois da evolução
+
+Mesmo protocolo (SwiftShader, DPR 1, 10 + 48 quadros por estado, em série), mundo 2,25× com portas, rotinas e clima ativos, qualidade 85% (816 × 510):
+
+| Estado             | FPS médio | p50 / p95 (ms) | Draws / mil triângulos |
+| ------------------ | --------: | -------------: | ---------------------- |
+| Corrida em terra   |     11,66 |   66,7 / 216,6 | 82–91 / 175,4–206,5    |
+| Nado na superfície |     13,33 |   66,7 / 200,0 | 50–53 / 100,2–101,9    |
+| Mergulho           |     18,23 |   16,7 / 199,9 | 30–31 / 112,9–113,7    |
+| Voo livre          |     15,32 |   66,7 / 166,7 | 56–59 / 141,3–143,0    |
+| Órbita de câmera   |     12,47 |   83,3 / 116,7 | 60–71 / 108,6–158,1    |
+
+Dentro dos tetos do teste (**< 110 chamadas, < 225 mil triângulos**) com o mundo 2,25× mais rico; os pontos de amostragem passaram a ser da planta × 2,25.
+
 ## Lapidação 02: escala, relevo, vida e clima
 
 - **Escala 1,5×.** Toda a planta de autoria (costa, relevo, rotas, reinos, marcos) passa por `P(x, z)` com `PLAN = 1,5` em `geography.js`. O contorno principal mede agora **444 × 384 m**, com a mesma proporção 1,156:1. A malha cobre 576 m (241² = **58.081 amostras**, passo 2,4 m) e o domínio navegável chega a ±285 m. As 12 trilhas terrestres somam **1.615,3 m**. A carta de papel continua desenhada na planta 384 × 320 e reduz as coordenadas por `1/PLAN`, então pinos e rumos coincidem com o mundo.
@@ -55,13 +78,13 @@ As 12 polilinhas terrestres somam **1.076,9 m** em projeção horizontal. As dua
 
 As quatro imagens abaixo são da entrega pós-Baía (`48c0a35`). A visita pelo menu reutiliza todas elas; as dez imagens do restauro posterior são do operador, não do cenário.
 
-| Arquivo em `assets/sprites/terra-de-ooo/` |  Dimensões | Uso                                                                                                                                                                                            |
-| ----------------------------------------- | ---------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `carta-de-chegada.jpg`                    | 1264 × 848 | Prancha ambiental de apresentação: Casa, lago, Doce e gelo. Só no fólio, não na GPU da paisagem.                                                                                               |
-| `casca-da-casa.png`                       |  256 × 256 | Casca pintada que envolve tronco, raízes e galhos da Casa, legível ao contorná-la.                                                                                                             |
-| `grama-de-ooo.png`                        |  256 × 256 | Modulação de valor repetível dos prados e bordas vegetadas. A máscara do bioma a retira da neve, lava, rocha e fundo do mar.                                                                   |
-| `flores-da-trilha.png`                    |  128 × 128 | Um tufo isolado com base no solo. Pares de planos cruzados e instanciados nos prados; recorte `alphaTest: 0.5`, sem fileira de sprites vizinhos.                                               |
-| `vida-de-ooo.png` (lapidação 02)          | 1024 × 768 | Atlas com dez recortes de fauna, mobs e doces (110.921 bytes), montado por `tools/preparar-ooo-vida.py` a partir de dez pranchas geradas. Fundo removido, contorno limpo, UVs em `LIFE_ATLAS`. |
+| Arquivo em `assets/sprites/terra-de-ooo/` |   Dimensões | Uso                                                                                                                                                                                                                 |
+| ----------------------------------------- | ----------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `carta-de-chegada.jpg`                    |  1264 × 848 | Prancha ambiental de apresentação: Casa, lago, Doce e gelo. Só no fólio, não na GPU da paisagem.                                                                                                                    |
+| `casca-da-casa.png`                       |   256 × 256 | Casca pintada que envolve tronco, raízes e galhos da Casa, legível ao contorná-la.                                                                                                                                  |
+| `grama-de-ooo.png`                        |   256 × 256 | Modulação de valor repetível dos prados e bordas vegetadas. A máscara do bioma a retira da neve, lava, rocha e fundo do mar.                                                                                        |
+| `flores-da-trilha.png`                    |   128 × 128 | Um tufo isolado com base no solo. Pares de planos cruzados e instanciados nos prados; recorte `alphaTest: 0.5`, sem fileira de sprites vizinhos.                                                                    |
+| `vida-de-ooo.png` (evolução)              | 1280 × 1024 | Atlas com **11 espécies** de fauna, mobs, doces e cidadão (214.166 bytes), montado por `tools/preparar-ooo-vida.py` a partir de dez pranchas geradas. Fundo removido, contorno limpo, quadros A/B em `LIFE_FRAMES`. |
 
 **398.780 bytes** no total, dos quais **75.733 bytes** são as três texturas do ambiente 3D. Ampliação por `NearestFilter`, redução com mipmaps. Os demais biomas, castelos, cristais, ilhas, velas e recifes são volumes coloridos, sem folhas adicionais. Espuma, profundidade, névoa e céu são calculados, não imagens. Ícones da interface e carta vetorial são desenho de navegação; a carta usa as coordenadas do próprio mapa.
 

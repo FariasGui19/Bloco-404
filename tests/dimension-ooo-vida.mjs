@@ -23,7 +23,8 @@ import {
 } from "../js/dimension/sectors/ooo/geography.js";
 import { model, OOO_SPACE } from "../js/dimension/sectors/ooo/space.js";
 import {
-  LIFE_ATLAS,
+  LIFE_FRAMES,
+  LIFE_SHEET,
   CLIMATES,
   climateAt,
   lifeCensus,
@@ -31,19 +32,19 @@ import {
 
 const ART = new URL("../assets/sprites/terra-de-ooo/", import.meta.url);
 
-test("continente 1,5× maior, ainda ~1,15:1, com domínio e mar ao redor", () => {
-  assert.equal(PLAN, 1.5);
+test("continente 2,25× maior, ainda ~1,15:1, com domínio e mar ao redor", () => {
+  assert.equal(PLAN, 2.25);
   const span = (k) =>
     Math.max(...SHORE.map((p) => p[k])) - Math.min(...SHORE.map((p) => p[k]));
-  assert(span(0) > 440 && span(1) > 380, `${span(0)} × ${span(1)}`);
+  assert(span(0) > 660 && span(1) > 570, `${span(0)} × ${span(1)}`);
   assert(Math.abs(span(0) / span(1) - 1.15) < 0.02);
   assert(OOO_SPACE.extent > Math.max(...SHORE.flat().map(Math.abs)) + 30);
   // Cordilheira gelada domina o norte; vulcões continuam acima do pântano.
   const gelo = POIS.find((p) => p.id === "ooo.gelo");
   assert(gelo.y > 45, `colo do gelo a ${gelo.y}`);
   let peak = 0;
-  for (let x = -120; x <= 120; x += 4)
-    for (let z = -200; z <= -120; z += 4) peak = Math.max(peak, H(x, z));
+  for (let x = -180; x <= 180; x += 4)
+    for (let z = -300; z <= -180; z += 4) peak = Math.max(peak, H(x, z));
   assert(peak > 55 && peak < CLOUD.y + 20, `pico ${peak}`);
   for (const [x, z, , h] of VOLCANOES) assert(H(x, z) > h * 0.5);
 });
@@ -93,20 +94,29 @@ test("ilhas de alto-mar: Templo e Vapor emergem, têm nome e marco construído",
     );
   }
   // Os reinos ganharam massa construída, não só mais terreno.
-  assert(model.solids.length > 450);
-  assert(model.pieces.length > 11000 && model.pieces.length < 16000);
+  assert(model.solids.length > 700);
+  assert(model.pieces.length > 20000 && model.pieces.length < 45000);
 });
 
-test("atlas de vida: uma folha, dez recortes válidos e orçamento de imagens", () => {
+test("atlas de vida: uma folha, onze espécies com quadros válidos e orçamento", () => {
   const png = readFileSync(new URL("vida-de-ooo.png", ART));
-  assert.equal(png.readUInt32BE(16), 1024);
-  assert.equal(png.readUInt32BE(20), 768);
-  assert(png.length < 200_000);
-  const names = Object.keys(LIFE_ATLAS);
-  assert.equal(names.length, 10);
-  for (const [u, v, w, h, aspect] of Object.values(LIFE_ATLAS)) {
-    assert(u >= 0 && v >= 0 && u + w <= 1 && v + h <= 1);
-    assert(Math.abs((w * 1024) / (h * 768) - aspect) < 0.02);
+  assert.equal(png.readUInt32BE(16), LIFE_SHEET.width);
+  assert.equal(png.readUInt32BE(20), LIFE_SHEET.height);
+  assert(png.length < 400_000);
+  const names = Object.keys(LIFE_FRAMES);
+  assert.equal(names.length, 11);
+  assert(names.includes("cidadao"), "cidadão do Reino Doce no atlas");
+  for (const [name, cut] of Object.entries(LIFE_FRAMES)) {
+    const [w, h] = cut.size;
+    assert(cut.frames.length >= 1, name);
+    for (const [u, v] of cut.frames) {
+      assert(u >= 0 && v >= 0 && u + w <= 1.001 && v + h <= 1.001, name);
+    }
+    assert(
+      Math.abs((w * LIFE_SHEET.width) / (h * LIFE_SHEET.height) - cut.aspect) <
+        0.02,
+      name,
+    );
   }
   // 4 imagens herdadas + 1 atlas novo; nada solto na pasta.
   assert.deepEqual(readdirSync(ART).sort(), [
@@ -121,8 +131,8 @@ test("atlas de vida: uma folha, dez recortes válidos e orçamento de imagens", 
 test("fauna, mobs e doces: censo leve e cada espécie no seu meio", () => {
   const census = lifeCensus(),
     total = Object.values(census).reduce((a, b) => a + b, 0);
-  assert(total > 200 && total < 400, `total ${total}`);
-  for (const name of Object.keys(LIFE_ATLAS)) assert(census[name] > 0, name);
+  assert(total > 300 && total < 700, `total ${total}`);
+  for (const name of Object.keys(LIFE_FRAMES)) assert(census[name] > 0, name);
 });
 
 test("climas: cada reino escolhe seu ar; debaixo d'água e no alto prevalecem", () => {
@@ -138,7 +148,7 @@ test("climas: cada reino escolhe seu ar; debaixo d'água e no alto prevalecem", 
   assert.equal(at("geleca"), "geleca");
   assert.equal(at("nuvem"), "nuvem");
   assert.equal(
-    climateAt(...P(-150, 54).flatMap((v, i) => (i ? [-6, v] : [v])), true),
+    climateAt(...P(-100, 36).flatMap((v, i) => (i ? [-6, v] : [v])), true),
     "fundo",
   );
   for (const c of Object.values(CLIMATES)) {

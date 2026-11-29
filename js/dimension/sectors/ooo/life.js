@@ -10,7 +10,6 @@ import * as T from "../../../vendor/three.module.js";
 import {
   POIS,
   HABITATS,
-  ISLANDS,
   LAGOON,
   CLOUD,
   VOLCANOES,
@@ -23,37 +22,106 @@ import {
   terrainHeight as H,
 } from "./geography.js";
 import { blocked } from "./space.js";
+import { LIFE_FRAMES, LIFE_SHEET } from "./life-atlas.js";
 
-// [u, v, largura, altura, aspecto] — saída de tools/preparar-ooo-vida.py.
-export const LIFE_ATLAS = Object.freeze({
-  doces: [0.05078, 0.67448, 0.14746, 0.31771, 0.6189],
-  gomadinho: [0.25586, 0.67448, 0.23828, 0.3125, 1.0167],
-  caracol: [0.50586, 0.67448, 0.23828, 0.19922, 1.5948],
-  pinguim: [0.76855, 0.67448, 0.21289, 0.31771, 0.8934],
-  assombro: [0.00586, 0.34115, 0.23828, 0.29688, 1.0702],
-  chama: [0.25977, 0.34115, 0.23047, 0.31771, 0.9672],
-  peixe: [0.50586, 0.34115, 0.23828, 0.19922, 1.5948],
-  passaro: [0.75586, 0.34115, 0.23828, 0.15755, 2.0165],
-  geleca: [0.00586, 0.00781, 0.23828, 0.26432, 1.202],
-  cogumelos: [0.26465, 0.00781, 0.2207, 0.31771, 0.9262],
-});
+// Recortes do atlas (gerados): cada espécie tem 1 ou 2 quadros de animação do
+// mesmo tamanho, então o shader só troca a origem UV entre A e B.
+export { LIFE_FRAMES, LIFE_SHEET };
 // Animação no shader: 0 balanço de planta, 1 pulinho, 2 bamboleio,
 // 3 pairar, 4 asas, 5 nado, 6 gelatina, 7 rastejar.
+// Rotina (comportamento na CPU):
+//   prop     — enraizado, só balança (doces, cogumelos);
+//   wander   — passeia por pontos do território com pausas;
+//   patrol   — ronda um anel de vigia e investiga o jogador (mobs);
+//   hover    — flutua rente ao chão do seu reino;
+//   swim     — cardume no mar fundo, foge de quem nada perto;
+//   fly      — voo com coleira sobre o território, debanda para o alto.
+// Reação ao jogador: "curious" aproxima e para a ~3 m, "shy" foge,
+// "hide" para e se encolhe, "chase" persegue devagar, "scatter" debanda.
 const SPECIES = {
-  doces: { mode: "prop", height: 3.4, anim: 0 },
-  cogumelos: { mode: "prop", height: 2.7, anim: 0 },
-  gomadinho: { mode: "walk", height: 1.05, anim: 1, speed: 1.3 },
-  caracol: { mode: "walk", height: 0.62, anim: 7, speed: 0.22 },
-  pinguim: { mode: "walk", height: 1.0, anim: 2, speed: 0.75 },
-  geleca: { mode: "walk", height: 1.15, anim: 6, speed: 0.55 },
-  assombro: { mode: "hover", height: 1.55, anim: 3, speed: 0.9, alt: 1.6 },
-  chama: { mode: "hover", height: 1.35, anim: 3, speed: 1.4, alt: 0.7 },
-  peixe: { mode: "swim", height: 0.62, anim: 5, speed: 1.9 },
-  passaro: { mode: "fly", height: 0.95, anim: 4, speed: 8 },
+  doces: { mode: "prop", height: 3.4, anim: 0, rate: 0.5 },
+  cogumelos: { mode: "prop", height: 2.7, anim: 0, rate: 0.4 },
+  gomadinho: {
+    mode: "wander",
+    height: 1.05,
+    anim: 1,
+    speed: 1.6,
+    rate: 3.2,
+    react: "curious",
+  },
+  caracol: {
+    mode: "wander",
+    height: 0.62,
+    anim: 7,
+    speed: 0.28,
+    rate: 0.9,
+    react: "hide",
+  },
+  pinguim: {
+    mode: "wander",
+    height: 1.0,
+    anim: 2,
+    speed: 0.9,
+    rate: 2.6,
+    react: "shy",
+  },
+  cidadao: {
+    mode: "wander",
+    height: 1.25,
+    anim: 2,
+    speed: 1.2,
+    rate: 2.4,
+    react: "curious",
+  },
+  geleca: {
+    mode: "patrol",
+    height: 1.15,
+    anim: 6,
+    speed: 0.8,
+    rate: 1.6,
+    react: "chase",
+  },
+  chama: {
+    mode: "patrol",
+    height: 1.35,
+    anim: 3,
+    speed: 1.6,
+    rate: 3.6,
+    alt: 0.7,
+    react: "chase",
+  },
+  assombro: {
+    mode: "hover",
+    height: 1.55,
+    anim: 3,
+    speed: 0.9,
+    rate: 1.4,
+    alt: 1.6,
+    react: "curious",
+  },
+  peixe: {
+    mode: "swim",
+    height: 0.62,
+    anim: 5,
+    speed: 1.9,
+    rate: 3,
+    react: "shy",
+  },
+  passaro: {
+    mode: "fly",
+    height: 0.95,
+    anim: 4,
+    speed: 8,
+    rate: 5,
+    react: "scatter",
+  },
 };
 const habitat = (id) => HABITATS.find((h) => h[0] === id);
+// O mundo 2,25× tem ~2,25× a área da Lapidação: o censo cresce ~1,6×,
+// não 2,25×, para manter a CPU folgada (só o entorno do jogador anda).
+const DENSITY = 1.6;
 
-// Censo determinístico: [espécie, quantidade, sorteio de ponto].
+// Censo determinístico: [espécie, quantidade, sorteio de ponto, habitat].
 function census(rng) {
   const inHabitat =
     (id, pad = 0.9) =>
@@ -68,30 +136,35 @@ function census(rng) {
       r = Math.sqrt(rng()) * R;
     return [x + Math.cos(a) * r, z + Math.sin(a) * r];
   };
-  const candyYard = around(...P(22, -54), 22);
-  const lake = POIS.find((p) => p.id === "ooo.lago");
+  const [kx, kz] = P(22, -54),
+    candyYard = around(kx, kz, 34),
+    lake = POIS.find((p) => p.id === "ooo.lago"),
+    casa = POIS.find((p) => p.id === "ooo.casa"),
+    n = (k) => Math.round(k * DENSITY);
   return [
-    ["doces", 46, inHabitat("candy", 0.95), "candy"],
-    ["cogumelos", 40, inHabitat("wood", 0.95), "wood"],
-    ["cogumelos", 16, inHabitat("mire", 0.9), "mire"],
-    ["gomadinho", 18, candyYard, "candy"],
-    ["gomadinho", 10, inHabitat("candy", 0.9), "candy"],
-    ["caracol", 10, around(-12, 12, 60), "grass"],
-    ["caracol", 6, inHabitat("fruit"), "fruit"],
-    ["pinguim", 22, inHabitat("ice", 0.85), "ice"],
-    ["geleca", 12, inHabitat("slime", 1.1), null],
-    ["geleca", 8, inHabitat("waste", 0.8), "waste"],
-    ["assombro", 10, inHabitat("mire"), null],
-    ["assombro", 6, inHabitat("wood"), null],
-    ["chama", 16, inHabitat("ember", 0.85), null],
-    ["peixe", 18, around(...P(-150, 54), 34), "sea"],
-    ["peixe", 14, around(...P(-160, 20), 60), "sea"],
-    ["peixe", 10, around(LAGOON.x, LAGOON.z, 14), "sea"],
-    ["peixe", 12, around(...P(40, 140), 70), "sea"],
-    ["passaro", 10, around(lake.x, lake.z, 70), "sky"],
-    ["passaro", 6, around(CLOUD.x, CLOUD.z, 40), "cloud"],
-    ["passaro", 6, around(...P(-150, 10), 50), "sky"],
-    ["passaro", 5, around(...P(90, 85), 50), "sky"],
+    ["doces", n(46), inHabitat("candy", 0.95), "candy"],
+    ["cogumelos", n(40), inHabitat("wood", 0.95), "wood"],
+    ["cogumelos", n(16), inHabitat("mire", 0.9), "mire"],
+    ["cidadao", n(16), candyYard, "candy"],
+    ["cidadao", n(4), around(casa.x, casa.z + 30, 30), "grass"],
+    ["gomadinho", n(14), candyYard, "candy"],
+    ["gomadinho", n(10), inHabitat("candy", 0.9), "candy"],
+    ["caracol", n(10), around(casa.x, casa.z, 70), "grass"],
+    ["caracol", n(6), inHabitat("fruit"), "fruit"],
+    ["pinguim", n(22), inHabitat("ice", 0.85), "ice"],
+    ["geleca", n(12), inHabitat("slime", 1.1), null],
+    ["geleca", n(8), inHabitat("waste", 0.8), "waste"],
+    ["assombro", n(10), inHabitat("mire"), null],
+    ["assombro", n(6), inHabitat("wood"), null],
+    ["chama", n(16), inHabitat("ember", 0.85), null],
+    ["peixe", n(18), around(...P(-150, 54), 50), "sea"],
+    ["peixe", n(14), around(...P(-160, 20), 80), "sea"],
+    ["peixe", n(10), around(LAGOON.x, LAGOON.z, 20), "sea"],
+    ["peixe", n(12), around(...P(40, 140), 90), "sea"],
+    ["passaro", n(10), around(lake.x, lake.z, 90), "sky"],
+    ["passaro", n(6), around(CLOUD.x, CLOUD.z, 50), "cloud"],
+    ["passaro", n(6), around(...P(-150, 10), 70), "sky"],
+    ["passaro", n(5), around(...P(90, 85), 70), "sky"],
   ];
 }
 
@@ -130,12 +203,16 @@ function spawnCreatures() {
         heading: rng() * Math.PI * 2,
         radius:
           sp.mode === "fly"
-            ? 14 + rng() * 26
+            ? 18 + rng() * 30
             : sp.mode === "swim"
-              ? 4 + rng() * 8
-              : 3 + rng() * 7,
+              ? 5 + rng() * 10
+              : sp.mode === "patrol"
+                ? 6 + rng() * 6
+                : 4 + rng() * 8,
         speed: (sp.speed ?? 0) * (0.75 + rng() * 0.5),
         phase: rng() * 100,
+        // Variedade individual: tom (±12%) e um leve desvio de matiz.
+        tone: [0.88 + rng() * 0.24, 0.88 + rng() * 0.24, 0.88 + rng() * 0.24],
         alt:
           sp.mode === "fly"
             ? need === "cloud"
@@ -145,6 +222,14 @@ function spawnCreatures() {
               ? Math.max(h + 0.7, -0.9 - rng() * Math.min(9, -h - 1.6))
               : (sp.alt ?? 0) * (0.8 + rng() * 0.5),
         turn: rng() < 0.5 ? -1 : 1,
+        // Máquina de estados da rotina.
+        state: "idle",
+        wait: rng() * 3,
+        tx: x,
+        tz: z,
+        activity: 0,
+        lift: 0,
+        mood: "",
       });
       placed++;
     }
@@ -153,63 +238,78 @@ function spawnCreatures() {
 }
 
 const vertexShader = `
-attribute vec3 iPos;attribute vec2 iDir;attribute vec4 iRect;attribute vec4 iShape;
-uniform float uTime;varying vec2 vUv;
+attribute vec3 iPos;attribute vec3 iDir;attribute vec4 iRect;attribute vec4 iShape;attribute vec4 iTone;attribute vec2 iSize;
+uniform float uTime;varying vec2 vUv;varying vec3 vTone;
 #include <fog_pars_vertex>
 void main(){
-  float w=iShape.x,h=iShape.y,anim=iShape.z,t=uTime+iShape.w;
+  float w=iShape.x,h=iShape.y,anim=iShape.z,t=uTime+iShape.w,act=iDir.z;
   vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
   right.y=0.;right=normalize(right+vec3(1e-5,0.,0.));
-  float flip=dot(iDir,right.xz)<0.?-1.:1.;
+  float flip=dot(iDir.xy,right.xz)<0.?-1.:1.;
   vec2 c=position.xy; // x ∈ [-.5,.5], y ∈ [0,1]
   vec3 off=vec3(0.);float sx=1.,sy=1.;
+  float amp=.35+.65*act; // parado, o gesto encolhe; em marcha, cresce
   if(anim<.5){off.x=sin(t*1.3)*.05*c.y*h;}
-  else if(anim<1.5){off.y=abs(sin(t*7.))*.18*h;sy=1.+.06*sin(t*14.);}
-  else if(anim<2.5){off.x=sin(t*6.)*.07*c.y*h;off.y=abs(sin(t*6.))*.05*h;}
+  else if(anim<1.5){off.y=abs(sin(t*7.))*.2*h*amp;sy=1.+.07*sin(t*14.)*amp;}
+  else if(anim<2.5){off.x=sin(t*6.)*.07*c.y*h*amp;off.y=abs(sin(t*6.))*.05*h*amp;}
   else if(anim<3.5){off.y=sin(t*2.)*.28;sx=1.+.05*sin(t*3.1);off.x=sin(t*1.7+c.y*2.)*.08*h;}
   else if(anim<4.5){sy=.62+.38*abs(sin(t*9.));off.y=sin(t*9.)*.1;}
-  else if(anim<5.5){off.z=0.;off.x=sin(t*7.+c.x*5.)*.06*w;}
-  else if(anim<6.5){sy=1.+.1*sin(t*4.);sx=1./sy;}
-  else{sx=1.+.05*sin(t*2.5);}
+  else if(anim<5.5){off.x=sin(t*7.+c.x*5.)*.06*w;}
+  else if(anim<6.5){sy=1.+.12*sin(t*4.)*(.5+act);sx=1./sy;off.y=abs(sin(t*2.))*.25*h*act;}
+  else{sx=1.+.05*sin(t*2.5)*amp;}
   vec3 world=iPos+right*(c.x*w*sx+off.x)+vec3(0.,c.y*h*sy+off.y,0.);
+  // Quadro A ou B: o ritmo acelera com a atividade (andar, nadar, bater asas).
+  float rate=iTone.w*(.35+.65*act);
+  vec2 org=fract(t*rate)<.5?iRect.xy:iRect.zw;
   // O desenho olha para a direita; espelha quando o rumo vai para a esquerda da tela.
-  vUv=vec2(iRect.x+(flip>0.?c.x+.5:.5-c.x)*iRect.z,iRect.y+c.y*iRect.w);
+  vUv=vec2(org.x+(flip>0.?c.x+.5:.5-c.x)*iSize.x,org.y+c.y*iSize.y);
+  vTone=iTone.rgb;
   vec4 mvPosition=viewMatrix*vec4(world,1.);
   gl_Position=projectionMatrix*mvPosition;
   #include <fog_vertex>
 }`;
 const fragmentShader = `
-uniform sampler2D map;uniform vec3 uTint;varying vec2 vUv;
+uniform sampler2D map;uniform vec3 uTint;varying vec2 vUv;varying vec3 vTone;
 #include <fog_pars_fragment>
-void main(){vec4 c=texture2D(map,vUv);if(c.a<.5)discard;gl_FragColor=vec4(c.rgb*uTint,1.);
+void main(){vec4 c=texture2D(map,vUv);if(c.a<.5)discard;gl_FragColor=vec4(c.rgb*uTint*vTone,1.);
 #include <colorspace_fragment>
 #include <fog_fragment>
 }`;
 
+const SENSE = { fly: 16, swim: 9 };
 function fauna(scene) {
   const creatures = spawnCreatures(),
     n = creatures.length,
+    rng = random(5150),
     quad = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0),
     g = new T.InstancedBufferGeometry();
   g.setIndex(quad.index);
   g.setAttribute("position", quad.attributes.position);
   g.instanceCount = n;
   const pos = new Float32Array(n * 3),
-    dir = new Float32Array(n * 2),
+    dir = new Float32Array(n * 3),
     rect = new Float32Array(n * 4),
+    size = new Float32Array(n * 2),
+    tone = new Float32Array(n * 4),
     shape = new Float32Array(n * 4);
   creatures.forEach((c, i) => {
-    const r = LIFE_ATLAS[c.name];
-    rect.set(r.slice(0, 4), i * 4);
-    shape.set([c.h * r[4], c.h, c.sp.anim, c.phase], i * 4);
+    const f = LIFE_FRAMES[c.name],
+      a = f.frames[0],
+      b = f.frames[1] ?? a;
+    rect.set([a[0], a[1], b[0], b[1]], i * 4);
+    size.set(f.size, i * 2);
+    tone.set([...c.tone, c.sp.rate * (0.85 + 0.3 * rng())], i * 4);
+    shape.set([c.h * f.aspect, c.h, c.sp.anim, c.phase], i * 4);
   });
   const iPos = new T.InstancedBufferAttribute(pos, 3),
-    iDir = new T.InstancedBufferAttribute(dir, 2);
+    iDir = new T.InstancedBufferAttribute(dir, 3);
   iPos.setUsage(T.DynamicDrawUsage);
   iDir.setUsage(T.DynamicDrawUsage);
   g.setAttribute("iPos", iPos);
   g.setAttribute("iDir", iDir);
   g.setAttribute("iRect", new T.InstancedBufferAttribute(rect, 4));
+  g.setAttribute("iSize", new T.InstancedBufferAttribute(size, 2));
+  g.setAttribute("iTone", new T.InstancedBufferAttribute(tone, 4));
   g.setAttribute("iShape", new T.InstancedBufferAttribute(shape, 4));
   const uniforms = T.UniformsUtils.merge([
     T.UniformsLib.fog,
@@ -239,6 +339,7 @@ function fauna(scene) {
     () => (mesh.visible = false),
   );
   tex.colorSpace = T.SRGBColorSpace;
+  // Pixel nítido de perto; mipmaps sem sangrar (há 4 px de margem por quadro).
   tex.magFilter = T.NearestFilter;
   tex.minFilter = T.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
@@ -249,67 +350,153 @@ function fauna(scene) {
     pos[i * 3] = c.x;
     pos[i * 3 + 1] = c.y;
     pos[i * 3 + 2] = c.z;
-    dir[i * 2] = Math.sin(c.heading);
-    dir[i * 2 + 1] = Math.cos(c.heading);
+    dir[i * 3] = Math.sin(c.heading);
+    dir[i * 3 + 1] = Math.cos(c.heading);
+    dir[i * 3 + 2] = c.activity;
   }
   creatures.forEach((c, i) => {
     if (c.sp.mode === "fly") c.y = c.alt;
     else if (c.sp.mode === "swim") c.y = c.alt;
     else c.y = H(c.x, c.z) + (c.alt || 0) - 0.04;
+    c.activity = c.sp.mode === "prop" ? 0 : 0.3;
     place(c, i);
   });
+  // Novo destino dentro do território (disco de raio c.radius).
+  function roam(c) {
+    const a = rng() * Math.PI * 2,
+      r = Math.sqrt(rng()) * c.radius;
+    c.tx = c.cx + Math.cos(a) * r;
+    c.tz = c.cz + Math.sin(a) * r;
+  }
+  const steer = (c, goal, dt, rate = 3) => {
+    let d = goal - c.heading;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    c.heading += d * Math.min(1, dt * rate);
+  };
   let clock = 0;
   return {
     creatures,
     mesh,
     uniforms,
-    update(dt, cam, reduced) {
+    update(dt, cam, reduced, player = cam) {
       if (!reduced) clock += dt;
       uniforms.uTime.value = clock;
       if (reduced || dt <= 0) return;
       dt = Math.min(dt, 0.1);
+      const who = player ?? cam;
       for (let i = 0; i < n; i++) {
         const c = creatures[i],
-          { mode } = c.sp;
+          { mode, react } = c.sp;
         if (mode === "prop") continue;
         // Só anima o entorno do jogador; o resto espera parado e barato.
         const far = (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2;
         if (far > (mode === "fly" ? 260 : 150) ** 2) continue;
-        const t = clock * 0.6 + c.phase;
-        c.heading +=
-          c.turn * (c.speed / c.radius) * dt * (0.7 + 0.5 * Math.sin(t * 0.37));
-        let nx = c.x + Math.sin(c.heading) * c.speed * dt,
-          nz = c.z + Math.cos(c.heading) * c.speed * dt;
-        // Coleira elástica: sempre volta ao território de origem.
-        const dx = nx - c.cx,
-          dz = nz - c.cz,
-          leash = Math.hypot(dx, dz);
-        if (leash > c.radius * 1.6) c.heading = Math.atan2(-dx, -dz);
+        const t = clock * 0.6 + c.phase,
+          px = who.x - c.x,
+          pz = who.z - c.z,
+          pd = Math.hypot(px, pz),
+          home = Math.hypot(c.x - c.cx, c.z - c.cz),
+          sense = SENSE[mode] ?? 9,
+          noticed =
+            pd < sense &&
+            Math.abs(who.y - c.y) < (mode === "fly" ? 12 : 4) &&
+            home < c.radius * 2.4;
+        let speed = 0,
+          goal = c.heading;
+        c.mood = "";
+        if (noticed && react) {
+          const toward = Math.atan2(px, pz),
+            away = toward + Math.PI;
+          c.mood = react;
+          if (react === "curious") {
+            goal = toward;
+            speed = pd > 3.2 ? c.speed * 1.1 : 0;
+          } else if (react === "chase") {
+            goal = toward;
+            speed = pd > 2.4 ? c.speed * 1.35 : 0;
+          } else if (react === "shy") {
+            goal = away;
+            speed = c.speed * (mode === "swim" ? 2.6 : 2.1);
+          } else if (react === "hide") {
+            speed = 0;
+          } else if (react === "scatter") {
+            goal = away;
+            speed = c.speed * 1.5;
+            c.lift = Math.min(14, c.lift + dt * 9);
+          }
+        } else if (mode === "wander" || mode === "hover") {
+          if (c.state === "idle") {
+            c.wait -= dt;
+            if (c.wait <= 0) {
+              roam(c);
+              c.state = "move";
+            }
+          } else {
+            const dx = c.tx - c.x,
+              dz = c.tz - c.z;
+            goal = Math.atan2(dx, dz);
+            speed = c.speed;
+            if (Math.hypot(dx, dz) < 0.7) {
+              c.state = "idle";
+              c.wait = 1.2 + rng() * 4;
+            }
+          }
+        } else if (mode === "patrol") {
+          // Ronda: segue um ponto que gira no anel de vigia.
+          c.ring = (c.ring ?? c.phase) + (c.turn * c.speed * dt) / c.radius;
+          const tx = c.cx + Math.cos(c.ring) * c.radius,
+            tz = c.cz + Math.sin(c.ring) * c.radius;
+          goal = Math.atan2(tx - c.x, tz - c.z);
+          speed = c.speed * (Math.hypot(tx - c.x, tz - c.z) > 1 ? 1.15 : 0.8);
+        } else {
+          // Nado e voo: círculos largos que respiram, com coleira elástica.
+          goal =
+            c.heading +
+            c.turn * (c.speed / c.radius) * (0.7 + 0.5 * Math.sin(t * 0.37));
+          speed = c.speed;
+          if (home > c.radius * 1.6) goal = Math.atan2(c.cx - c.x, c.cz - c.z);
+        }
+        if (mode !== "fly" || !noticed) c.lift = Math.max(0, c.lift - dt * 2);
+        // Coleira: quem se afastou demais do território volta para casa.
+        if (home > c.radius * 2.6) {
+          goal = Math.atan2(c.cx - c.x, c.cz - c.z);
+          speed = Math.max(speed, c.speed);
+        }
+        steer(c, goal, dt, mode === "fly" ? 1.6 : 4);
+        c.activity +=
+          ((speed > 0 ? 1 : 0.15) - c.activity) * Math.min(1, dt * 4);
+        if (c.name === "caracol" && Math.sin(t * 0.5) > 0.4) speed = 0;
+        let nx = c.x + Math.sin(c.heading) * speed * dt,
+          nz = c.z + Math.cos(c.heading) * speed * dt;
         if (mode === "fly") {
-          c.y = c.alt + Math.sin(t * 0.8) * 2.5;
+          c.y = c.alt + c.lift + Math.sin(t * 0.8) * 2.5;
           c.y = Math.max(c.y, H(nx, nz) + 8);
         } else if (mode === "swim") {
           const floor = H(nx, nz);
           if (floor > -1.6) {
             c.heading += Math.PI * 0.75;
+            place(c, i);
             continue;
           }
           c.y = Math.min(
             -0.55,
             Math.max(floor + 0.6, c.alt + Math.sin(t) * 0.4),
           );
-        } else {
+        } else if (speed > 0) {
           const ground = H(nx, nz);
           if (ground < 0.6 || blocked(nx, ground, nz, 0.5, 1.2)) {
             c.heading += Math.PI * (0.6 + 0.3 * c.turn);
+            c.state = "idle";
+            c.wait = 0.4;
+            place(c, i);
             continue;
           }
-          // O caracol para e retoma; o gomadinho dá corridinhas.
-          if (c.name === "caracol" && Math.sin(t * 0.5) > 0.4) continue;
           c.y = ground + (c.alt || 0) - 0.04;
         }
-        c.x = nx;
-        c.z = nz;
+        if (speed > 0 || mode === "fly" || mode === "swim") {
+          c.x = nx;
+          c.z = nz;
+        }
         place(c, i);
       }
       iPos.needsUpdate = true;
@@ -323,129 +510,231 @@ function fauna(scene) {
   };
 }
 
-// Climas: cor, tamanho (px a 10 m), deriva (m/s), rodopio, brilho, opacidade.
+// Climas: cor, tamanho (px a 10 m), deriva (m/s), rodopio, brilho, opacidade,
+// névoa (cor/perto/longe), zênite do céu, cor e intensidade da luz ambiente.
+// Regras de conforto: névoa nunca começa a menos de 28 m (fora d'água), cor
+// de névoa com luminância < 0,9 (sem estourar para branco) e opacidade das
+// partículas ≤ 0,8 — o clima se sente, mas não cega a câmera.
+const climate = (
+  color,
+  size,
+  drift,
+  swirl,
+  glow,
+  alpha,
+  fog,
+  near,
+  far,
+  sky,
+  light,
+  lux,
+) => ({
+  color,
+  size,
+  drift,
+  swirl,
+  glow,
+  alpha,
+  fog,
+  near,
+  far,
+  sky,
+  light,
+  lux,
+});
 export const CLIMATES = {
-  campo: {
-    color: "#fff6b0",
-    size: 26,
-    drift: [0.35, 0.12, 0.2],
-    swirl: 0.8,
-    glow: 0.6,
-    alpha: 0.55,
-    fog: "#c6e3da",
-    near: 150,
-    far: 520,
-  },
-  doce: {
-    color: "#ffd6ea",
-    size: 30,
-    drift: [0.15, -0.25, 0.1],
-    swirl: 0.6,
-    glow: 1,
-    alpha: 0.75,
-    fog: "#f2d9e3",
-    near: 120,
-    far: 470,
-  },
-  gelo: {
-    color: "#ffffff",
-    size: 34,
-    drift: [0.8, -2.2, 0.3],
-    swirl: 1.4,
-    glow: 0,
-    alpha: 0.9,
-    fog: "#dcecf3",
-    near: 70,
-    far: 360,
-  },
-  bosque: {
-    color: "#c9ff8a",
-    size: 22,
-    drift: [0.05, 0.08, 0.05],
-    swirl: 1.1,
-    glow: 1,
-    alpha: 0.8,
-    fog: "#9fb7a8",
-    near: 60,
-    far: 300,
-  },
-  brejo: {
-    color: "#d9ff9a",
-    size: 24,
-    drift: [0.05, 0.1, 0.04],
-    swirl: 1.3,
-    glow: 1,
-    alpha: 0.85,
-    fog: "#a7b9a0",
-    near: 45,
-    far: 260,
-  },
-  fogo: {
-    color: "#ff9a3c",
-    size: 26,
-    drift: [0.3, 1.6, 0.1],
-    swirl: 0.9,
-    glow: 1,
-    alpha: 0.9,
-    fog: "#d8ad98",
-    near: 70,
-    far: 330,
-  },
-  baldio: {
-    color: "#f0d6a0",
-    size: 24,
-    drift: [2.6, 0.1, 0.9],
-    swirl: 0.5,
-    glow: 0,
-    alpha: 0.5,
-    fog: "#e6d3ad",
-    near: 110,
-    far: 430,
-  },
-  geleca: {
-    color: "#9effc4",
-    size: 22,
-    drift: [0, 0.4, 0],
-    swirl: 1,
-    glow: 1,
-    alpha: 0.7,
-    fog: "#b5d6c4",
-    near: 90,
-    far: 400,
-  },
-  nuvem: {
-    color: "#ffffff",
-    size: 30,
-    drift: [1.4, 0, 0.6],
-    swirl: 0.4,
-    glow: 0,
-    alpha: 0.2,
-    fog: "#efe9f6",
-    near: 140,
-    far: 560,
-  },
-  mar: {
-    color: "#ffffff",
-    size: 14,
-    drift: [0.9, 0.15, 0.5],
-    swirl: 0.7,
-    glow: 0.3,
-    alpha: 0.25,
-    fog: "#c3e1dd",
-    near: 150,
-    far: 540,
-  },
-  fundo: {
-    color: "#d8fff8",
-    size: 18,
-    drift: [0.1, 1.2, 0.05],
-    swirl: 1.2,
-    glow: 0.4,
-    alpha: 0.7,
-    fog: "#579b9b",
-    near: 3,
-    far: 42,
-  },
+  // Planície: brisa lateral e pólen dourado sob sol aberto.
+  campo: climate(
+    "#fff2a0",
+    24,
+    [1.1, 0.12, 0.45],
+    1.1,
+    0.6,
+    0.6,
+    "#c6e3da",
+    150,
+    540,
+    "#529fc2",
+    "#fff9e6",
+    1,
+  ),
+  // Algodão Doce: flocos de açúcar rosados descendo devagar, céu rosado.
+  doce: climate(
+    "#ffc6e2",
+    30,
+    [0.25, -0.35, 0.15],
+    0.7,
+    1,
+    0.72,
+    "#efcfdc",
+    110,
+    470,
+    "#c486c9",
+    "#fff0f6",
+    1.02,
+  ),
+  // Gelado: nevasca inclinada, névoa azul-fria; luz clara porém contida.
+  gelo: climate(
+    "#ffffff",
+    38,
+    [1.6, -3.4, 0.6],
+    1.6,
+    0,
+    0.8,
+    "#c3d8e4",
+    48,
+    300,
+    "#7fa9cc",
+    "#e6f2ff",
+    0.96,
+  ),
+  // Floresta Negra: breu, névoa densa e vaga-lumes violeta.
+  bosque: climate(
+    "#c9a8ff",
+    20,
+    [0.05, 0.08, 0.05],
+    1.2,
+    1,
+    0.8,
+    "#55606b",
+    30,
+    210,
+    "#3a4d63",
+    "#a9b3c7",
+    0.7,
+  ),
+  // Pântano: neblina esverdeada rente ao chão e luzes de brejo.
+  brejo: climate(
+    "#d9ff9a",
+    24,
+    [0.05, 0.1, 0.04],
+    1.3,
+    1,
+    0.8,
+    "#7e9183",
+    34,
+    230,
+    "#5c7d78",
+    "#d3e3c8",
+    0.82,
+  ),
+  // Fogo: brasas subindo, fumaça alaranjada, luz quente e mais baixa.
+  fogo: climate(
+    "#ff8a2a",
+    24,
+    [0.4, 2.4, 0.15],
+    1.1,
+    1,
+    0.8,
+    "#b27a62",
+    50,
+    290,
+    "#8a4d48",
+    "#ffc9a0",
+    0.9,
+  ),
+  // Baldias: poeira soprada de lado, ar seco e sépia.
+  baldio: climate(
+    "#e8c890",
+    26,
+    [3.4, 0.15, 1.2],
+    0.5,
+    0,
+    0.55,
+    "#dcc49a",
+    95,
+    420,
+    "#7aa6c4",
+    "#fff1d6",
+    1.04,
+  ),
+  // Rocha Vermelha: poeira avermelhada em redemoinho no desfiladeiro.
+  rocha: climate(
+    "#f0a080",
+    22,
+    [1.8, 0.3, -0.6],
+    1.4,
+    0,
+    0.5,
+    "#d3a896",
+    80,
+    400,
+    "#6f98bf",
+    "#ffe2d2",
+    0.98,
+  ),
+  // Grutas de Geleca: bolhas verdes subindo.
+  geleca: climate(
+    "#9effc4",
+    22,
+    [0, 0.6, 0],
+    1,
+    1,
+    0.7,
+    "#a6c9b5",
+    80,
+    380,
+    "#5a9aa6",
+    "#e0ffe8",
+    0.95,
+  ),
+  // Ilhas Brilhantes: faíscas de cristal cintilando.
+  brilho: climate(
+    "#e6c8ff",
+    20,
+    [0.3, 0.2, 0.2],
+    1.6,
+    1,
+    0.75,
+    "#c9d5ef",
+    120,
+    520,
+    "#6f8ed6",
+    "#f3ecff",
+    1.03,
+  ),
+  nuvem: climate(
+    "#ffffff",
+    30,
+    [1.4, 0, 0.6],
+    0.4,
+    0,
+    0.22,
+    "#e2dcef",
+    140,
+    560,
+    "#8fb0e0",
+    "#fffaf2",
+    1.04,
+  ),
+  mar: climate(
+    "#ffffff",
+    14,
+    [1.2, 0.15, 0.6],
+    0.7,
+    0.3,
+    0.25,
+    "#c3e1dd",
+    150,
+    540,
+    "#4f9cc4",
+    "#fff9e6",
+    1,
+  ),
+  fundo: climate(
+    "#d8fff8",
+    18,
+    [0.1, 1.2, 0.05],
+    1.2,
+    0.4,
+    0.7,
+    "#579b9b",
+    3,
+    42,
+    "#2f6f7a",
+    "#bfe9e6",
+    0.85,
+  ),
 };
 const REGION_CLIMATE = {
   "Terras Gramadas": "campo",
@@ -455,6 +744,7 @@ const REGION_CLIMATE = {
   "Reino de Fogo": "fogo",
   "Terras Baldias": "baldio",
   "Baía dos Ladrões": "baldio",
+  "Passagem da Rocha Vermelha": "rocha",
   "Grutas de Geleca": "geleca",
   "Floresta de Algodão Doce": "doce",
   "Cordilheira Gelada": "gelo",
@@ -463,6 +753,7 @@ const REGION_CLIMATE = {
   "Recifes de Ooo": "fundo",
   "Ilha do Templo": "mar",
   "Ilha do Vapor": "mar",
+  "Ilhas Brilhantes": "brilho",
 };
 export function climateAt(x, y, z, underwater = false) {
   if (underwater) return "fundo";
@@ -472,7 +763,7 @@ export function climateAt(x, y, z, underwater = false) {
 
 const BOX_SIZE = { x: 76, y: 44, z: 76 };
 function weather(scene) {
-  const N = 760,
+  const N = 900,
     BOX = new T.Vector3(76, 44, 76),
     rng = random(9090),
     seed = new Float32Array(N * 4);
@@ -575,6 +866,8 @@ export function createLife(scene) {
     fogColor = new T.Color(CLIMATES.campo.fog),
     target = new T.Color(),
     tint = new T.Color(),
+    skyTone = new T.Color(CLIMATES.campo.sky),
+    lightTone = new T.Color(CLIMATES.campo.light),
     size = new T.Vector2(),
     drift = new T.Vector3();
   let id = "campo",
@@ -593,8 +886,11 @@ export function createLife(scene) {
       return id;
     },
     fogColor,
+    skyTone,
+    lightTone,
     current,
-    update(time, reduced) {
+    update(time, reduced, player) {
+      this.player = player;
       this.reduced = reduced;
       const dt =
         lastTime == null ? 0 : Math.max(0, Math.min(0.2, time - lastTime));
@@ -621,8 +917,10 @@ export function createLife(scene) {
       fogColor.lerp(target, k);
       current.near += (goal.near - current.near) * k;
       current.far += (goal.far - current.far) * k;
-      for (const key of ["size", "swirl", "glow", "alpha"])
+      for (const key of ["size", "swirl", "glow", "alpha", "lux"])
         current[key] += (goal[key] - current[key]) * k;
+      skyTone.lerp(target.set(goal.sky), k);
+      lightTone.lerp(target.set(goal.light), k);
       const u = air.uniforms;
       u.uColor.value.lerp(target.set(goal.color), k);
       u.uDrift.value.lerp(drift.fromArray(goal.drift), k);
@@ -635,7 +933,8 @@ export function createLife(scene) {
         for (const a of ["x", "y", "z"]) u.uOffset.value[a] %= BOX_SIZE[a] * 20;
       }
       u.uGlow.value = current.glow;
-      u.uAlpha.value = current.alpha;
+      // Movimento reduzido: partículas paradas e mais discretas.
+      u.uAlpha.value = current.alpha * (this.reduced ? 0.55 : 1);
       u.uCam.value.copy(p);
       viewHeight = renderer?.domElement?.height ?? viewHeight;
       u.uScale.value = smoke.uniforms.uScale.value =
@@ -651,7 +950,7 @@ export function createLife(scene) {
               : "#ffffff",
       );
       animals.uniforms.uTint.value.lerp(tint, k);
-      animals.update(dt, p, this.reduced);
+      animals.update(dt, p, this.reduced, this.player);
       return current;
     },
     dispose() {
@@ -667,4 +966,3 @@ export function lifeCensus() {
   for (const c of spawnCreatures()) out[c.name] = (out[c.name] ?? 0) + 1;
   return out;
 }
-void ISLANDS;

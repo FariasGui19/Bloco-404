@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as T from "../js/vendor/three.module.js";
 
 import { SpatialController } from "../js/dimension/controller.js";
 import { LIMIAR_SPACE } from "../js/dimension/sector-data.js";
 import { SPATIAL_SECTORS } from "../js/dimension/sector-registry.js";
 import { RUPTURE_ID } from "../js/dimension/rupture.js";
 import { OOO } from "../js/dimension/sectors/ooo.js";
+import { createDoors } from "../js/dimension/sectors/ooo/doors.js";
+import { model as oooModel } from "../js/dimension/sectors/ooo/space.js";
 import {
   SHORE,
   POIS,
@@ -258,4 +261,32 @@ test("selos em qualquer ordem e rumo selecionável só nesta visita", () => {
   assert(nav.record(s.progress, ctrl()).complete);
   assert.deepEqual(s, copy);
   assert.equal(OOO.navigation().progress.lit, 0);
+});
+
+test("acessos externos: 15 entradas livres, sinalizadas e acionáveis", () => {
+  const scene = new T.Scene(),
+    doors = createDoors(scene, oooModel.entrances);
+  assert(doors.list.length >= 15, `${doors.list.length} entradas`);
+  for (const e of oooModel.entrances) {
+    // Nascem desbloqueadas e identificáveis no próprio ponto.
+    const g = space.groundAt(e.x, e.z, e.y + 1);
+    assert(!space.blocked(e.x, g + 0.02, e.z), `${e.id} bloqueada`);
+    assert.equal(doors.near({ x: e.x, z: e.z, y: e.y }), e, e.id);
+    assert.match(doors.prompt(e), /^E · /);
+  }
+  // Escada da Casa na Árvore teletransporta ao varanda com chão firme.
+  const escada = oooModel.entrances.find((e) => e.lift),
+    c = { x: escada.x, z: escada.z, y: escada.y, vy: 9, grounded: false };
+  assert.match(doors.use(escada, c), new RegExp(escada.name.split(" ")[0]));
+  assert(c.grounded && c.vy === 0 && c.y === space.groundAt(c.x, c.z, c.y));
+  // Folha de porta abre perto (suave) e o faróis e folhas ficam na cena.
+  const porta = oooModel.entrances.find((e) => e.door);
+  const operador = { x: porta.x, z: porta.z, y: porta.y };
+  for (let i = 0; i < 40; i++) doors.update(operador, i / 60, false);
+  assert(doors.isOpen(porta.id));
+  assert(
+    scene.children.some((m) => m.name === "ooo-portas") &&
+      scene.children.some((m) => m.name === "ooo-farois"),
+  );
+  doors.dispose();
 });

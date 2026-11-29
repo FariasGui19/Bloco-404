@@ -19,7 +19,7 @@ function templates() {
     d = [-0.5, -0.5, -0.5],
     e = [0.5, -0.5, -0.5],
     f = [0, 0.5, -0.5];
-  const puff = new T.SphereGeometry(0.5, 9, 6),
+  const puff = new T.SphereGeometry(0.5, 6, 4),
     faces = [],
     apex = [0.16, 0.5, -0.06],
     middle = [],
@@ -46,12 +46,12 @@ function templates() {
   return {
     crag: facets(faces),
     stone: new T.IcosahedronGeometry(0.55, 0),
-    crown: new T.SphereGeometry(0.5, 7, 4),
+    crown: new T.SphereGeometry(0.5, 6, 3),
     bud: new T.IcosahedronGeometry(0.5, 0),
     stem: new T.CylinderGeometry(0.45, 0.5, 1, 5, 1, true),
     box: new T.BoxGeometry(),
-    drum: new T.CylinderGeometry(0.5, 0.5, 1, 12),
-    bark: new T.CylinderGeometry(0.4, 0.5, 1, 12),
+    drum: new T.CylinderGeometry(0.5, 0.5, 1, 9),
+    bark: new T.CylinderGeometry(0.4, 0.5, 1, 9),
     taper: new T.CylinderGeometry(0.34, 0.5, 1, 8),
     cone: new T.ConeGeometry(0.5, 1, 8),
     puff,
@@ -93,7 +93,7 @@ function templates() {
 // Um buffer estático por célula/material, não um Mesh por flor, telha ou janela.
 function bake(list, shapes, uvs) {
   const shape = (p) =>
-    p.kind === "puff" && Math.hypot(p.x, p.z) > 310
+    p.kind === "puff" && Math.hypot(p.x, p.z) > HALF * 1.12
       ? shapes.crown
       : p.kind === "puff" && p.w < 1.1
         ? shapes.bud
@@ -278,7 +278,7 @@ export function scenery(scene, chunks, model) {
   const proxies = [],
     pg = {
       box: new T.BoxGeometry(),
-      ellipse: new T.CylinderGeometry(0.5, 0.5, 1, 20),
+      ellipse: new T.CylinderGeometry(0.5, 0.5, 1, 10),
     },
     pm = new T.MeshBasicMaterial({ side: T.DoubleSide });
   for (const b of model.solids) {

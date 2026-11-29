@@ -7,11 +7,16 @@ import {
   VOLCANOES,
   TEMPLE,
   STEAM,
+  SHINY,
   PLAN,
   P,
+  PEAKS,
+  LAVA,
+  RED_ROCK,
   STREAMS,
   ROUTES,
   random,
+  routeDistance,
   terrainHeight as H,
 } from "./geography.js";
 export function makeModel() {
@@ -20,6 +25,7 @@ export function makeModel() {
     flowers = [],
     shadows = [],
     distant = [],
+    entrances = [],
     rng = random(404001),
     pi = Math.PI,
     tau = pi * 2;
@@ -39,8 +45,24 @@ export function makeModel() {
   function grown(k, ax, ay, az, build) {
     const p0 = pieces.length,
       s0 = solids.length,
-      h0 = shadows.length;
+      h0 = shadows.length,
+      e0 = entrances.length;
     build();
+    const move = (o) => {
+      o.x = ax + (o.x - ax) * k;
+      o.y = ay + (o.y - ay) * k;
+      o.z = az + (o.z - az) * k;
+    };
+    for (let i = e0; i < entrances.length; i++) {
+      const e = entrances[i];
+      move(e);
+      if (e.door) {
+        move(e.door);
+        e.door.w *= k;
+        e.door.h *= k;
+      }
+      if (e.lift) move(e.lift);
+    }
     for (let i = p0; i < pieces.length; i++) {
       const p = pieces[i];
       p.x = ax + (p.x - ax) * k;
@@ -122,10 +144,130 @@ export function makeModel() {
     ball(x, y + h + 0.09, z, 0.31, 0.31, 0.31, "#ffda82");
     add("flag", x + 1, y + h - 0.45, z, 2, 0.95, 0.09, color);
   }
+  // Acesso externo: moldura, degrau e lanternas são volumes estáticos; a folha
+  // da porta e o farol de sinalização são animados por doors.js. `face` é o
+  // rumo da normal para FORA da fachada; (x, y, z) é a base do vão.
+  function entrance(id, name, kind, x, y, z, face, w, h, opts = {}) {
+    const nx = Math.sin(face),
+      nz = Math.cos(face),
+      tx = Math.cos(face),
+      tz = -Math.sin(face),
+      frame = opts.frame ?? "#5d4038",
+      trim = opts.trim ?? "#ffd77a";
+    if (kind === "porta") {
+      for (const s of [-1, 1])
+        box(
+          x + tx * s * (w / 2 + 0.14),
+          y + h / 2 + 0.05,
+          z + tz * s * (w / 2 + 0.14),
+          0.28,
+          h + 0.1,
+          0.34,
+          frame,
+          0,
+          face,
+        );
+      box(x, y + h + 0.2, z, w + 0.6, 0.32, 0.38, frame, 0, face);
+      box(x, y + h + 0.42, z, w * 0.55, 0.14, 0.4, trim, 0, face);
+      // Vão escuro atrás da folha: lê como porta mesmo aberta.
+      box(
+        x - nx * 0.06,
+        y + h / 2,
+        z - nz * 0.06,
+        w,
+        h,
+        0.06,
+        "#2a1d24",
+        0,
+        face,
+      );
+    }
+    if (kind === "caverna") {
+      // Boca escura semienterrada, emoldurada por blocos de rocha.
+      ball(
+        x - nx * 0.4,
+        y + h * 0.42,
+        z - nz * 0.4,
+        w,
+        h * 1.1,
+        1.2,
+        "#1d1520",
+        0,
+        face,
+      );
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 6) * pi,
+          r = w * 0.62;
+        rock(
+          x + tx * Math.cos(a) * r + nx * 0.25,
+          y + Math.sin(a) * h * 0.78 + 0.2,
+          z + tz * Math.cos(a) * r + nz * 0.25,
+          1.5 + (i % 2) * 0.5,
+          1.4,
+          1.2,
+          opts.frame ?? "#6b5a52",
+          0.2 * (i - 3),
+          face,
+        );
+      }
+    }
+    if (kind === "portal")
+      for (const s of [-1, 1]) {
+        const px = x + tx * s * (w / 2 + 0.5),
+          pz = z + tz * s * (w / 2 + 0.5);
+        add("taper", px, y + h / 2, pz, 1, h, 1, frame, 0, face);
+        ball(px, y + h + 0.4, pz, 0.8, 0.8, 0.8, trim);
+      }
+    if (kind === "portal")
+      box(x, y + h + 0.1, z, w + 2, 0.6, 0.7, frame, 0, face);
+    if (kind !== "escada")
+      box(
+        x + nx * 0.55,
+        y + 0.06,
+        z + nz * 0.55,
+        w + 0.9,
+        0.14,
+        1.1,
+        opts.step ?? "#a18a72",
+        0,
+        face,
+      );
+    for (const s of kind === "escada" ? [] : [-1, 1]) {
+      const lx = x + tx * s * (w / 2 + 0.55) + nx * 0.3,
+        lz = z + tz * s * (w / 2 + 0.55) + nz * 0.3;
+      cyl(lx, y + h * 0.78, lz, 0.1, 0.5, 0.1, "#3c3134");
+      ball(lx, y + h * 0.78 + 0.32, lz, 0.32, 0.38, 0.32, trim);
+    }
+    const out = opts.out ?? 1.5;
+    entrances.push({
+      id,
+      name,
+      kind,
+      note: opts.note ?? "interior em preparo",
+      color: opts.color ?? trim,
+      x: x + nx * out,
+      y: opts.standY ?? y,
+      z: z + nz * out,
+      face,
+      door:
+        kind === "porta"
+          ? {
+              x,
+              y,
+              z,
+              w,
+              h,
+              yaw: face,
+              color: opts.leaf ?? "#8b5a3c",
+            }
+          : null,
+      lift: opts.lift ?? null,
+    });
+  }
   function treehouse() {
     const [x, z] = P(-8, -1),
       y = H(x, z);
-    grown(1.4, x, y, z, () => treehouseCore(x, y, z));
+    grown(1.6, x, y, z, () => treehouseCore(x, y, z));
     treehouseYard(x, y, z);
   }
   function treehouseCore(x, y, z) {
@@ -133,7 +275,8 @@ export function makeModel() {
     add("bark", x, y + 5.8, z, 6.8, 12.8, 6.2, "#fff2cd", -0.08);
     body(x, y - 1, z, 5.6, 12, 5, "ellipse");
     for (let i = 0; i < 7; i++) {
-      const a = (i * tau) / 7;
+      // Raízes desviam da porta do tronco (rumo sul, +Z).
+      const a = (i * tau) / 7 + 0.25;
       pole(
         [x + Math.cos(a) * 0.95, y + 3.4, z + Math.sin(a) * 0.95],
         [x + Math.cos(a) * 4.9, y - 0.9, z + Math.sin(a) * 4.9],
@@ -189,9 +332,82 @@ export function makeModel() {
         0.19,
         "#d7ac72",
       );
-    ball(x - 0.4, y + 1.5, z + 2.96, 2.1, 3.1, 0.36, "#533d36");
-    ball(x - 0.4, y + 1.4, z + 3.13, 1.53, 2.6, 0.17, "#be824b");
-    ball(x + 0.06, y + 1.34, z + 3.25, 0.18, 0.18, 0.14, "#ffe18a");
+    // Acessos externos: porta do tronco, escada de corda até a varanda (com
+    // piso e guarda-corpo sólidos), porta da cabana e descida pela escada.
+    entrance(
+      "casa.tronco",
+      "Porta do tronco",
+      "porta",
+      x - 0.4,
+      y + 0.02,
+      z + 3.05,
+      0,
+      1.25,
+      2.1,
+      {
+        leaf: "#be824b",
+        frame: "#533d36",
+        out: 1.25,
+        color: "#f8d275",
+        note: "a toca do tronco ainda está sendo arrumada",
+      },
+    );
+    entrance(
+      "casa.escada",
+      "Escada da varanda",
+      "escada",
+      x + 4.08,
+      y,
+      z + 4.7,
+      0,
+      1.2,
+      0,
+      {
+        out: 0.6,
+        color: "#ffe9a8",
+        lift: { x: x + 2.0, y: y + 7.81, z: z + 3.35 },
+        note: "subida até a varanda",
+      },
+    );
+    entrance(
+      "casa.cabana",
+      "Porta da cabana",
+      "porta",
+      x + 2.2,
+      y + 7.81,
+      z + 2.8,
+      0,
+      0.96,
+      2.05,
+      {
+        leaf: "#a8693f",
+        frame: "#654247",
+        out: 0.72,
+        standY: y + 7.81,
+        color: "#ffcf62",
+        note: "a cabana guarda o mapa do tesouro — interior em preparo",
+      },
+    );
+    entrance(
+      "casa.descida",
+      "Descer a escada",
+      "escada",
+      x + 4.25,
+      y + 7.81,
+      z + 3.4,
+      0,
+      1,
+      0,
+      {
+        out: 0,
+        standY: y + 7.81,
+        color: "#ffe9a8",
+        lift: { x: x + 4.1, y: 0, z: z + 6.4, ground: true },
+        note: "de volta ao quintal",
+      },
+    );
+    body(x + 1.05, y + 7.49, z + 2.4, 7.4, 0.32, 3.2);
+    body(x + 0.55, y + 7.81, z + 3.95, 6.4, 1.1, 0.2);
     pennant(x + 2.6, y + 13.2, z + 1, 2.1, "#f28c42");
     for (let i = 0; i < 6; i++)
       box(
@@ -244,7 +460,7 @@ export function makeModel() {
   }
   function treehouseYard(x, y, z) {
     // Horta, paliçada e toldo listrado tornam a escala legível já na chegada.
-    const k = 1.4;
+    const k = 1.6;
     for (let i = 0; i < 12; i++) {
       const X = x - 6.8 * k + i * 0.81,
         Z = z + 5.2 * k,
@@ -465,111 +681,285 @@ export function makeModel() {
         pole([X, Y + 3, Z], [X - s * 0.9, Y + 3.7, Z], 0.32, "#fff4f0");
         ball(X - s * 0.9, Y + 3.5, Z, 0.36, 0.5, 0.36, "#e8445e");
       }
+    // Arco do Portão Sul: faixa de bala listrada entre os pilares de glacê,
+    // placa de boas-vindas e portão de grade erguido (o vão fica livre).
+    {
+      const Z = z + rz,
+        Y = H(x, Z);
+      for (let i = 0; i < 9; i++) {
+        const t = i / 8,
+          a = t * pi;
+        box(
+          x - Math.cos(a) * 4.3,
+          Y + 6.6 + Math.sin(a) * 2.2,
+          Z,
+          1.2,
+          0.7,
+          1.1,
+          i % 2 ? "#ff6f91" : "#fff4f0",
+          pi / 2 - a,
+        );
+      }
+      box(x, Y + 7.1, Z + 0.7, 3.8, 1.1, 0.2, "#fff0cf");
+      box(x, Y + 7.1, Z + 0.82, 3.2, 0.62, 0.08, "#d74e83");
+      for (let i = 0; i < 6; i++)
+        cyl(x - 2.5 + i, Y + 5.95, Z - 0.3, 0.16, 1.3, 0.16, "#ffd66c");
+      box(x, Y + 5.3, Z - 0.3, 5.6, 0.22, 0.22, "#ffd66c");
+      entrance(
+        "doce.portao",
+        "Portão Sul do Reino Doce",
+        "arco",
+        x,
+        Y,
+        Z,
+        0,
+        5.6,
+        6,
+        {
+          trim: "#ff9cc8",
+          step: "#f3c6d2",
+          color: "#ff8fbf",
+          out: 3.2,
+          note: "Bem-vindo ao Reino Doce! A praça está aberta",
+        },
+      );
+      // Escadaria de glacê do pátio até a soleira: degraus baixos (≤ 0,1 m)
+      // que o passo normal sobe sem pular.
+      const foot = H(x, z + 6),
+        n = Math.max(1, Math.ceil((y - foot) / 0.1));
+      let topStep = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const top = y - ((y - foot) * (i + 1)) / (n + 1) + 0.04,
+          Z = z + 0.95 + i * 0.32,
+          ground = H(x, Z);
+        if (top < ground + 0.05) break;
+        if (i === 0) {
+          // O degrau da soleira é mais largo: fica acima dos vizinhos num
+          // raio de passo, então o ponto de interação não nasce bloqueado.
+          topStep = top;
+          box(
+            x,
+            (top + ground) / 2 - 0.2,
+            Z,
+            3.6,
+            top - ground + 0.4,
+            1.15,
+            i % 2 ? "#ffb5be" : "#fff0cf",
+          );
+          body(x, ground - 0.4, Z, 3.6, top - ground + 0.4, 1.15);
+          continue;
+        }
+        box(
+          x,
+          (top + ground) / 2 - 0.2,
+          Z,
+          3.6,
+          top - ground + 0.4,
+          0.34,
+          i % 2 ? "#ffb5be" : "#fff0cf",
+        );
+        body(x, ground - 0.4, Z, 3.6, top - ground + 0.4, 0.34);
+      }
+      // Porta do castelo, na face sul da torre-mestra; o operador interage
+      // em pé no degrau da soleira.
+      entrance(
+        "doce.castelo",
+        "Portas do Castelo Doce",
+        "porta",
+        x,
+        y,
+        z - 0.25,
+        0,
+        2.6,
+        4,
+        {
+          leaf: "#f06b98",
+          frame: "#b84576",
+          trim: "#ffd66c",
+          step: "#fff0cf",
+          color: "#ff9cc8",
+          out: 1.2,
+          standY: topStep + 0.03,
+          note: "a princesa Jujuba está no laboratório — salão em preparo",
+        },
+      );
+    }
   }
   function ice() {
     const { x, z } = ICE,
       y = H(x, z);
-    for (const [dx, dz, w, h] of [
-      [-37, 0, 15, 15],
-      [-25, -4, 17, 21],
-      [-16, -8, 13, 24],
-      [13, -9, 15, 23],
-      [26, -6, 14, 19],
-      [42, -5, 18, 22],
-      [56, 1, 14, 16],
-      [-48, 6, 12, 13],
-      [68, 6, 12, 12],
-      [4, -16, 16, 27],
-    ]) {
-      const X = x + dx * PLAN,
-        Z = z + dz * PLAN,
+    // Picos: o relevo É a montanha; aqui só calotas facetadas, agulhas de
+    // cristal e línguas de geleira, todas enterradas no chão (sem bases soltas).
+    for (const [pu, pv, r, h] of PEAKS) {
+      const X = pu * PLAN,
+        Z = pv * PLAN,
         Y = H(X, Z),
-        W = w * 1.45,
-        Hh = h * 1.45;
+        R = r * PLAN,
+        cap = 6 + h * 0.16;
       add(
         "crag",
         X,
-        Y + Hh * 0.38,
+        Y + cap * 0.18,
         Z,
-        W * 1.52,
-        Hh * 1.4,
-        W * 1.15,
-        "#74b5d2",
-        dx * 0.002,
-        dx * 0.09,
+        R * 0.3,
+        cap,
+        R * 0.26,
+        "#f4fcff",
+        0.03,
+        pu * 0.37,
       );
       add(
         "crag",
-        X + Math.cos(dx * 0.09) * W * 0.095,
-        Y + Hh * 0.81,
-        Z - Math.sin(dx * 0.09) * W * 0.095,
-        W * 0.77,
-        Hh * 0.67,
-        W * 0.59,
-        "#eaf9fa",
-        dx * 0.002,
-        dx * 0.09,
+        X + R * 0.07,
+        Y - cap * 0.2,
+        Z + R * 0.05,
+        R * 0.42,
+        cap * 0.8,
+        R * 0.34,
+        "#d3eef6",
+        -0.04,
+        pu * 0.37 + 1.4,
       );
-      for (const side of [-1, 1])
+      for (let i = 0; i < 5; i++) {
+        const a = (i * tau) / 5 + pu * 0.31,
+          d = R * (0.3 + 0.09 * i),
+          cx = X + Math.cos(a) * d,
+          cz = Z + Math.sin(a) * d;
+        if (routeDistance(cx, cz) < 9 || Math.hypot(cx - x, cz - z) < 40)
+          continue;
+        const ch = 6 + (i % 3) * 3.2,
+          cy = H(cx, cz);
         add(
           "crag",
-          X + side * W * 0.48,
-          Y + Hh * 0.22,
-          Z + W * 0.17,
-          W * 0.65,
-          Hh * (side < 0 ? 0.83 : 0.68),
-          W * 0.55,
-          side < 0 ? "#b8e6ec" : "#8acddf",
-          side * 0.12,
-          0.2 * dx,
+          cx,
+          cy + ch * 0.32,
+          cz,
+          2.3 + (i % 2),
+          ch,
+          2,
+          i % 2 ? "#8fdcef" : "#c6f2fb",
+          0.1 * (i - 2),
+          a,
         );
-      body(X, Y - 0.3, Z, W * 0.44, Hh * 0.74, W * 0.42, "ellipse");
-      // Língua de geleira descendo a encosta sul de cada pico.
-      add(
-        "rock",
-        X + 2,
-        H(X + 2, Z + W * 0.9) + 0.4,
-        Z + W * 0.9,
-        W * 0.7,
-        1.6,
-        W * 1.1,
-        "#e3f6fb",
-        0.05,
-        dx * 0.05,
+        add(
+          "crag",
+          cx + 1.4,
+          cy + ch * 0.18,
+          cz + 0.6,
+          1.4,
+          ch * 0.62,
+          1.2,
+          "#e9fbff",
+          -0.12,
+          a + 1,
+        );
+      }
+      // Língua de geleira descendo a encosta sul, rente ao chão.
+      for (let k = 1; k <= 3; k++) {
+        const gx = X + Math.sin(pu) * 2,
+          gz = Z + R * (0.25 + k * 0.17);
+        if (routeDistance(gx, gz) < 7) continue;
+        add(
+          "rock",
+          gx,
+          H(gx, gz) + 0.15,
+          gz,
+          R * (0.32 - k * 0.05),
+          1.1,
+          R * 0.22,
+          k % 2 ? "#e2f5fb" : "#cdeaf3",
+          0.04,
+          pu * 0.2,
+        );
+      }
+    }
+    grown(1.5, x, y, z, () => {
+      for (const [dx, dz, w, h] of [
+        [0, 0, 6, 13],
+        [-4.2, 0.8, 3.1, 7],
+        [4.2, 0.8, 3.1, 8.2],
+        [-2.6, -4, 2.6, 11],
+        [2.6, -4, 2.6, 10],
+        [-6.8, -2.2, 2, 6],
+        [6.8, -2.2, 2, 6.6],
+      ]) {
+        const k = 1.5,
+          X = x + dx * k,
+          Z = z + dz * k,
+          W = w * k,
+          Hh = h * k;
+        add("taper", X, y + Hh / 2, Z, W, Hh, W, "#97dded");
+        // Anéis de gelo translúcido e coroa de agulhas em cada torre.
+        cyl(X, y + Hh * 0.55, Z, W * 0.86, 0.35, W * 0.86, "#d6f6ff");
+        cone(X, y + Hh + W * 0.68, Z, W * 1.16, W * 1.4, W * 1.16, "#4fa7d3");
+        cone(X, y + Hh + W * 1.45, Z, W * 0.3, W * 0.9, W * 0.3, "#e8fbff");
+        windowPane(X, y + Hh * 0.63, Z + W * 0.4, W * 0.28, Hh * 0.24);
+        body(X, y - 0.4, Z, W * 0.86, Hh + 0.45, W * 0.86, "ellipse");
+      }
+      rock(x, y + 24, z, 3.6, 7.6, 3.6, "#d8f8ff");
+      // Escadaria de gelo e arco do portão principal (sul).
+      for (let i = 0; i < 5; i++)
+        box(
+          x,
+          y + 0.08 + i * 0.05,
+          z + 5.2 + i * 0.6,
+          4.4 - i * 0.2,
+          0.18,
+          0.62,
+          i % 2 ? "#cfeff8" : "#b7e5f2",
+        );
+      for (const sd of [-1, 1]) {
+        add(
+          "crag",
+          x + sd * 2.6,
+          y + 2.2,
+          z + 5.4,
+          1.2,
+          4.6,
+          1.1,
+          "#bdeefa",
+          sd * 0.12,
+          sd,
+        );
+        ball(x + sd * 2.6, y + 4.6, z + 5.4, 0.7, 0.7, 0.7, "#7fe2ff");
+      }
+      box(x, y + 4.5, z + 4.9, 5.6, 0.5, 0.6, "#a8e3f2");
+      entrance(
+        "gelo.castelo",
+        "Portão do Castelo de Gelo",
+        "porta",
+        x,
+        y,
+        z + 4.45,
+        0,
+        2.2,
+        3.6,
+        {
+          leaf: "#7fc6e3",
+          frame: "#4b8fb3",
+          trim: "#e8fbff",
+          step: "#cfeff8",
+          color: "#aee7ff",
+          out: 1.6,
+          note: "as salas congeladas do rei ainda não abriram",
+        },
       );
-    }
-    for (const [dx, dz, w, h] of [
-      [0, 0, 6, 13],
-      [-4.2, 0.8, 3.1, 7],
-      [4.2, 0.8, 3.1, 8.2],
-      [-2.6, -4, 2.6, 11],
-      [2.6, -4, 2.6, 10],
-    ]) {
-      const k = 1.5,
-        X = x + dx * k,
-        Z = z + dz * k,
-        W = w * k,
-        Hh = h * k;
-      add("taper", X, y + Hh / 2, Z, W, Hh, W, "#97dded");
-      cone(X, y + Hh + W * 0.68, Z, W * 1.16, W * 1.4, W * 1.16, "#4fa7d3");
-      windowPane(X, y + Hh * 0.63, Z + W * 0.4, W * 0.28, Hh * 0.24);
-      body(X, y - 0.4, Z, W * 0.86, Hh + 0.45, W * 0.86, "ellipse");
-    }
-    rock(x, y + 24, z, 3.6, 7.6, 3.6, "#d8f8ff");
-    // Coroa de espigões de gelo ao redor do castelo.
-    for (let i = 0; i < 14; i++) {
-      const a = (i * tau) / 14,
-        X = x + Math.cos(a) * 15,
-        Z = z - 3 + Math.sin(a) * 11;
-      if (Math.sin(a) > 0.55) continue; // abertura para o colo e a trilha
+    });
+    // Coroa de espigões de gelo ao redor do castelo, assentada no relevo.
+    for (let i = 0; i < 18; i++) {
+      const a = (i * tau) / 18,
+        X = x + Math.cos(a) * 23,
+        Z = z - 4 + Math.sin(a) * 17;
+      if (Math.sin(a) > 0.5) continue; // abertura para o colo e a trilha
+      const h = 6.5 + (i % 3) * 2.2;
       add(
         "crag",
         X,
-        H(X, Z) + 1.6,
+        H(X, Z) + h * 0.3,
         Z,
-        1.6,
-        4.4 + (i % 3) * 1.4,
-        1.4,
+        2.4,
+        h,
+        2.1,
         i % 2 ? "#bff0f7" : "#8fd3e6",
         0.1,
         a,
@@ -714,9 +1104,37 @@ export function makeModel() {
         W = w * k,
         Hh = h * k;
       add("taper", X, y + Hh / 2, Z, W, Hh, W, "#623c4b");
+      // Veios de magma escorrendo pelas paredes de basalto.
+      for (const t of [0.3, 0.62])
+        cyl(X, y + Hh * t, Z, W * 0.9, 0.22, W * 0.9, "#ff7a2a");
       cone(X, y + Hh + 2.6, Z, W * 0.93, 5.8, W * 0.93, "#cc5033");
       cone(X + 0.4, y + Hh + 5, Z, 2.2, 4.5, 2.2, "#ffb334", -0.16);
       body(X, y - 0.5, Z, W * 0.86, Hh + 0.5, W * 0.86, "ellipse");
+    }
+    entrance(
+      "fogo.fortaleza",
+      "Portão da Fortaleza de Fogo",
+      "porta",
+      x,
+      y,
+      z + 3.68,
+      0,
+      2.4,
+      3.4,
+      {
+        leaf: "#3a2026",
+        frame: "#2b1a20",
+        trim: "#ff9a3a",
+        step: "#4b2f3b",
+        color: "#ff7a2a",
+        out: 1.8,
+        note: "a Princesa Chama não abre o salão de magma por enquanto",
+      },
+    );
+    for (const s of [-1, 1]) {
+      // Braseiros ladeando a escadaria.
+      cyl(x + s * 3.2, y + 0.6, z + 6.4, 0.9, 1.2, 0.9, "#4b2f3b");
+      cone(x + s * 3.2, y + 1.7, z + 6.4, 0.9, 1.4, 0.9, "#ffb334");
     }
     // Muralha de basalto em arco pelo norte; o sul fica aberto para a trilha.
     for (let i = 0; i < 11; i++) {
@@ -770,6 +1188,26 @@ export function makeModel() {
       windowPane(X, y + Hh * 0.66, Z + W * 0.49, W * 0.27, Hh * 0.32);
       body(X, y - 0.6, Z, W * 0.95, Hh + 0.6, W * 0.95, "ellipse");
     }
+    entrance(
+      "limao.castelo",
+      "Portão do Condado Limão",
+      "porta",
+      x,
+      y,
+      z + 4.62,
+      0,
+      2.2,
+      3.3,
+      {
+        leaf: "#c9a23a",
+        frame: "#8a6a35",
+        trim: "#f6e56b",
+        step: "#dcb25e",
+        color: "#f2e05a",
+        out: 1.7,
+        note: "INACEITÁVEL! O Conde Limão não recebe visitas hoje",
+      },
+    );
     const [rx, rz] = P(121, -5);
     for (let i = 0; i < 11; i++) {
       const a = (i * tau) / 11;
@@ -888,6 +1326,24 @@ export function makeModel() {
           Y = H(X, Z);
         rock(X, Y + 0.53, Z, 0.64, 1.45, 0.61, "#a9f4b3", -0.15);
       }
+    entrance(
+      "geleca.gruta",
+      "Boca da Gruta Geleca",
+      "arco",
+      x,
+      H(x, z + 5.6),
+      z + 5.6,
+      0,
+      6,
+      5.4,
+      {
+        trim: "#7ee08f",
+        step: "#5a746d",
+        color: "#7ee08f",
+        out: 1.2,
+        note: "as galerias de geleca descem ao subterrâneo — túneis em preparo",
+      },
+    );
     // Poças de geleca e cogumelos luminosos ao redor da boca da gruta.
     for (const [dx, dz, w] of [
       [-9, 8, 3.2],
@@ -949,6 +1405,26 @@ export function makeModel() {
       body(X, y, Z, W, Hh, W, "ellipse");
       windowPane(X, y + Hh * 0.52, Z + W * 0.49, W * 0.27, Hh * 0.6);
     }
+    entrance(
+      "nuvem.castelo",
+      "Portão do Castelo Nuvem",
+      "porta",
+      x - 1.45,
+      y,
+      z - 0.3,
+      0,
+      2.2,
+      3.4,
+      {
+        leaf: "#dfb9d5",
+        frame: "#c79ab8",
+        trim: "#ffe59a",
+        step: "#f4e3d5",
+        color: "#f0d7ff",
+        out: 1.7,
+        note: "o salão das nuvens ainda flutua fechado",
+      },
+    );
     for (const dx of [-6.5, 6.5]) {
       cyl(x + dx, y + 1.1, z + 5, 0.68, 2.2, 0.68, "#e6c689");
       ball(x + dx, y + 2.25, z + 5, 0.88, 0.88, 0.88, "#f3dba2");
@@ -1109,6 +1585,353 @@ export function makeModel() {
       windowPane(x, y + 2, z + 2.55, 1.2, 1.2);
     }
   }
+  function darkTree() {
+    // Floresta Negra: árvore-mãe retorcida, oca, com raízes em garra.
+    const [px, pz] = [-227.3, -149],
+      x = px,
+      z = pz,
+      y = H(x, z);
+    let cx = x,
+      cz = z,
+      cy = y - 0.6;
+    for (let i = 0; i < 7; i++) {
+      const nx = x + Math.sin(i * 0.9) * 1.6,
+        nz = z + Math.cos(i * 1.3) * 1.1,
+        ny = cy + 3.2;
+      pole(
+        [cx, cy, cz],
+        [nx, ny, nz],
+        6.2 - i * 0.55,
+        i % 2 ? "#3d2c3c" : "#4a3546",
+        "bark",
+      );
+      cx = nx;
+      cz = nz;
+      cy = ny;
+    }
+    body(x, y - 1, z, 5.2, 18, 5.2, "ellipse");
+    for (let i = 0; i < 9; i++) {
+      const a = (i * tau) / 9 + 0.2,
+        L = 9 + (i % 3) * 3,
+        bx = cx + Math.cos(a) * L,
+        bz = cz + Math.sin(a) * L,
+        by = cy - 2 + (i % 2) * 4;
+      pole([cx, cy - 4, cz], [bx, by, bz], 1.1, "#3a2a38", "bark");
+      pole(
+        [bx, by, bz],
+        [bx + Math.cos(a + 1) * 3, by + 2.4, bz + Math.sin(a + 1) * 3],
+        0.5,
+        "#3a2a38",
+        "bark",
+      );
+      ball(bx, by + 1.6, bz, 5, 3.4, 5, i % 2 ? "#3f3a5a" : "#2f3b45");
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i * tau) / 6 + 0.5;
+      pole(
+        [x + Math.cos(a) * 1.8, y + 3, z + Math.sin(a) * 1.8],
+        [x + Math.cos(a) * 6.4, y - 0.8, z + Math.sin(a) * 6.4],
+        1.3,
+        "#3d2c3c",
+        "bark",
+      );
+    }
+    entrance(
+      "negra.arvore",
+      "Oco da Árvore Retorcida",
+      "caverna",
+      x,
+      y,
+      z + 2.7,
+      0,
+      2.4,
+      3,
+      {
+        frame: "#3d2c3c",
+        trim: "#b58cff",
+        step: "#3a3240",
+        color: "#b58cff",
+        out: 1.6,
+        note: "algo sussurra lá dentro… o oco ainda está fechado",
+      },
+    );
+    // Olhos luminosos e cogumelos-lanterna no breu.
+    for (let i = 0; i < 8; i++) {
+      const a = (i * tau) / 8,
+        X = x + Math.cos(a) * 11,
+        Z = z + Math.sin(a) * 9,
+        Y = H(X, Z);
+      cyl(X, Y + 0.5, Z, 0.25, 1, 0.25, "#c8bfd9");
+      ball(X, Y + 1.1, Z, 1.1, 0.5, 1.1, i % 2 ? "#9b7cff" : "#5fd4c8");
+    }
+    shadow(x, z, 16, 14);
+  }
+  function redRock() {
+    // Passagem da Rocha Vermelha: torres de arenito e a caverna de Marceline,
+    // com a casinha cinza e o baixo-machado à porta.
+    const { x, z } = RED_ROCK,
+      face = 0.94,
+      y = H(x, z),
+      nx = Math.sin(face),
+      nz = Math.cos(face),
+      tx = Math.cos(face),
+      tz = -Math.sin(face);
+    for (let i = 0; i < 9; i++) {
+      const a = (i * tau) / 9,
+        r = 13 + (i % 3) * 4,
+        X = x + Math.cos(a) * r,
+        Z = z + Math.sin(a) * r;
+      if (Math.cos(a) * nx + Math.sin(a) * nz > 0.55) continue;
+      if (routeDistance(X, Z) < 9) continue;
+      const h = 7 + (i % 4) * 2.6,
+        Y = H(X, Z);
+      add(
+        "crag",
+        X,
+        Y + h * 0.42,
+        Z,
+        3.2,
+        h,
+        2.8,
+        i % 2 ? "#b8543f" : "#cf6a48",
+        0.08 * (i - 4),
+        a,
+      );
+      rock(X + 0.6, Y + h * 0.86, Z, 3.6, 1.1, 3, "#e3895d", 0.1, a);
+    }
+    // Parede curva de arenito atrás da boca da caverna.
+    for (let i = -3; i <= 3; i++) {
+      const X = x - nx * 3 + tx * i * 2.6,
+        Z = z - nz * 3 + tz * i * 2.6,
+        Y = H(X, Z),
+        h = 9 - Math.abs(i) * 1.1;
+      rock(
+        X,
+        Y + h * 0.45,
+        Z,
+        3.4,
+        h,
+        3,
+        i % 2 ? "#a94a39" : "#c45d42",
+        0.05 * i,
+        face,
+      );
+      body(X, Y - 0.5, Z, 2.8, h, 2.6, "ellipse", face);
+    }
+    entrance(
+      "rocha.caverna",
+      "Caverna da Rocha Vermelha",
+      "caverna",
+      x - nx * 0.8,
+      y,
+      z - nz * 0.8,
+      face,
+      4,
+      4.4,
+      {
+        frame: "#8f3f33",
+        trim: "#ff8f70",
+        step: "#a5584a",
+        color: "#ff8f70",
+        out: 5.2,
+        note: "a casa da Marceline fica no fundo da caverna — em preparo",
+      },
+    );
+    // Casinha cinza junto à boca e o baixo-machado encostado.
+    const hx = x + nx * 2.6 + tx * 5.2,
+      hz = z + nz * 2.6 + tz * 5.2,
+      hy = H(hx, hz);
+    box(hx, hy + 1.3, hz, 3.2, 2.6, 2.6, "#9a9aa6", 0, face);
+    add("roof", hx, hy + 3.1, hz, 3.8, 1.2, 3.1, "#5b5866", 0, face);
+    box(
+      hx + nx * 1.32,
+      hy + 0.9,
+      hz + nz * 1.32,
+      0.8,
+      1.6,
+      0.1,
+      "#4a3d48",
+      0,
+      face,
+    );
+    body(hx, hy - 0.4, hz, 3.2, 3.2, 2.6, "box", face);
+    const ax = hx - tx * 2.4 + nx,
+      az = hz - tz * 2.4 + nz,
+      ay = H(ax, az);
+    pole([ax, ay, az], [ax + 0.2, ay + 2.2, az], 0.22, "#5a1d24");
+    box(ax + 0.2, ay + 2.1, az, 0.8, 1, 0.18, "#c73a3a", 0.3, face);
+  }
+  function thievesDen() {
+    // Cidade dos Ladrões: alçapão para o covil subterrâneo e arco da muralha.
+    const [x, z] = P(73, 80),
+      cx = x - 2,
+      cz = z - 19,
+      cy = H(cx, cz);
+    rock(cx, cy + 1.2, cz - 2.2, 8, 4, 4.4, "#7d6f6a", 0.05);
+    entrance(
+      "ladroes.covil",
+      "Covil Subterrâneo dos Ladrões",
+      "caverna",
+      cx,
+      cy,
+      cz,
+      0,
+      3,
+      3.2,
+      {
+        frame: "#5d5050",
+        trim: "#ffd166",
+        step: "#6d5f58",
+        color: "#ffd166",
+        out: 1.6,
+        note: "a escadaria desce às catacumbas dos ladrões — em preparo",
+      },
+    );
+    const [gx, gz] = [x - 19, z - 8],
+      gy = H(gx, gz),
+      face = -1.95;
+    entrance(
+      "ladroes.portao",
+      "Portão da Cidade dos Ladrões",
+      "portal",
+      gx,
+      gy,
+      gz,
+      face,
+      6,
+      5,
+      {
+        frame: "#8a6448",
+        trim: "#ffd166",
+        color: "#ffcf62",
+        out: 2,
+        note: "bem-vindo — e segure a bolsa",
+      },
+    );
+  }
+  function wasteBones() {
+    // Terras Baldias: esqueleto colossal semienterrado no barro rachado.
+    const [x, z] = P(120, -30),
+      y = H(x, z);
+    for (let i = 0; i < 10; i++) {
+      const X = x - 12 + i * 2.6,
+        Y = H(X, z) + 1.4 + Math.sin(i * 0.33) * 1.5;
+      ball(X, Y, z, 1.6, 1.4, 1.5, "#efe2c4");
+      if (i > 1 && i < 8)
+        for (const s of [-1, 1])
+          pole(
+            [X, Y, z],
+            [X + 0.6, H(X, z + s * 5) - 0.4, z + s * 5.2],
+            0.55,
+            "#e8dab8",
+          );
+    }
+    ball(x + 15, H(x + 15, z) + 2.4, z, 4.4, 3.6, 3.8, "#f3e8cd");
+    box(x + 16.4, H(x + 15, z) + 2.6, z - 1, 0.7, 1, 0.9, "#3a2c2c");
+    box(x + 16.4, H(x + 15, z) + 2.6, z + 1, 0.7, 1, 0.9, "#3a2c2c");
+    shadow(x, z, 18, 9);
+    body(x + 15, y - 0.5, z, 4, 4.2, 3.6, "ellipse");
+  }
+  function shinyIsles() {
+    // Ilhas Brilhantes: agulhas de cristal coloridas em cada ilhota do NO.
+    const tones = ["#ff9ce6", "#9cf2ff", "#fff39c", "#b6a3ff", "#9cffc8"];
+    SHINY.forEach(([x, z, rx, rz], n) => {
+      for (let i = 0; i < 8; i++) {
+        const a = i * 2.4 + n,
+          d = 0.18 + 0.07 * (i % 5),
+          X = x + Math.cos(a) * rx * d,
+          Z = z + Math.sin(a) * rz * d,
+          Y = H(X, Z),
+          h = 5 + ((i * 7 + n * 3) % 6) * 1.6;
+        if (Y < 0.5) continue;
+        add(
+          "crag",
+          X,
+          Y + h * 0.38,
+          Z,
+          1.5 + (i % 2),
+          h,
+          1.3,
+          tones[(i + n) % 5],
+          0.12 * Math.sin(a),
+          a,
+        );
+        add(
+          "crag",
+          X + 1.1,
+          Y + h * 0.2,
+          Z + 0.4,
+          0.9,
+          h * 0.5,
+          0.8,
+          "#ffffff",
+          -0.2,
+          a + 1,
+        );
+      }
+    });
+  }
+  function lavaBridges() {
+    // Pontes de basalto onde as trilhas cruzam o fosso de lava.
+    for (const route of ROUTES)
+      if (route.mode === "walk")
+        for (let i = 1; i < route.points.length; i++) {
+          const [a, b] = route.points[i - 1],
+            [c, d] = route.points[i];
+          for (let j = 1; j < LAVA.length; j++) {
+            const [e, f] = LAVA[j - 1],
+              [g, h] = LAVA[j],
+              den = (c - a) * (h - f) - (d - b) * (g - e);
+            if (Math.abs(den) < 1e-6) continue;
+            const t = ((e - a) * (h - f) - (f - b) * (g - e)) / den,
+              u = ((e - a) * (d - b) - (f - b) * (c - a)) / den;
+            if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+            const X = a + (c - a) * t,
+              Z = b + (d - b) * t,
+              yaw = Math.atan2(c - a, d - b),
+              ux = Math.sin(yaw),
+              uz = Math.cos(yaw),
+              L = 7;
+            // Tabuleiro assentado no próprio chão (a vala some sob a trilha):
+            // nenhuma rampa sólida, só pranchas de basalto e guarda-corpos.
+            for (let k = -L * 2; k <= L * 2; k++) {
+              const s = k / 2,
+                bx = X + ux * s,
+                bz = Z + uz * s;
+              box(
+                bx,
+                H(bx, bz) + 0.02,
+                bz,
+                3.8,
+                0.16,
+                0.48,
+                k % 2 ? "#4b2f3b" : "#563643",
+                0,
+                yaw,
+              );
+            }
+            const top = H(X, Z) + 0.1;
+            for (const s of [-1, 1])
+              for (let k = -2; k <= 2; k++) {
+                const bx = X + uz * s * 2 + ux * k * 3.2,
+                  bz = Z - ux * s * 2 + uz * k * 3.2;
+                rock(
+                  bx,
+                  top + 0.35,
+                  bz,
+                  0.8,
+                  0.9,
+                  0.8,
+                  "#3a242c",
+                  0.1 * k,
+                  yaw,
+                );
+                if (k % 2 === 0)
+                  ball(bx, top + 0.95, bz, 0.4, 0.4, 0.4, "#ffb334");
+              }
+          }
+        }
+  }
   function fords() {
     // Pedras de vau onde as trilhas cruzam os riachos: legíveis, sem colisão.
     for (const line of STREAMS)
@@ -1231,11 +2054,18 @@ export function makeModel() {
   cloud();
   nautical();
   isles();
+  darkTree();
+  redRock();
+  thievesDen();
+  wasteBones();
+  shinyIsles();
+  lavaBridges();
   dock();
   fords();
   return {
     pieces,
     solids,
+    entrances,
     flowers,
     shadows,
     distant,

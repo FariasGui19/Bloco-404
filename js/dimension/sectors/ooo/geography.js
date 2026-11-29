@@ -3,16 +3,17 @@
 // As listas abaixo são escritas na PLANTA da carta original (296 × 256) e
 // ampliadas por PLAN no export: reinos, enseadas e trilhas ganham distância
 // real, enquanto portas, janelas e degraus continuam em escala de pessoa.
-export const PLAN = 1.5;
+// Lapidação 03: 2,25× (666 × 576 m de continente) — uma jornada entre reinos.
+export const PLAN = 2.25;
 export const P = (x, z) => [x * PLAN, z * PLAN];
 const at = ([x, z, ...rest]) => [x * PLAN, z * PLAN, ...rest];
-export const HALF = 288,
-  GRID = 240,
+export const HALF = 432,
+  GRID = 360,
   CELL = (2 * HALF) / GRID;
 // Nove células do CONTINENTE (não do retângulo de oceano). As seis faixas
 // externas incluem também suas águas costeiras, até os extremos da grade.
-export const CUT_X = [0, 90, 150, GRID],
-  CUT_Z = [0, 93, 147, GRID];
+export const CUT_X = [0, 135, 225, GRID],
+  CUT_Z = [0, 140, 220, GRID];
 export const SPAWN = Object.freeze({ x: 5 * PLAN, z: 40 * PLAN, yaw: Math.PI });
 export const CLOUD = Object.freeze({
   x: -62 * PLAN,
@@ -92,7 +93,8 @@ const PLAN_SHORE = [
 ];
 export const SHORE = PLAN_SHORE.map(at);
 // Ilha mediana, ilhotes costeiros e baixios, independentes do retângulo continental.
-// Os dois últimos são as ilhas de alto-mar: Ilha do Templo (NE) e Ilha do Vapor (SE).
+// Ilhas Brilhantes (arquipélago de cristais, NO), depois as duas de alto-mar:
+// Ilha do Vapor (NE, chaminés) e Ilha do Templo (L, pirâmide em degraus).
 const PLAN_ISLANDS = [
   [-152, 29, 13, 9, 6],
   [-162, 47, 8, 6, 5],
@@ -102,8 +104,12 @@ const PLAN_ISLANDS = [
   [135, 100, 5, 4, 3],
   [24, 146, 11, 5, 4],
   [106, -118, 6, 5, 4],
-  [166, -98, 11, 9, 7],
   [163, 116, 10, 8, 5],
+  [-165, -86, 8, 6, 5],
+  [-176, -70, 5, 4, 4],
+  [-154, -101, 6, 5, 4],
+  [166, -98, 11, 9, 7],
+  [176, 28, 10, 8, 6],
 ];
 export const ISLANDS = PLAN_ISLANDS.map(([x, z, rx, rz, peak]) => [
   x * PLAN,
@@ -112,8 +118,9 @@ export const ISLANDS = PLAN_ISLANDS.map(([x, z, rx, rz, peak]) => [
   rz * PLAN,
   peak * 1.3,
 ]);
-export const TEMPLE = ISLANDS.at(-2),
-  STEAM = ISLANDS.at(-1);
+export const TEMPLE = ISLANDS.at(-1),
+  STEAM = ISLANDS.at(-2),
+  SHINY = ISLANDS.slice(-5, -2);
 // Cones 45% mais altos sobre bases 50% mais largas: o Reino de Fogo domina o sul.
 export const VOLCANOES = [
   [-76, 87, 19, 25],
@@ -163,6 +170,20 @@ export const STREAMS = [
     [-104, -26],
   ],
 ].map((line) => line.map(at));
+// Fosso de lava: arco ao norte do Reino de Fogo, isolando-o do Pântano e das
+// Terras Gramadas. A trilha do fogo o cruza por uma ponte de basalto.
+export const LAVA = [
+  [-104, 74],
+  [-92, 70],
+  [-80, 72],
+  [-68, 72.5],
+  [-56, 71],
+  [-44, 76],
+  [-36, 86],
+].map(at);
+// Passagem da Rocha Vermelha: desfiladeiro a oeste do eixo central, com a
+// boca da caverna voltada para a trilha do fogo.
+export const RED_ROCK = Object.freeze({ x: -40 * PLAN, z: 18 * PLAN });
 // Cânion seco das Terras Baldias: corte profundo entre as mesas do arenito.
 const CANYON = [
   [113, -46],
@@ -175,6 +196,23 @@ const BASINS = [
   ...MARSH.map((p) => [...p, 3.6]),
 ];
 export const ICE = { x: -3 * PLAN, z: -103 * PLAN };
+// Picos da Cordilheira Gelada na planta: [x, z, raio, altura em metros].
+// Perfis suaves (sem dobras de valor absoluto): encostas íngremes, mas sem
+// lâminas que abrem frestas entre células vizinhas da malha.
+export const PEAKS = [
+  [-40, -104, 18, 44],
+  [-26, -112, 15, 52],
+  [-13, -114, 13, 48],
+  [13, -112, 15, 56],
+  [27, -109, 15, 50],
+  [43, -106, 17, 44],
+  [58, -100, 14, 34],
+  [-53, -97, 13, 30],
+  [70, -95, 12, 24],
+  [1, -115, 14, 58],
+  [-30, -118, 12, 34],
+  [32, -118, 12, 38],
+];
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export function smooth(a, b, v) {
   const t = clamp((v - a) / (b - a));
@@ -219,6 +257,7 @@ function lineDistance(line, x, z) {
 }
 export const streamDistance = (x, z) =>
   Math.min(...STREAMS.map((line) => lineDistance(line, x, z)));
+export const lavaDistance = (x, z) => lineDistance(LAVA, x, z);
 function relief(x, z) {
   // Colinas e manchas são autoradas na planta (u, v); costa, bacias e
   // riachos usam metros reais, então praias e margens não esticam.
@@ -254,16 +293,34 @@ function relief(x, z) {
   land +=
     (5.5 + 4 * Math.sin(0.19 * u)) * hill(-14, -109, 46, 9) +
     5.5 * hill(35, -101, 22, 9);
-  // Cristas da cordilheira: ruído em "lâmina" só longe das trilhas e do colo.
-  const alpine = hill(-3, -106, 62, 22);
-  if (alpine > 0.04) {
-    const r1 = 1 - Math.abs(Math.sin(u * 0.23 + Math.sin(v * 0.17) * 1.8)),
-      r2 = 1 - Math.abs(Math.sin(u * 0.51 - v * 0.29 + 1.3)),
-      keep =
-        smooth(7, 20, routeDistance(x, z)) *
-        smooth(12, 30, Math.hypot(x, z + 97 * PLAN));
-    land += alpine * keep * (17 * r1 ** 3 + 6 * r2 ** 4);
+  // Cordilheira: picos autorais com perfil suave e cristas onduladas. Nada de
+  // |sin| (dobra em V que vira lâmina e fresta); o colo e a trilha ficam livres.
+  const alpine = hill(-3, -110, 70, 26);
+  if (alpine > 0.03) {
+    const keep =
+      smooth(8, 30, routeDistance(x, z)) *
+      smooth(16, 44, Math.hypot(x - ICE.x, z - ICE.z)) *
+      // A cordilheira desce até a costa em encosta, não em paredão.
+      smooth(4, 48, coast);
+    if (keep > 0) {
+      let rise = 0;
+      for (const [px, pz, r, h] of PEAKS) {
+        const d = Math.hypot(u - px, v - pz) / r;
+        if (d < 1) {
+          const t = 1 - d ** 0.9;
+          rise = Math.max(rise, h * t * t * (3 - 2 * t));
+        }
+      }
+      const crest =
+        0.5 + 0.5 * Math.sin(u * 0.21 + Math.sin(v * 0.16) * 1.6) *
+          Math.cos(v * 0.27 - u * 0.05);
+      land += keep * (rise + alpine * 7 * crest * crest);
+    }
   }
+  // Passagem da Rocha Vermelha: duas paredes de arenito vermelho e um platô
+  // com a caverna; a trilha do fogo corre pelo fundo do desfiladeiro.
+  land +=
+    9 * hill(-44, 15, 9, 6) + 6 * hill(-31, 18, 6, 5) + 5 * hill(-52, 22, 6, 7);
   // Mesas escalonadas das Terras Baldias (estratos de 3 m, bordas suaves).
   const mesa = hill(112, -2, 30, 46);
   if (mesa > 0.05) {
@@ -281,6 +338,11 @@ function relief(x, z) {
   // Riachos e cânion: leito relativo ao relevo, vadeável na travessia.
   const brook = streamDistance(x, z);
   if (brook < 9) land -= 1.25 * (1 - smooth(1.4, 6.5, brook));
+  // Fosso de lava: vala rasa (seca para a física, incandescente na lâmina).
+  const moat = lavaDistance(x, z);
+  // Onde a trilha cruza, o leito fica em nível: a ponte assenta em chão firme.
+  if (moat < 10)
+    land -= 1.1 * (1 - smooth(2, 7.5, moat)) * smooth(3, 9, routeDistance(x, z));
   const gorge = lineDistance(CANYON, x, z);
   if (gorge < 16) land -= 7 * (1 - smooth(3, 13, gorge));
   // Duas bacias escavadas no relevo, com a mesma lâmina contínua que o oceano.
@@ -294,7 +356,9 @@ function relief(x, z) {
   let h =
     coast < 0
       ? seaBed
-      : coast * 0.54 + (land - coast * 0.54) * smooth(0, 19, coast);
+      : // Terra alta precisa de mais costa para descer: sem paredões no mar.
+        coast * 0.54 +
+        (land - coast * 0.54) * smooth(0, Math.max(19, land * 0.62), coast);
   for (const [cx, cz, rx, rz, peak] of ISLANDS)
     h = Math.max(
       h,
@@ -551,6 +615,7 @@ export const HABITATS = [
   ["slime", 104, 47, 25, 22],
   ["candy", 22, -53, 49, 31],
   ["ice", -1, -107, 80, 35],
+  ["rock", -42, 17, 16, 9],
 ].map(([id, x, z, rx, rz]) => [id, x * PLAN, z * PLAN, rx * PLAN, rz * PLAN]);
 export function habitatWeight(x, z, def) {
   const [, cx, cz, rx, rz] = def;
@@ -580,6 +645,7 @@ export const BIOMES = {
   slime: "Grutas de Geleca",
   candy: "Floresta de Algodão Doce",
   ice: "Cordilheira Gelada",
+  rock: "Passagem da Rocha Vermelha",
 };
 // Posição do selo é um ponto visitável, não o centro sólido do monumento.
 const places = [
@@ -741,6 +807,7 @@ export function regionAt(x, y, z) {
   for (const [isle, name] of [
     [TEMPLE, "Ilha do Templo"],
     [STEAM, "Ilha do Vapor"],
+    ...SHINY.map((isle) => [isle, "Ilhas Brilhantes"]),
   ])
     if (Math.hypot((x - isle[0]) / isle[2], (z - isle[1]) / isle[3]) < 1.35)
       return name;

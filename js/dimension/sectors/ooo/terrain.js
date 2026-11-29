@@ -11,10 +11,12 @@ import {
   ROUTES,
   VOLCANOES,
   STREAMS,
+  LAVA,
   PLAN,
   P,
   clamp,
   smooth,
+  routeDistance,
   terrainHeight as H,
 } from "./geography.js";
 const C = (s) => new T.Color(s),
@@ -35,11 +37,12 @@ const palette = Object.fromEntries(
     slime: "#79aa89",
     candy: "#d9b49c",
     ice: "#daeef2",
+    rock: "#c26a4f",
   }).map(([k, v]) => [k, C(v)]),
 );
 const hue = new T.Color(),
   chartDeep = C("#367b83"),
-  bare = new Set(["ice", "ember", "waste", "slime"]);
+  bare = new Set(["ice", "ember", "waste", "slime", "rock"]);
 // Cache cartográfico RGB: abrir a carta não reavalia polígonos nem biomas.
 const inks = new Uint8Array(HEIGHTS.length * 3),
   colors = new Float32Array(HEIGHTS.length * 3),
@@ -70,7 +73,7 @@ for (let j = 0; j <= GRID; j++)
     // Estratos do arenito e basalto: faixas por cota nas regiões nuas.
     const strata = 0.5 + 0.5 * Math.sin(h * 2.3 + Math.sin(x * 0.05) * 0.8);
     for (const def of HABITATS)
-      if (def[0] === "waste" || def[0] === "ember") {
+      if (def[0] === "waste" || def[0] === "ember" || def[0] === "rock") {
         const w = habitatWeight(x, z, def) * smooth(3, 7, h);
         if (w > 0) hue.multiplyScalar(1 + (strata - 0.5) * 0.16 * w);
       }
@@ -186,16 +189,56 @@ export function landscape(chunks, shadows) {
       ch.group.add(ch.ground);
       // Duas indexações sobre os mesmos atributos. A malha distante conserva
       // TODOS os vértices externos; trocar LOD de um quadrante não abre fendas.
+      // Blocos 4×4 cujo leque erraria mais de 0,6 m (picos, cristas, falésias)
+      // ficam em resolução cheia; o leque vizinho inclui os vértices da aresta
+      // compartilhada, então não há junções em T nem frestas nas encostas.
       const far = [],
         W = row - 1,
-        D = CUT_Z[rz + 1] - z0;
-      for (let j = 0; j < D; j += 4)
-        for (let i = 0; i < W; i += 4) {
-          const xe = Math.min(W, i + 4),
-            ze = Math.min(D, j + 4),
-            ring = [];
-          const at = (x, z) => z * row + x;
+        D = CUT_Z[rz + 1] - z0,
+        at = (x, z) => z * row + x,
+        B = 6,
+        bw = Math.ceil(W / B),
+        bd = Math.ceil(D / B),
+        fine = new Uint8Array(bw * bd),
+        hy = (v) => pos[v * 3 + 1];
+      for (let bj = 0; bj < bd; bj++)
+        for (let bi = 0; bi < bw; bi++) {
+          const i = bi * B,
+            j = bj * B,
+            xe = Math.min(W, i + B),
+            ze = Math.min(D, j + B);
           if (xe - i < 2 || ze - j < 2) {
+            fine[bj * bw + bi] = 1;
+            continue;
+          }
+          // Erro do leque: bilinear dos cantos e do centro contra cada vértice.
+          const h00 = hy(at(i, j)),
+            h10 = hy(at(xe, j)),
+            h01 = hy(at(i, ze)),
+            h11 = hy(at(xe, ze));
+          let err = 0;
+          for (let b = j; b <= ze && err <= 1.2; b++)
+            for (let a = i; a <= xe; a++) {
+              const u = (a - i) / (xe - i),
+                v = (b - j) / (ze - j),
+                bil =
+                  h00 * (1 - u) * (1 - v) +
+                  h10 * u * (1 - v) +
+                  h01 * (1 - u) * v +
+                  h11 * u * v;
+              err = Math.max(err, Math.abs(hy(at(a, b)) - bil));
+            }
+          if (err > 1.2) fine[bj * bw + bi] = 1;
+        }
+      const isFine = (bi, bj) =>
+        bi >= 0 && bj >= 0 && bi < bw && bj < bd && fine[bj * bw + bi] === 1;
+      for (let bj = 0; bj < bd; bj++)
+        for (let bi = 0; bi < bw; bi++) {
+          const i = bi * B,
+            j = bj * B,
+            xe = Math.min(W, i + B),
+            ze = Math.min(D, j + B);
+          if (isFine(bi, bj)) {
             for (let b = j; b < ze; b++)
               for (let a = i; a < xe; a++) {
                 const v = at(a, b);
@@ -203,18 +246,24 @@ export function landscape(chunks, shadows) {
               }
             continue;
           }
+          const ring = [],
+            west = i === 0 || isFine(bi - 1, bj),
+            south = ze === D || isFine(bi, bj + 1),
+            east = xe === W || isFine(bi + 1, bj),
+            north = j === 0 || isFine(bi, bj - 1);
           ring.push(at(i, j));
-          if (i === 0) for (let z = j + 1; z < ze; z++) ring.push(at(i, z));
+          if (west) for (let z = j + 1; z < ze; z++) ring.push(at(i, z));
           ring.push(at(i, ze));
-          if (ze === D) for (let x = i + 1; x < xe; x++) ring.push(at(x, ze));
+          if (south) for (let x = i + 1; x < xe; x++) ring.push(at(x, ze));
           ring.push(at(xe, ze));
-          if (xe === W) for (let z = ze - 1; z > j; z--) ring.push(at(xe, z));
+          if (east) for (let z = ze - 1; z > j; z--) ring.push(at(xe, z));
           ring.push(at(xe, j));
-          if (j === 0) for (let x = xe - 1; x > i; x--) ring.push(at(x, j));
+          if (north) for (let x = xe - 1; x > i; x--) ring.push(at(x, j));
           const mid = at((i + xe) >> 1, (j + ze) >> 1);
           for (let k = 0; k < ring.length; k++)
             far.push(mid, ring[k], ring[(k + 1) % ring.length]);
         }
+      ch.farTriangles = far.length / 3;
       const fg = new T.BufferGeometry();
       for (const [name, attr] of Object.entries(g.attributes))
         fg.setAttribute(name, attr);
@@ -238,20 +287,24 @@ function surface(pos, col, idx) {
   return g;
 }
 export function paths() {
-  const pos = [],
-    col = [],
-    idx = [];
+  // A rede vira nove malhas (uma por quadrante): o frustum culling do render
+  // descarta os trechos fora da vista em vez de desenhar o mapa inteiro.
+  const bags = Array.from({ length: 9 }, () => ({ pos: [], col: [], idx: [] })),
+    slot = (x, z) =>
+      3 * (z < -96 ? 0 : z < 96 ? 1 : 2) + (x < -108 ? 0 : x < 108 ? 1 : 2);
   function strip(points, width, color, rim, offset = 0) {
     const samples = [];
     for (let i = 1; i < points.length; i++) {
       const [a, b] = points[i - 1],
         [x, z] = points[i],
-        n = Math.ceil(Math.hypot(x - a, z - b) / 0.96);
+        n = Math.ceil(Math.hypot(x - a, z - b) / 1.35);
       for (let k = 0; k < n; k++)
         samples.push([a + ((x - a) * k) / n, b + ((z - b) * k) / n]);
     }
     samples.push(points.at(-1));
-    let last = null;
+    let last = null,
+      prev = samples[0],
+      cur = slot(prev[0], prev[1]);
     const edge = C(rim),
       fill = C(color),
       tmp = C(color);
@@ -263,19 +316,40 @@ export function paths() {
       const dx = (bz - az) / d,
         dz = (ax - bx) / d,
         w = width * (1 + 0.09 * Math.sin(0.43 * x + 0.21 * z));
-      const base = pos.length / 3;
+      // Costura a fronteira entre quadrantes: semeia o novo saco com o par
+      // do exemplo anterior, para a faixa cruzar a emenda sem falha.
+      const next = slot(x, z);
+      if (next !== cur) {
+        const bag = bags[next],
+          [px, pz] = prev,
+          pd = Math.hypot(x - px, z - pz) || 1,
+          pdx = (z - pz) / pd,
+          pdz = (px - x) / pd;
+        last = bag.pos.length / 3;
+        for (const f of [-1, 1]) {
+          bag.pos.push(
+            px + pdx * width * f,
+            H(px, pz) + 0.065 + offset,
+            pz + pdz * width * f,
+          );
+          bag.col.push(fill.r, fill.g, fill.b);
+        }
+        cur = next;
+      }
+      const bag = bags[cur],
+        base = bag.pos.length / 3;
       for (const f of [-1, -0.82, 0, 0.82, 1]) {
         const X = x + dx * w * f,
           Z = z + dz * w * f;
-        pos.push(X, H(X, Z) + 0.065 + offset, Z);
+        bag.pos.push(X, H(X, Z) + 0.065 + offset, Z);
         tmp
           .copy(Math.abs(f) === 1 ? edge : fill)
           .multiplyScalar(0.98 + 0.04 * Math.cos(x * 0.54 + z * 0.23));
-        col.push(tmp.r, tmp.g, tmp.b);
+        bag.col.push(tmp.r, tmp.g, tmp.b);
       }
       if (last !== null)
         for (let k = 0; k < 4; k++)
-          idx.push(
+          bag.idx.push(
             last + k,
             base + k,
             last + k + 1,
@@ -284,11 +358,12 @@ export function paths() {
             base + k + 1,
           );
       last = base;
-      if (offset === 0 && i % 4 === 2) {
+      prev = samples[i];
+      if (offset === 0 && i % 5 === 2) {
         const side = Math.sin(i * 7.2 + x * 0.91) * 0.76,
           X = x + side * w * dx,
           Z = z + side * w * dz;
-        const start = pos.length / 3;
+        const start = bag.pos.length / 3;
         tmp.copy(fill).multiplyScalar(i % 3 ? 0.89 : 1.07);
         for (const [u, v] of [
           [-0.17, -0.04],
@@ -296,10 +371,10 @@ export function paths() {
           [0.24, 0.025],
           [-0.04, 0.07],
         ]) {
-          pos.push(X + u, H(X + u, Z + v) + 0.092, Z + v);
-          col.push(tmp.r, tmp.g, tmp.b);
+          bag.pos.push(X + u, H(X + u, Z + v) + 0.092, Z + v);
+          bag.col.push(tmp.r, tmp.g, tmp.b);
         }
-        idx.push(start, start + 2, start + 1, start, start + 3, start + 2);
+        bag.idx.push(start, start + 2, start + 1, start, start + 3, start + 2);
       }
     }
   }
@@ -347,7 +422,9 @@ export function paths() {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  return new T.Mesh(surface(pos, col, idx), mat);
+  return bags
+    .filter((b) => b.idx.length)
+    .map((b) => new T.Mesh(surface(b.pos, b.col, b.idx), mat));
 }
 export function ocean() {
   // Só submete células que podem conter água. A profundidade por vértice gera
@@ -373,15 +450,24 @@ export function ocean() {
           ),
       );
     }
-  // Blocos profundos são coplanares. Quatro cantos bastam; a costa mantém a grade fina.
-  const row = GRID + 1;
+  // Blocos profundos são coplanares. Quatro cantos bastam; a costa mantém a
+  // grade fina. Nove malhas (uma por quadrante) compartilham os atributos: o
+  // frustum culling descarta o mar fora da vista em vez de desenhar a costa
+  // inteira do continente a cada quadro.
+  const row = GRID + 1,
+    sea = Array.from({ length: 9 }, () => []),
+    bucket = (i, j) =>
+      3 * (j < 140 ? 0 : j < 220 ? 1 : 2) + (i < 135 ? 0 : i < 225 ? 1 : 2);
   for (let j = 0; j < GRID; j += 4)
     for (let i = 0; i < GRID; i += 4) {
       let hi = -Infinity;
       for (let z = j; z <= j + 4; z++)
         for (let x = i; x <= i + 4; x++)
           hi = Math.max(hi, HEIGHTS[z * row + x]);
-      if (hi < -4) {
+      const idx = sea[bucket(i, j)];
+      // A espuma vive onde a profundidade fica entre ~0,3 e 0,9 m; abaixo
+      // disso a cor já é gradiente — blocos podem ser mesclados.
+      if (hi < -1.15) {
         const a = j * row + i;
         idx.push(a, a + 4 * row, a + 4, a + 4, a + 4 * row, a + 4 * row + 4);
         continue;
@@ -400,24 +486,14 @@ export function ocean() {
             idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
         }
     }
-  // Continuação até o horizonte, sem plano translúcido sobreposto no continente.
-  for (const [a, b, c, d] of [
-    [-900, -900, -HALF, 900],
-    [HALF, -900, 900, 900],
-    [-HALF, -900, HALF, -HALF],
-    [-HALF, HALF, HALF, 900],
-  ]) {
-    const n = depth.length;
-    pos.push(a, 0, b, c, 0, b, a, 0, d, c, 0, d);
-    depth.push(22, 22, 22, 22);
-    wetland.push(0, 0, 0, 0);
-    idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute("wetland", new T.Float32BufferAttribute(wetland, 1));
-  g.setAttribute("bathymetry", new T.Float32BufferAttribute(depth, 1));
-  g.setIndex(idx);
+  const g = (idx) => {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("wetland", new T.Float32BufferAttribute(wetland, 1));
+    geo.setAttribute("bathymetry", new T.Float32BufferAttribute(depth, 1));
+    geo.setIndex(idx);
+    return geo;
+  };
   const uniforms = {
     uTime: { value: 0 },
     sub: { value: 0 },
@@ -434,16 +510,61 @@ export function ocean() {
     vertexShader: `attribute float wetland,bathymetry; varying float marsh,dep; varying vec2 loc; varying float dist; void main(){marsh=wetland;dep=bathymetry;loc=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);dist=-mv.z;gl_Position=projectionMatrix*mv;}`,
     fragmentShader: `uniform float uTime,sub;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t);float ripple=smoothstep(.93,.995,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57,0.,1.)*(1.-marsh*.85));c=mix(c,mist,smoothstep(140.,500.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
   });
-  return { mesh: new T.Mesh(g, mat), uniforms };
+  // Continuação até o horizonte, sem plano translúcido sobreposto no continente.
+  const hpos = [],
+    hdep = [],
+    hwet = [],
+    hidx = [];
+  for (const [a, b, c, d] of [
+    [-900, -900, -HALF, 900],
+    [HALF, -900, 900, 900],
+    [-HALF, -900, HALF, -HALF],
+    [-HALF, HALF, HALF, 900],
+  ]) {
+    const n = hpos.length / 3;
+    hpos.push(a, 0, b, c, 0, b, a, 0, d, c, 0, d);
+    hdep.push(22, 22, 22, 22);
+    hwet.push(0, 0, 0, 0);
+    hidx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+  }
+  const hg = new T.BufferGeometry();
+  hg.setAttribute("position", new T.Float32BufferAttribute(hpos, 3));
+  hg.setAttribute("wetland", new T.Float32BufferAttribute(hwet, 1));
+  hg.setAttribute("bathymetry", new T.Float32BufferAttribute(hdep, 1));
+  hg.setIndex(hidx);
+  return {
+    meshes: sea
+      .map((idx) => idx.length && new T.Mesh(g(idx), mat))
+      .filter(Boolean),
+    horizon: new T.Mesh(hg, mat),
+    uniforms,
+  };
 }
 
 // Lâmina dos riachos: fita rasa sobre o leito escavado, sempre abaixo da
 // margem mais baixa. Não é água de nado (o modo NADO pertence ao mar).
 export function streams() {
+  return ribbon(
+    STREAMS,
+    2.5,
+    `float edge=abs(vFlow.x-.5)*2.;float s=sin(vFlow.y*.9-uTime*3.2+sin(vFlow.x*7.)*1.4);float streak=smoothstep(.86,.99,s)*(1.-edge);vec3 c=mix(vec3(.36,.78,.76),vec3(.22,.6,.66),1.-edge);c=mix(c,vec3(.9,.98,.95),streak*.7+smoothstep(.72,1.,edge)*.55);gl_FragColor=vec4(c,.82-.2*edge);`,
+  );
+}
+// Fosso de lava do Reino de Fogo: a mesma fita, em magma pulsante com crosta
+// escura nas margens. Só visual (a vala é seca para a física).
+export function lava() {
+  return ribbon(
+    [LAVA],
+    3.3,
+    `float edge=abs(vFlow.x-.5)*2.;float s=sin(vFlow.y*.35-uTime*.9+sin(vFlow.x*6.+vFlow.y*.2)*1.6);float crust=smoothstep(.35,.95,sin(vFlow.y*1.7+vFlow.x*9.)*.5+.5)*.55+smoothstep(.62,.95,edge);vec3 hot=mix(vec3(1.,.42,.08),vec3(1.,.86,.3),smoothstep(.2,1.,s)*(1.-edge));vec3 c=mix(hot,vec3(.22,.1,.12),clamp(crust,0.,.85));gl_FragColor=vec4(c,.97);`,
+    5.5,
+  );
+}
+function ribbon(lines, width, shade, gap = 0) {
   const pos = [],
     flow = [],
     idx = [];
-  for (const line of STREAMS) {
+  for (const line of lines) {
     const samples = [];
     for (let i = 1; i < line.length; i++) {
       const [a, b] = line[i - 1],
@@ -462,7 +583,7 @@ export function streams() {
         d = Math.hypot(bx - ax, bz - az) || 1,
         nx = (bz - az) / d,
         nz = (ax - bx) / d,
-        w = 2.5 + 0.35 * Math.sin(i * 0.37);
+        w = width + 0.35 * Math.sin(i * 0.37);
       if (i) run += Math.hypot(x - samples[i - 1][0], z - samples[i - 1][1]);
       const y =
         Math.min(
@@ -470,7 +591,7 @@ export function streams() {
           H(x + nx * w, z + nz * w),
           H(x - nx * w, z - nz * w),
         ) - 0.08;
-      if (H(x, z) < 0.15 || y < 0.12) {
+      if (H(x, z) < 0.15 || y < 0.12 || (gap && routeDistance(x, z) < gap)) {
         last = -1;
         continue;
       }
@@ -498,7 +619,7 @@ export function streams() {
     polygonOffset: true,
     polygonOffsetFactor: -1,
     vertexShader: `attribute vec2 flow;varying vec2 vFlow;\n#include <fog_pars_vertex>\nvoid main(){vFlow=flow;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}`,
-    fragmentShader: `uniform float uTime;varying vec2 vFlow;\n#include <fog_pars_fragment>\nvoid main(){float edge=abs(vFlow.x-.5)*2.;float s=sin(vFlow.y*.9-uTime*3.2+sin(vFlow.x*7.)*1.4);float streak=smoothstep(.86,.99,s)*(1.-edge);vec3 c=mix(vec3(.36,.78,.76),vec3(.22,.6,.66),1.-edge);c=mix(c,vec3(.9,.98,.95),streak*.7+smoothstep(.72,1.,edge)*.55);gl_FragColor=vec4(c,.82-.2*edge);\n#include <colorspace_fragment>\n#include <fog_fragment>\n}`,
+    fragmentShader: `uniform float uTime;varying vec2 vFlow;\n#include <fog_pars_fragment>\nvoid main(){${shade}\n#include <colorspace_fragment>\n#include <fog_fragment>\n}`,
   });
   return { mesh: new T.Mesh(g, mat), uniforms };
 }

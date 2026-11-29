@@ -1,9 +1,17 @@
 import * as T from "../../../vendor/three.module.js";
 import { POIS, ROUTES } from "./geography.js";
-import { landscape, paths, ocean, streams, mapPalette } from "./terrain.js";
+import {
+  landscape,
+  paths,
+  ocean,
+  streams,
+  lava,
+  mapPalette,
+} from "./terrain.js";
 import { model } from "./space.js";
 import { scenery } from "./scenery.js";
 import { createLife } from "./life.js";
+import { createDoors } from "./doors.js";
 export function createOooScene() {
   const scene = new T.Scene(),
     skyColor = new T.Color("#c6e3da"),
@@ -30,7 +38,8 @@ export function createOooScene() {
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   scene.add(sky);
-  scene.add(new T.HemisphereLight("#fff9e6", "#ccbf9f", 1.63));
+  const hemi = new T.HemisphereLight("#fff9e6", "#ccbf9f", 1.63);
+  scene.add(hemi);
   const sun = new T.DirectionalLight("#ffefd7", 1.75);
   sun.position.set(-50, 80, 37);
   scene.add(sun);
@@ -41,13 +50,17 @@ export function createOooScene() {
     return { group };
   });
   landscape(chunks, model.shadows);
-  scene.add(paths());
+  for (const m of paths()) scene.add(m);
   const water = ocean();
-  scene.add(water.mesh);
+  for (const m of water.meshes) scene.add(m);
+  scene.add(water.horizon);
   const brooks = streams();
   scene.add(brooks.mesh);
+  const magma = lava();
+  scene.add(magma.mesh);
   const art = scenery(scene, chunks, model);
   const life = createLife(scene);
+  const doors = createDoors(scene, model.entrances);
   for (const ch of chunks) ch.bounds = new T.Box3().setFromObject(ch.group);
   const frustum = new T.Frustum(),
     vp = new T.Matrix4();
@@ -58,10 +71,13 @@ export function createOooScene() {
     cameraSolids: art.proxies,
     layout: { pois: POIS, routes: ROUTES, mapPalette },
     life,
-    update(c, time, reduced) {
+    entrances: doors,
+    update(c, time, reduced, dt) {
+      doors.update(c, time, reduced, dt);
       water.uniforms.uTime.value = reduced ? 0 : time;
       brooks.uniforms.uTime.value = reduced ? 0 : time;
-      life.update(time, reduced);
+      magma.uniforms.uTime.value = reduced ? 0 : time;
+      life.update(time, reduced, c);
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
     },
@@ -78,6 +94,15 @@ export function createOooScene() {
         const air = life.frame(camera, below, renderer);
         scene.background = below ? under : skyColor;
         skyColor.copy(life.fogColor);
+        // Clima também na luz e no zênite: breu na Floresta Negra, calor no
+        // Fogo, frio no Gelado. Intensidade limitada (0,7–1,05) sem estourar.
+        sky.material.uniforms.zen.value.copy(life.skyTone);
+        sky.material.uniforms.mid.value
+          .copy(life.skyTone)
+          .lerp(life.fogColor, 0.55);
+        hemi.color.copy(life.lightTone);
+        hemi.intensity = 1.63 * life.current.lux;
+        sun.intensity = 1.75 * life.current.lux;
         if (below) under.copy(life.fogColor);
         scene.fog.color.copy(life.fogColor);
         scene.fog.near = air.near;
@@ -98,7 +123,9 @@ export function createOooScene() {
                 Math.max(b.z - z, 0, z - b.z2),
                 Math.max(0, y - 40),
               );
-            ch.ground.visible = dist < (ch.ground.visible ? 70 : 63);
+            // Resolução cheia só no quadrante do câmera; vizinhos usam os
+            // leques distantes (erro ≤ 0,9 m) sob a névoa.
+            ch.ground.visible = dist < (ch.ground.visible ? 52 : 45);
             ch.distantGround.visible = !ch.ground.visible;
           }
         }
@@ -106,6 +133,7 @@ export function createOooScene() {
       dispose: () => {
         art.dispose();
         life.dispose();
+        doors.dispose();
       },
     },
   };

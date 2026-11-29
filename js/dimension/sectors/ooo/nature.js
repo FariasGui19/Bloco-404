@@ -6,6 +6,8 @@ import {
   ISLANDS,
   MARSH,
   LAGOON,
+  PLAN,
+  P,
 } from "./geography.js";
 // Dispersão determinística. Afastamentos deixam a clareira, estradas, portas e
 // mirantes navegáveis; troncos grandes entram na mesma grade dos edifícios.
@@ -146,9 +148,12 @@ export function populate(m) {
     ["grass", 72, 91, 27, 18, 24],
   ];
   const planted = [];
-  for (const [kind, cx, cz, rx, rz, n] of plots)
-    for (let i = 0; i < n; i++) {
-      const a = rng() * tau,
+  for (const [kind, px, pz, prx, prz, pn] of plots)
+    for (let i = 0, n = Math.round(pn * 1.75); i < n; i++) {
+      const [cx, cz] = P(px, pz),
+        rx = prx * PLAN,
+        rz = prz * PLAN,
+        a = rng() * tau,
         r = Math.sqrt(rng()),
         x = cx + Math.cos(a) * rx * r,
         z = cz + Math.sin(a) * rz * r;
@@ -156,17 +161,19 @@ export function populate(m) {
         H(x, z) < 1.15 ||
         routeDistance(x, z) < 3.55 ||
         POIS.some((p) => Math.hypot(x - p.x, z - p.z) < 8) ||
-        Math.hypot(x + 8, (z + 1) * 0.8) < 12 ||
+        Math.hypot(x + 12, (z + 1.5) * 0.8) < 19 ||
         planted.some((p) => (p[0] - x) ** 2 + (p[1] - z) ** 2 < 15)
       )
         continue;
       if (
         kind === "candy" &&
-        (Math.hypot((x - 22) / 22, (z + 54) / 16) < 1 || Math.abs(x - 22) < 4.7)
+        (Math.hypot((x - 33) / 33, (z + 81) / 24) < 1 || Math.abs(x - 33) < 4.7)
       )
         continue;
       // Campos baixos no eixo de chegada; os marcos norte continuam à vista.
-      if (x > -18 && x < 38 && z > -30 && z < 36) continue;
+      if (x > -27 && x < 57 && z > -45 && z < 54) continue;
+      // Ombro da chegada: a câmera orbital nasce atrás do operador, ao sul.
+      if (Math.hypot(x - 7.5, (z - 70) * 0.8) < 22) continue;
       planted.push([x, z]);
       tree(
         x,
@@ -177,13 +184,13 @@ export function populate(m) {
       );
     }
   for (const [x, z, rx, rz] of ISLANDS)
-    if (rx > 6) tree(x - 0.4, z, 0.7 + rng() * 0.2, "grass");
+    if (rx > 9) tree(x - 0.4, z, 0.8 + rng() * 0.25, "grass");
   // Ramos de junco e canas de taboa: contornam só as margens rasas.
   for (const [cx, cz, rx, rz] of [
     [LAGOON.x, LAGOON.z, LAGOON.rx, LAGOON.rz],
     ...MARSH,
   ])
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 66; i++) {
       const a = rng() * tau,
         r = 0.9 + rng() * 0.23,
         x = cx + Math.cos(a) * rx * r,
@@ -212,15 +219,14 @@ export function populate(m) {
         }
       }
     }
-  for (let i = 0; i < 90; i++) {
-    const x = 77 + rng() * 62,
-      z = -47 + rng() * 101,
+  for (let i = 0; i < 170; i++) {
+    const [x, z] = P(77 + rng() * 62, -47 + rng() * 101),
       y = H(x, z);
     if (
       y < 2 ||
       habitatAt(x, z) !== "waste" ||
       routeDistance(x, z) < 3.8 ||
-      Math.hypot(x - 99, z + 11) < 11
+      Math.hypot(x - 148.5, z + 16.5) < 17
     )
       continue;
     const s = 0.55 + rng() * 1.7;
@@ -251,11 +257,10 @@ export function populate(m) {
       );
     }
   }
-  for (let i = 0; i < 48; i++) {
-    const x = -99 + rng() * 58,
-      z = 68 + rng() * 48,
+  for (let i = 0; i < 95; i++) {
+    const [x, z] = P(-99 + rng() * 58, 68 + rng() * 48),
       y = H(x, z);
-    if (y < 1 || routeDistance(x, z) < 3.2 || Math.hypot(x + 52, z - 78) < 7)
+    if (y < 1 || routeDistance(x, z) < 3.2 || Math.hypot(x + 78, z - 117) < 17)
       continue;
     const s = 0.6 + rng() * 1.8;
     add(
@@ -272,9 +277,9 @@ export function populate(m) {
     );
     rock(x + 0.7 * s, y + 0.3 * s, z, s, 0.77 * s, 0.8 * s, "#7c514c");
   }
-  for (let i = 0; i < 1300; i++) {
-    const x = rng() * 280 - 140,
-      z = rng() * 232 - 116,
+  for (let i = 0; i < 2500; i++) {
+    const x = rng() * 420 - 210,
+      z = rng() * 348 - 174,
       y = H(x, z);
     if (y < 1.2 || routeDistance(x, z) < 1.8) continue;
     const kind = habitatAt(x, z);
@@ -297,28 +302,26 @@ export function populate(m) {
         rng() * tau,
       );
     }
-    if (i % 6 === 0 && kind !== "mire")
+    if (i % 4 === 0 && kind !== "mire")
       flowers.push([x, y - 0.02, z, 0.43 + rng() * 0.33, rng() * tau]);
   }
   // Pontuação miúda nas curvas da primeira trilha; não são cercas em billboard.
-  for (let i = 0; i < 83; i++) {
-    const x = -16 + rng() * 41,
-      z = -3 + rng() * 43,
+  for (let i = 0; i < 170; i++) {
+    const [x, z] = P(-16 + rng() * 41, -3 + rng() * 43),
       dist = routeDistance(x, z);
     if (
       dist < 1.75 ||
       dist > 6.4 ||
       H(x, z) < 1 ||
-      Math.hypot(x + 8, z + 1) < 5
+      Math.hypot(x + 12, z + 1.5) < 9
     )
       continue;
     flowers.push([x, H(x, z) - 0.01, z, 0.43 + rng() * 0.36, rng() * tau]);
   }
-  for (let i = 0; i < 175; i++) {
-    const x = -178 + rng() * 71,
-      z = -6 + rng() * 92,
+  for (let i = 0; i < 300; i++) {
+    const [x, z] = P(-178 + rng() * 71, -6 + rng() * 92),
       y = H(x, z);
-    if (y > -0.9 || Math.hypot(x + 150, z - 54) < 4) continue;
+    if (y > -0.9 || Math.hypot(x + 225, z - 81) < 5) continue;
     const s = 0.5 + rng() * 1.5;
     rock(x, y + 0.23 * s, z, 1.4 * s, 0.82 * s, s, "#81a997");
     for (let j = 0; j < 3; j++)
@@ -347,11 +350,14 @@ export function populate(m) {
   }
   // Agulhas de gelo e abetos na linha de neve. Mesas tabulares com estratos
   // contrastam com as torres arredondadas do Condado Limão.
-  for (let i = 0; i < 48; i++) {
-    const x = -66 + rng() * 139,
-      z = -70 - rng() * 33,
+  for (let i = 0; i < 110; i++) {
+    const [x, z] = P(-66 + rng() * 139, -70 - rng() * 33),
       y = H(x, z);
-    if (y < 4 || routeDistance(x, z) < 3.5 || Math.hypot(x + 3, z + 103) < 12)
+    if (
+      y < 4 ||
+      routeDistance(x, z) < 3.5 ||
+      Math.hypot(x + 4.5, z + 154.5) < 20
+    )
       continue;
     const s = 0.7 + rng() * 1.05;
     if (i % 3 === 0) {
@@ -373,7 +379,7 @@ export function populate(m) {
       cone(x, y + 2.62 * s, z, 1.88 * s, 2.3 * s, 1.88 * s, "#bed7c8");
     }
   }
-  for (const [x, z, w, h] of [
+  for (const [px, pz, pw, ph] of [
     [75, -16, 8, 4],
     [83, -25, 9, 6],
     [126, 12, 10, 7],
@@ -381,16 +387,20 @@ export function populate(m) {
     [127, 47, 9, 5],
     [88, 36, 6, 3],
     [114, -27, 12, 5],
+    [96, 22, 9, 6],
+    [135, 0, 7, 8],
   ]) {
-    const y = H(x, z);
+    const [x, z] = P(px, pz),
+      w = pw * 1.4,
+      h = ph * 1.4,
+      y = H(x, z);
     add("taper", x, y + h * 0.4, z, w, h * 1.2, w * 0.83, "#bd895e");
     cyl(x, y + h * 0.93, z, w * 0.8, 0.5, w * 0.69, "#deab79");
     rock(x, y + h * 1.13, z, w * 0.93, h * 0.49, w * 0.77, "#e2b77c");
     body(x, y - 0.4, z, w * 0.8, h + 0.4, w * 0.7, "ellipse");
   }
-  for (let i = 0; i < 38; i++) {
-    const x = 52 + rng() * 52,
-      z = -90 + rng() * 29,
+  for (let i = 0; i < 75; i++) {
+    const [x, z] = P(52 + rng() * 52, -90 + rng() * 29),
       y = H(x, z);
     if (y < 2 || routeDistance(x, z) < 3.1) continue;
     const s = 0.8 + rng() * 1.05;
@@ -399,13 +409,14 @@ export function populate(m) {
     cone(x, y + 3.39 * s, z, 2.0 * s, 2.8 * s, 2.0 * s, "#94ae88");
   }
   // Silhuetas leves sobre o horizonte, distintas dos terraços pousáveis do reino.
+  biomeExtras(m, tree);
   for (let i = 0; i < 30; i++) {
     const a = (tau * i) / 30,
-      r = 218 + rng() * 54,
+      r = 330 + rng() * 80,
       x = Math.cos(a) * r,
       z = Math.sin(a) * r,
-      y = 23 + rng() * 32,
-      w = 8 + rng() * 17;
+      y = 30 + rng() * 45,
+      w = 12 + rng() * 24;
     for (let j = -1; j <= 1; j++)
       ball(
         x + j * w * 0.45,
@@ -417,4 +428,143 @@ export function populate(m) {
         "#fff5dd",
       );
   }
+}
+
+// Vegetação de identidade por bioma: arbustos de algodão-doce, palmeiras de
+// praia, troncos mortos do brejo e pedras de lava. Tudo em lote estático.
+function biomeExtras(m, tree) {
+  const { rng, pick, add, ball, cyl, rock, pole, body, shadow, flowers } = m,
+    tau = Math.PI * 2;
+  const clear = (x, z, gap) =>
+    routeDistance(x, z) > gap &&
+    !POIS.some((p) => Math.hypot(x - p.x, z - p.z) < 9);
+  // Algodão-doce baixo entre as árvores do reino.
+  for (let i = 0; i < 160; i++) {
+    const [x, z] = P(-25 + rng() * 95, -82 + rng() * 55),
+      y = H(x, z);
+    if (y < 1.4 || habitatAt(x, z) !== "candy" || !clear(x, z, 3)) continue;
+    if (Math.hypot((x - 33) / 30, (z + 81) / 21.5) < 1.08) continue;
+    const s = 0.7 + rng() * 0.9,
+      tone = pick(["#f7b3cf", "#bfe3ff", "#ffd1e6", "#e7c3ff"]);
+    for (let j = 0; j < 3; j++)
+      ball(
+        x + (j - 1) * 0.6 * s,
+        y + 0.55 * s + (j === 1 ? 0.3 * s : 0),
+        z + (rng() - 0.5) * 0.5,
+        1.3 * s,
+        1.1 * s,
+        1.2 * s,
+        tone,
+      );
+  }
+  // Palmeiras nas praias e nas ilhas de alto-mar.
+  let palms = 0;
+  for (let i = 0; i < 2600 && palms < 70; i++) {
+    const x = rng() * 560 - 280,
+      z = rng() * 560 - 280,
+      y = H(x, z);
+    if (y < 0.9 || y > 2.6 || !clear(x, z, 3)) continue;
+    const kind = habitatAt(x, z);
+    if (!["grass", "thieves", "fruit"].includes(kind)) continue;
+    palms++;
+    const s = 0.9 + rng() * 0.5,
+      lean = rng() * tau,
+      tx = x + Math.cos(lean) * 1.6 * s,
+      tz = z + Math.sin(lean) * 1.6 * s,
+      ty = y + 6.2 * s;
+    const mid = [
+      x + Math.cos(lean) * 0.5 * s,
+      y + 3.2 * s,
+      z + Math.sin(lean) * 0.5 * s,
+    ];
+    pole([x, y - 0.3, z], mid, 0.5 * s, "#a07a52");
+    pole(mid, [tx, ty, tz], 0.42 * s, "#b08a5c");
+    body(x, y - 0.3, z, 0.6 * s, 3 * s, 0.6 * s, "ellipse");
+    shadow(x, z, 3 * s, 3 * s);
+    for (let j = 0; j < 7; j++) {
+      const a = (j * tau) / 7 + rng() * 0.3;
+      add(
+        "blade",
+        tx + Math.cos(a) * 1.5 * s,
+        ty - 0.35 * s,
+        tz + Math.sin(a) * 1.5 * s,
+        1.1 * s,
+        3.4 * s,
+        0.4 * s,
+        pick(["#5f9f4a", "#73b356", "#4d8e45"]),
+        1.25,
+        -a + Math.PI / 2,
+      );
+    }
+    for (let j = 0; j < 3; j++)
+      ball(
+        tx + (j - 1) * 0.3,
+        ty - 0.45,
+        tz + 0.2,
+        0.42,
+        0.45,
+        0.42,
+        "#8a5a33",
+      );
+  }
+  // Troncos mortos e lanternas-de-brejo no pântano.
+  for (let i = 0; i < 70; i++) {
+    const [x, z] = P(-82 + rng() * 44, 28 + rng() * 34),
+      y = H(x, z);
+    if (y < 0.4 || habitatAt(x, z) !== "mire" || !clear(x, z, 2.6)) continue;
+    const s = 0.8 + rng() * 0.9;
+    if (i % 3) {
+      pole([x, y - 0.3, z], [x + 0.4 * s, y + 3.4 * s, z], 0.45 * s, "#5e5648");
+      for (const d of [-1, 1])
+        pole(
+          [x + 0.2 * s, y + 2.2 * s, z],
+          [x + d * 1.4 * s, y + 3.3 * s, z + 0.3 * d],
+          0.2 * s,
+          "#5e5648",
+        );
+      body(x, y - 0.3, z, 0.5 * s, 3.4 * s, 0.5 * s, "ellipse");
+    } else {
+      cyl(x, y + 0.6, z, 0.08, 1.2, 0.08, "#4a4a3a");
+      ball(x, y + 1.3, z, 0.34, 0.4, 0.34, "#d9ff9a");
+    }
+  }
+  // Floresta Negra: raízes arqueadas e pedras musgosas entre os troncos.
+  for (let i = 0; i < 80; i++) {
+    const [x, z] = P(-145 + rng() * 75, -90 + rng() * 50),
+      y = H(x, z);
+    if (y < 1.4 || habitatAt(x, z) !== "wood" || !clear(x, z, 3)) continue;
+    const s = 0.7 + rng() * 0.9,
+      a = rng() * tau;
+    pole(
+      [x, y - 0.2, z],
+      [x + Math.cos(a) * 1.4 * s, y + 1.3 * s, z + Math.sin(a) * 1.4 * s],
+      0.35 * s,
+      "#4d3f4c",
+    );
+    pole(
+      [x + Math.cos(a) * 1.4 * s, y + 1.3 * s, z + Math.sin(a) * 1.4 * s],
+      [x + Math.cos(a) * 2.8 * s, y - 0.2, z + Math.sin(a) * 2.8 * s],
+      0.3 * s,
+      "#4d3f4c",
+    );
+    rock(
+      x - Math.cos(a) * 1.5,
+      y + 0.3 * s,
+      z - Math.sin(a) * 1.5,
+      1.2 * s,
+      0.8 * s,
+      1 * s,
+      pick(["#4f6b58", "#5c6a5e"]),
+    );
+  }
+  // Flores extras nos campos centrais, sempre fora do leito das trilhas.
+  for (let i = 0; i < 260; i++) {
+    const [x, z] = P(-60 + rng() * 140, -30 + rng() * 110),
+      y = H(x, z);
+    if (y < 1.4 || habitatAt(x, z) !== "grass" || routeDistance(x, z) < 1.8)
+      continue;
+    flowers.push([x, y - 0.02, z, 0.43 + rng() * 0.33, rng() * tau]);
+  }
+  void cyl;
+  void tree;
 }

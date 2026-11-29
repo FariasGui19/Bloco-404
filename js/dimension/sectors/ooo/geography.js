@@ -1,15 +1,27 @@
 // Carta em metros. +X = leste, -Z = norte; o mar é a cota zero.
 // A grade é a fonte única da malha, da física, da batimetria e do atlas M.
-export const HALF = 192,
-  GRID = 160,
+// As listas abaixo são escritas na PLANTA da carta original (296 × 256) e
+// ampliadas por PLAN no export: reinos, enseadas e trilhas ganham distância
+// real, enquanto portas, janelas e degraus continuam em escala de pessoa.
+export const PLAN = 1.5;
+export const P = (x, z) => [x * PLAN, z * PLAN];
+const at = ([x, z, ...rest]) => [x * PLAN, z * PLAN, ...rest];
+export const HALF = 288,
+  GRID = 240,
   CELL = (2 * HALF) / GRID;
 // Nove células do CONTINENTE (não do retângulo de oceano). As seis faixas
 // externas incluem também suas águas costeiras, até os extremos da grade.
-export const CUT_X = [0, 60, 100, GRID],
-  CUT_Z = [0, 62, 98, GRID];
-export const SPAWN = Object.freeze({ x: 5, z: 40, yaw: Math.PI });
-export const CLOUD = Object.freeze({ x: -62, z: -27, y: 65, rx: 16, rz: 11 });
-export const SHORE = [
+export const CUT_X = [0, 90, 150, GRID],
+  CUT_Z = [0, 93, 147, GRID];
+export const SPAWN = Object.freeze({ x: 5 * PLAN, z: 40 * PLAN, yaw: Math.PI });
+export const CLOUD = Object.freeze({
+  x: -62 * PLAN,
+  z: -27 * PLAN,
+  y: 65,
+  rx: 16 * PLAN,
+  rz: 11 * PLAN,
+});
+const PLAN_SHORE = [
   [-147, -64],
   [-139, -82],
   [-117, -92],
@@ -78,8 +90,10 @@ export const SHORE = [
   [-137, -42],
   [-143, -51],
 ];
+export const SHORE = PLAN_SHORE.map(at);
 // Ilha mediana, ilhotes costeiros e baixios, independentes do retângulo continental.
-export const ISLANDS = [
+// Os dois últimos são as ilhas de alto-mar: Ilha do Templo (NE) e Ilha do Vapor (SE).
+const PLAN_ISLANDS = [
   [-152, 29, 13, 9, 6],
   [-162, 47, 8, 6, 5],
   [-132, 38, 6, 4, 3],
@@ -88,23 +102,79 @@ export const ISLANDS = [
   [135, 100, 5, 4, 3],
   [24, 146, 11, 5, 4],
   [106, -118, 6, 5, 4],
+  [166, -98, 11, 9, 7],
+  [163, 116, 10, 8, 5],
 ];
+export const ISLANDS = PLAN_ISLANDS.map(([x, z, rx, rz, peak]) => [
+  x * PLAN,
+  z * PLAN,
+  rx * PLAN,
+  rz * PLAN,
+  peak * 1.3,
+]);
+export const TEMPLE = ISLANDS.at(-2),
+  STEAM = ISLANDS.at(-1);
+// Cones 45% mais altos sobre bases 50% mais largas: o Reino de Fogo domina o sul.
 export const VOLCANOES = [
   [-76, 87, 19, 25],
   [-58, 108, 13, 17],
   [-95, 104, 9, 13],
-];
-export const LAGOON = { x: 27, z: 12, rx: 13.5, rz: 8.7 };
+].map(([x, z, r, h]) => [x * PLAN, z * PLAN, r * PLAN, h * 1.45]);
+export const LAGOON = {
+  x: 27 * PLAN,
+  z: 12 * PLAN,
+  rx: 13.5 * PLAN,
+  rz: 8.7 * PLAN,
+};
 export const MARSH = [
   [-59, 39, 14, 6],
   [-77, 48, 9, 6],
   [-46, 53, 7, 5],
-];
+].map(([x, z, rx, rz]) => [x * PLAN, z * PLAN, rx * PLAN, rz * PLAN]);
+// Riachos rasos (vadeáveis, sem modo de nado): leito escavado + lâmina própria.
+// Rio Gelado desce da cordilheira ao lago; o Sangradouro leva o lago ao sul;
+// o Corgo das Amoras nasce na Floresta Negra e deságua na enseada ocidental.
+export const STREAMS = [
+  [
+    [50, -90],
+    [53, -76],
+    [47, -62],
+    [45, -46],
+    [43, -30],
+    [38, -12],
+    [33, 2],
+    [30, 7],
+  ],
+  [
+    [35, 18],
+    [40, 33],
+    [37, 47],
+    [43, 63],
+    [41, 80],
+    [45, 94],
+    [44, 106],
+  ],
+  [
+    [-86, -78],
+    [-79, -60],
+    [-71, -46],
+    [-83, -33],
+    [-99, -28],
+    [-104, -26],
+  ],
+].map((line) => line.map(at));
+// Cânion seco das Terras Baldias: corte profundo entre as mesas do arenito.
+const CANYON = [
+  [113, -46],
+  [124, -38],
+  [131, -27],
+  [137, -10],
+].map(at);
 const BASINS = [
   [LAGOON.x, LAGOON.z, LAGOON.rx, LAGOON.rz, 8],
   ...MARSH.map((p) => [...p, 3.6]),
 ];
-export const ICE = { x: -3, z: -103 };
+export const ICE = { x: -3 * PLAN, z: -103 * PLAN };
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export function smooth(a, b, v) {
   const t = clamp((v - a) / (b - a));
@@ -128,41 +198,91 @@ function shoreDistance(x, z) {
   }
   return (
     Math.sqrt(min) * (inside ? 1 : -1) +
-    0.8 * Math.sin(0.33 * x + 0.12 * z) * Math.cos(0.23 * z)
+    0.8 * Math.sin(0.33 * x + 0.12 * z) * Math.cos(0.23 * z) +
+    // Recorte de baías e pontas em escala de enseada.
+    2.1 *
+      Math.sin(0.061 * x + Math.cos(0.043 * z) * 1.9) *
+      Math.sin(0.052 * z + 0.7)
   );
 }
+function lineDistance(line, x, z) {
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = line[i - 1],
+      [u, v] = line[i],
+      dx = u - a,
+      dz = v - b;
+    const t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz));
+    best = Math.min(best, (x - a - dx * t) ** 2 + (z - b - dz * t) ** 2);
+  }
+  return Math.sqrt(best);
+}
+export const streamDistance = (x, z) =>
+  Math.min(...STREAMS.map((line) => lineDistance(line, x, z)));
 function relief(x, z) {
-  const coast = shoreDistance(x, z),
+  // Colinas e manchas são autoradas na planta (u, v); costa, bacias e
+  // riachos usam metros reais, então praias e margens não esticam.
+  const u = x / PLAN,
+    v = z / PLAN,
+    coast = shoreDistance(x, z),
     hill = (cx, cz, rx, rz) =>
-      Math.exp(-(((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2));
+      Math.exp(-(((u - cx) / rx) ** 2 + ((v - cz) / rz) ** 2));
   let land =
     4.2 +
-    1.8 * Math.sin(x * 0.062 + z * 0.043) +
-    1.5 * Math.cos(z * 0.084 - x * 0.021) +
-    1.3 * hill(-16, 9, 14, 22);
+    1.8 * Math.sin(u * 0.062 + v * 0.043) +
+    1.5 * Math.cos(v * 0.084 - u * 0.021) +
+    1.3 * hill(-16, 9, 14, 22) +
+    // Ondulação fina em metros: a planície rola sem virar colina única.
+    0.75 * Math.sin(x * 0.071 + Math.cos(z * 0.05) * 1.7) * Math.cos(z * 0.063);
   land +=
-    32 * hill(ICE.x, ICE.z, 48, 33) +
-    9 * hill(-35, -91, 18, 16) +
-    11 * hill(43, -97, 32, 18) +
-    8 * hill(-96, -68, 33, 24) +
-    8 * hill(109, -18, 35, 32) +
-    5 * hill(121, 54, 28, 13);
+    46 * hill(ICE.x / PLAN, ICE.z / PLAN, 48, 33) +
+    12 * hill(-35, -91, 18, 16) +
+    15 * hill(43, -97, 32, 18) +
+    11 * hill(-96, -68, 33, 24) +
+    10 * hill(109, -18, 35, 32) +
+    7 * hill(121, 54, 28, 13) +
+    // Colinas do pomar e dorso da Floresta Negra a oeste.
+    5 * hill(-118, -2, 14, 10) +
+    4 * hill(-92, -12, 12, 9);
   // Ombro de chegada e rebaixo da margem: a água aparece entre a trilha e a Casa.
   land += 2.2 * hill(4, 42, 14, 10) - 3.8 * hill(18, 27, 12, 10);
   // Bancos de arenito e um dorso serrilhado quebram a forma de colina única.
   land +=
-    7.5 * hill(121, 14, 14, 40) +
-    5 * hill(74, -20, 13, 18) +
-    4 * hill(88, 38, 17, 10);
+    9 * hill(121, 14, 14, 40) +
+    6.5 * hill(74, -20, 13, 18) +
+    5 * hill(88, 38, 17, 10);
   land +=
-    (4 + 3 * Math.sin(0.19 * x)) * hill(-14, -109, 46, 9) +
-    4 * hill(35, -101, 22, 9);
+    (5.5 + 4 * Math.sin(0.19 * u)) * hill(-14, -109, 46, 9) +
+    5.5 * hill(35, -101, 22, 9);
+  // Cristas da cordilheira: ruído em "lâmina" só longe das trilhas e do colo.
+  const alpine = hill(-3, -106, 62, 22);
+  if (alpine > 0.04) {
+    const r1 = 1 - Math.abs(Math.sin(u * 0.23 + Math.sin(v * 0.17) * 1.8)),
+      r2 = 1 - Math.abs(Math.sin(u * 0.51 - v * 0.29 + 1.3)),
+      keep =
+        smooth(7, 20, routeDistance(x, z)) *
+        smooth(12, 30, Math.hypot(x, z + 97 * PLAN));
+    land += alpine * keep * (17 * r1 ** 3 + 6 * r2 ** 4);
+  }
+  // Mesas escalonadas das Terras Baldias (estratos de 3 m, bordas suaves).
+  const mesa = hill(112, -2, 30, 46);
+  if (mesa > 0.05) {
+    const step = Math.floor(land / 3) * 3,
+      f = land / 3 - Math.floor(land / 3);
+    const terraced = step + 3 * smooth(0.62, 0.95, f);
+    land += (terraced - land) * mesa * smooth(5, 14, routeDistance(x, z));
+  }
   for (const [cx, cz, r, h] of VOLCANOES) {
     const d = Math.hypot(x - cx, z - cz) / r;
     land +=
       h * clamp(1 - d) * smooth(0, 0.25, d) +
       h * 0.58 * (1 - smooth(0, 0.25, d));
   }
+  // Riachos e cânion: leito relativo ao relevo, vadeável na travessia.
+  const brook = streamDistance(x, z);
+  if (brook < 9) land -= 1.25 * (1 - smooth(1.4, 6.5, brook));
+  const gorge = lineDistance(CANYON, x, z);
+  if (gorge < 16) land -= 7 * (1 - smooth(3, 13, gorge));
   // Duas bacias escavadas no relevo, com a mesma lâmina contínua que o oceano.
   for (const [cx, cz, rx, rz, depth] of BASINS) {
     const d = Math.hypot((x - cx) / rx, (z - cz) / rz);
@@ -180,222 +300,11 @@ function relief(x, z) {
       h,
       Math.max(-20, peak * (1 - ((x - cx) / rx) ** 2 - ((z - cz) / rz) ** 2)),
     );
+  // Plataforma do recife: o arco fica a ~12 m, ao alcance de um mergulho.
+  const reef = Math.hypot(x + 150 * PLAN, z - 54 * PLAN);
+  if (reef < 26) h = Math.max(h, -13.4 - 3.6 * smooth(9, 26, reef));
   return h;
 }
-const ROW = GRID + 1;
-export const HEIGHTS = new Float32Array(ROW * ROW);
-for (let z = 0; z < ROW; z++)
-  for (let x = 0; x < ROW; x++)
-    HEIGHTS[z * ROW + x] = relief(x * CELL - HALF, z * CELL - HALF);
-export function terrainHeight(x, z) {
-  const u = clamp((x + HALF) / CELL, 0, GRID - 1e-7),
-    v = clamp((z + HALF) / CELL, 0, GRID - 1e-7);
-  const i = Math.floor(u),
-    j = Math.floor(v),
-    a = j * ROW + i,
-    fx = u - i,
-    fz = v - j;
-  // Mesma diagonal NE–SO dos índices da malha, sem aproximação bilinear.
-  return fx + fz <= 1
-    ? HEIGHTS[a] +
-        fx * (HEIGHTS[a + 1] - HEIGHTS[a]) +
-        fz * (HEIGHTS[a + ROW] - HEIGHTS[a])
-    : HEIGHTS[a + ROW + 1] +
-        (1 - fx) * (HEIGHTS[a + ROW] - HEIGHTS[a + ROW + 1]) +
-        (1 - fz) * (HEIGHTS[a + 1] - HEIGHTS[a + ROW + 1]);
-}
-// Biomas têm franjas, não fronteiras retas de célula. Ordem resolve transições.
-export const HABITATS = [
-  ["fruit", -104, -14, 38, 35],
-  ["wood", -107, -64, 58, 39],
-  ["mire", -61, 44, 43, 26],
-  ["ember", -68, 93, 47, 38],
-  ["waste", 102, -6, 60, 60],
-  ["thieves", 75, 80, 44, 34],
-  ["slime", 104, 47, 25, 22],
-  ["candy", 22, -53, 49, 31],
-  ["ice", -1, -107, 80, 35],
-];
-export function habitatWeight(x, z, def) {
-  const [, cx, cz, rx, rz] = def;
-  return (
-    1 -
-    smooth(
-      0.8,
-      1.14,
-      Math.hypot((x - cx) / rx, (z - cz) / rz) +
-        0.035 * Math.sin(x * 0.13 + z * 0.09),
-    )
-  );
-}
-export function habitatAt(x, z) {
-  let id = "grass";
-  for (const def of HABITATS) if (habitatWeight(x, z, def) > 0.5) id = def[0];
-  return id;
-}
-export const BIOMES = {
-  grass: "Terras Gramadas",
-  fruit: "Bosque das Amoras",
-  wood: "Floresta Negra",
-  mire: "Pântano",
-  ember: "Reino de Fogo",
-  waste: "Terras Baldias",
-  thieves: "Baía dos Ladrões",
-  slime: "Grutas de Geleca",
-  candy: "Floresta de Algodão Doce",
-  ice: "Cordilheira Gelada",
-};
-// Posição do selo é um ponto visitável, não o centro sólido do monumento.
-const places = [
-  [
-    "casa",
-    "Casa na Árvore",
-    "Casa",
-    "01",
-    -5,
-    9,
-    "#f8d275",
-    "Colinas · ponto de encontro",
-  ],
-  [
-    "lago",
-    "Lago das Terras Gramadas",
-    "Lago",
-    "02",
-    26,
-    25,
-    "#89dfd6",
-    "Margem sul · água doce",
-  ],
-  [
-    "doce",
-    "Reino Doce",
-    "Doce",
-    "03",
-    22,
-    -48,
-    "#ffafcc",
-    "Pátio de açúcar · duas portas",
-  ],
-  [
-    "gelo",
-    "Reino Gelado",
-    "Gelo",
-    "04",
-    0,
-    -97,
-    "#aee7ff",
-    "Colo da geleira · castelo do cume",
-  ],
-  [
-    "negra",
-    "Floresta Negra",
-    "Bosque",
-    "05",
-    -101,
-    -60,
-    "#ccaee0",
-    "Clareira das raízes torcidas",
-  ],
-  [
-    "fruta",
-    "Reino Fruta Silvestre",
-    "Fruta",
-    "06",
-    -105,
-    -10,
-    "#f6a3bc",
-    "Pomar da enseada ocidental",
-  ],
-  [
-    "pantano",
-    "Pântano das Lanternas",
-    "Brejo",
-    "07",
-    -65,
-    32,
-    "#b3d58d",
-    "Terra firme entre as poças",
-  ],
-  [
-    "fogo",
-    "Reino de Fogo",
-    "Fogo",
-    "08",
-    -54,
-    84,
-    "#ffb084",
-    "Caldeira · cidadela de basalto",
-  ],
-  [
-    "limao",
-    "Condado Limão",
-    "Limão",
-    "09",
-    99,
-    -5,
-    "#ffdd80",
-    "Estrada do arenito",
-  ],
-  [
-    "ladroes",
-    "Cidade dos Ladrões",
-    "Cidade",
-    "10",
-    73,
-    81,
-    "#e9b391",
-    "Praça dos toldos · costa sul",
-  ],
-  [
-    "geleca",
-    "Reino Geleca",
-    "Gruta",
-    "11",
-    104,
-    46,
-    "#86eed0",
-    "Galeria de limo · entrada pelo sul",
-  ],
-  [
-    "nuvem",
-    "Reino Nuvem",
-    "Nuvem",
-    "12",
-    CLOUD.x + 3,
-    CLOUD.z + 5,
-    "#f0d7ff",
-    "Terraço suspenso · 65 m",
-  ],
-  [
-    "recife",
-    "Arco do Recife",
-    "Recife",
-    "13",
-    -150,
-    54,
-    "#87e4ea",
-    "Enseada das velas · selo submerso",
-  ],
-];
-export const POIS = places.map(
-  ([id, name, short, code, x, z, color, note]) => ({
-    id: "ooo." + id,
-    name,
-    short,
-    code,
-    x,
-    z,
-    color,
-    note,
-    y:
-      id === "nuvem"
-        ? CLOUD.y
-        : id === "recife"
-          ? terrainHeight(x, z) + 1
-          : terrainHeight(x, z),
-  }),
-);
 const trails = [
   [
     "casa",
@@ -593,7 +502,7 @@ const trails = [
 export const ROUTES = trails.map(([id, mode, points]) => ({
   id,
   mode,
-  points,
+  points: points.map(at),
 }));
 export function routeDistance(x, z) {
   let best = Infinity;
@@ -609,12 +518,235 @@ export function routeDistance(x, z) {
       }
   return Math.sqrt(best);
 }
+const ROW = GRID + 1;
+export const HEIGHTS = new Float32Array(ROW * ROW);
+for (let z = 0; z < ROW; z++)
+  for (let x = 0; x < ROW; x++)
+    HEIGHTS[z * ROW + x] = relief(x * CELL - HALF, z * CELL - HALF);
+export function terrainHeight(x, z) {
+  const u = clamp((x + HALF) / CELL, 0, GRID - 1e-7),
+    v = clamp((z + HALF) / CELL, 0, GRID - 1e-7);
+  const i = Math.floor(u),
+    j = Math.floor(v),
+    a = j * ROW + i,
+    fx = u - i,
+    fz = v - j;
+  // Mesma diagonal NE–SO dos índices da malha, sem aproximação bilinear.
+  return fx + fz <= 1
+    ? HEIGHTS[a] +
+        fx * (HEIGHTS[a + 1] - HEIGHTS[a]) +
+        fz * (HEIGHTS[a + ROW] - HEIGHTS[a])
+    : HEIGHTS[a + ROW + 1] +
+        (1 - fx) * (HEIGHTS[a + ROW] - HEIGHTS[a + ROW + 1]) +
+        (1 - fz) * (HEIGHTS[a + 1] - HEIGHTS[a + ROW + 1]);
+}
+// Biomas têm franjas, não fronteiras retas de célula. Ordem resolve transições.
+export const HABITATS = [
+  ["fruit", -104, -14, 38, 35],
+  ["wood", -107, -64, 58, 39],
+  ["mire", -61, 44, 43, 26],
+  ["ember", -68, 93, 47, 38],
+  ["waste", 102, -6, 60, 60],
+  ["thieves", 75, 80, 44, 34],
+  ["slime", 104, 47, 25, 22],
+  ["candy", 22, -53, 49, 31],
+  ["ice", -1, -107, 80, 35],
+].map(([id, x, z, rx, rz]) => [id, x * PLAN, z * PLAN, rx * PLAN, rz * PLAN]);
+export function habitatWeight(x, z, def) {
+  const [, cx, cz, rx, rz] = def;
+  return (
+    1 -
+    smooth(
+      0.8,
+      1.14,
+      Math.hypot((x - cx) / rx, (z - cz) / rz) +
+        0.035 * Math.sin(x * 0.087 + z * 0.06),
+    )
+  );
+}
+export function habitatAt(x, z) {
+  let id = "grass";
+  for (const def of HABITATS) if (habitatWeight(x, z, def) > 0.5) id = def[0];
+  return id;
+}
+export const BIOMES = {
+  grass: "Terras Gramadas",
+  fruit: "Bosque das Amoras",
+  wood: "Floresta Negra",
+  mire: "Pântano",
+  ember: "Reino de Fogo",
+  waste: "Terras Baldias",
+  thieves: "Baía dos Ladrões",
+  slime: "Grutas de Geleca",
+  candy: "Floresta de Algodão Doce",
+  ice: "Cordilheira Gelada",
+};
+// Posição do selo é um ponto visitável, não o centro sólido do monumento.
+const places = [
+  [
+    "casa",
+    "Casa na Árvore",
+    "Casa",
+    "01",
+    -5,
+    9,
+    "#f8d275",
+    "Colinas · ponto de encontro",
+  ],
+  [
+    "lago",
+    "Lago das Terras Gramadas",
+    "Lago",
+    "02",
+    26,
+    25,
+    "#89dfd6",
+    "Margem sul · água doce",
+  ],
+  [
+    "doce",
+    "Reino Doce",
+    "Doce",
+    "03",
+    22,
+    -48,
+    "#ffafcc",
+    "Pátio de açúcar · duas portas",
+  ],
+  [
+    "gelo",
+    "Reino Gelado",
+    "Gelo",
+    "04",
+    0,
+    -97,
+    "#aee7ff",
+    "Colo da geleira · castelo do cume",
+  ],
+  [
+    "negra",
+    "Floresta Negra",
+    "Bosque",
+    "05",
+    -101,
+    -60,
+    "#ccaee0",
+    "Clareira das raízes torcidas",
+  ],
+  [
+    "fruta",
+    "Reino Fruta Silvestre",
+    "Fruta",
+    "06",
+    -105,
+    -10,
+    "#f6a3bc",
+    "Pomar da enseada ocidental",
+  ],
+  [
+    "pantano",
+    "Pântano das Lanternas",
+    "Brejo",
+    "07",
+    -65,
+    32,
+    "#b3d58d",
+    "Terra firme entre as poças",
+  ],
+  [
+    "fogo",
+    "Reino de Fogo",
+    "Fogo",
+    "08",
+    -54,
+    84,
+    "#ffb084",
+    "Caldeira · cidadela de basalto",
+  ],
+  [
+    "limao",
+    "Condado Limão",
+    "Limão",
+    "09",
+    99,
+    -5,
+    "#ffdd80",
+    "Estrada do arenito",
+  ],
+  [
+    "ladroes",
+    "Cidade dos Ladrões",
+    "Cidade",
+    "10",
+    73,
+    81,
+    "#e9b391",
+    "Praça dos toldos · costa sul",
+  ],
+  [
+    "geleca",
+    "Reino Geleca",
+    "Gruta",
+    "11",
+    104,
+    46,
+    "#86eed0",
+    "Galeria de limo · entrada pelo sul",
+  ],
+  [
+    "nuvem",
+    "Reino Nuvem",
+    "Nuvem",
+    "12",
+    -59,
+    -22,
+    "#f0d7ff",
+    "Terraço suspenso · 65 m",
+  ],
+  [
+    "recife",
+    "Arco do Recife",
+    "Recife",
+    "13",
+    -150,
+    54,
+    "#87e4ea",
+    "Enseada das velas · selo submerso",
+  ],
+];
+export const POIS = places.map(
+  ([id, name, short, code, x, z, color, note]) => ({
+    id: "ooo." + id,
+    name,
+    short,
+    code,
+    x: x * PLAN,
+    z: z * PLAN,
+    color,
+    note,
+    y:
+      id === "nuvem"
+        ? CLOUD.y
+        : id === "recife"
+          ? terrainHeight(x * PLAN, z * PLAN) + 1
+          : terrainHeight(x * PLAN, z * PLAN),
+  }),
+);
 export function regionAt(x, y, z) {
-  if (Math.hypot((x - CLOUD.x) / 25, (z - CLOUD.z) / 20) < 1 && y > CLOUD.y - 8)
+  if (
+    Math.hypot((x - CLOUD.x) / (25 * PLAN), (z - CLOUD.z) / (20 * PLAN)) < 1 &&
+    y > CLOUD.y - 8
+  )
     return "Reino Nuvem";
+  for (const [isle, name] of [
+    [TEMPLE, "Ilha do Templo"],
+    [STEAM, "Ilha do Vapor"],
+  ])
+    if (Math.hypot((x - isle[0]) / isle[2], (z - isle[1]) / isle[3]) < 1.35)
+      return name;
   if (
     terrainHeight(x, z) < -0.7 &&
-    Math.hypot(x - LAGOON.x, z - LAGOON.z) > 17 &&
+    Math.hypot(x - LAGOON.x, z - LAGOON.z) > 17 * PLAN &&
     habitatAt(x, z) !== "mire"
   )
     return y < -1.5 ? "Recifes de Ooo" : "Mar de Ooo";

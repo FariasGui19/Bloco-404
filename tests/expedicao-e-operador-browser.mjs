@@ -123,7 +123,7 @@ else {
       assert.deepEqual(mark, {
         error: "",
         sector: "terra_de_ooo",
-        position: [5, 40],
+        position: [7.5, 60], // chegada (5; 40) da planta × PLAN 1,5
         bay: undefined,
         separates: true,
         active: false,

@@ -77,11 +77,12 @@ else {
             window.dispatchEvent(new KeyboardEvent(event, { code })),
           ground = c.space.terrainHeight;
         const [x, z, y, keys] = {
-          terra: [5, 40, ground(5, 40), ["KeyW", "ShiftLeft"]],
-          nado: [-151, 8, -0.42, ["KeyA"]],
-          mergulho: [-150, 61, -7, ["KeyD"]],
-          voo: [-52, 29, 77, ["KeyW"]],
-          câmera: [-4, 7, ground(-4, 7), []],
+          // Pontos da planta original × 1,5 (PLAN) no mundo ampliado.
+          terra: [7.5, 60, ground(7.5, 60), ["KeyW", "ShiftLeft"]],
+          nado: [-226.5, 12, -0.42, ["KeyA"]],
+          mergulho: [-225, 91.5, -7, ["KeyD"]],
+          voo: [-78, 43.5, 77, ["KeyW"]],
+          câmera: [-6, 10.5, ground(-6, 10.5), []],
         }[mode];
         Object.assign(c, {
           x,

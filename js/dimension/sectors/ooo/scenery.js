@@ -93,7 +93,7 @@ function templates() {
 // Um buffer estático por célula/material, não um Mesh por flor, telha ou janela.
 function bake(list, shapes, uvs) {
   const shape = (p) =>
-    p.kind === "puff" && Math.hypot(p.x, p.z) > 200
+    p.kind === "puff" && Math.hypot(p.x, p.z) > 310
       ? shapes.crown
       : p.kind === "puff" && p.w < 1.1
         ? shapes.bud
@@ -232,7 +232,8 @@ export function scenery(scene, chunks, model) {
       chunks[i].group.add(new T.Mesh(bake(list, shapes, false), base));
   });
   chunks[4].group.add(new T.Mesh(bake(trunk, shapes, true), wood));
-  scene.add(new T.Mesh(bake(horizon, shapes, false), base));
+  const sky = new T.Mesh(bake(horizon, shapes, false), base);
+  scene.add(sky);
   for (const parts of grassland.values()) {
     const mesh = new T.Mesh(bake(parts, shapes, false), base),
       center = mesh.geometry.boundingSphere.center;
@@ -293,6 +294,7 @@ export function scenery(scene, chunks, model) {
   }
   return {
     proxies,
+    horizon: sky,
     setCamera(p) {
       for (const mesh of details) {
         const b = mesh.geometry.boundingSphere;

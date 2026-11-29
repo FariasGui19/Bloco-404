@@ -19,6 +19,7 @@ import {
   CLOUD,
   terrainHeight as H,
   SPAWN,
+  P,
 } from "../js/dimension/sectors/ooo/geography.js";
 const state = () => ({
   player: { energy: 100, maxEnergy: 100 },
@@ -106,8 +107,12 @@ test("matriz, proporção continental, batimetria e diagonal exata do chão vis�
         ) < 1e-6,
       );
     }
-  assert(H(27, 12) < -5 && H(-59, 39) < -2 && H(0, -97) > H(22, -48) + 24);
-  assert(H(-152, 29) > 3 && H(-150, 54) < -8);
+  assert(
+    H(...P(27, 12)) < -5 &&
+      H(...P(-59, 39)) < -2 &&
+      H(...P(0, -97)) > H(...P(22, -48)) + 24,
+  );
+  assert(H(...P(-152, 29)) > 3 && H(...P(-150, 54)) < -8);
   for (const p of POIS) assert(!space.blocked(p.x, p.y, p.z), p.name);
   for (let x = -2; x <= 2; x++)
     for (let z = -2; z <= 2; z++)
@@ -182,14 +187,17 @@ test("corrida sustentada e salto na clareira; acesso de corpo inteiro sob o teto
   const cave = POIS.find((p) => p.id === "ooo.geleca");
   assert(space.groundAt(cave.x, cave.z) > cave.y + 5);
   assert.equal(space.groundAt(cave.x, cave.z, cave.y + 0.4), cave.y);
-  for (const z of [51, 49, 47, 45, 43, 41])
-    assert(!space.blocked(104, H(104, z), z));
+  for (const z of [51, 49, 47, 45, 43, 41]) {
+    const [x, Z] = P(104, z);
+    assert(!space.blocked(x, H(x, Z), Z));
+  }
 });
 test("mar: cais → canal navegável → arco submerso → superfície; sem mudar de arquétipo", () => {
   const s = state(),
     p = structuredClone(s.progress),
-    c = ctrl({ x: -146, z: 4 }, s);
-  toward(c, [-149, 4]);
+    [dx, dz] = P(-146, 4),
+    c = ctrl({ x: dx, z: dz }, s);
+  toward(c, P(-149, 4));
   tick(c, 90, []);
   assert.equal(c.mode, "NADO");
   const route = ROUTES.find((r) => r.mode === "water");
@@ -205,8 +213,8 @@ test("mar: cais → canal navegável → arco submerso → superfície; sem muda
   assert.equal(c.mode, "NADO");
   assert(c.y > -0.7);
   for (const pt of route.points.slice(0, -1).reverse()) toward(c, pt);
-  toward(c, [-148, 0]);
-  toward(c, [-135, 0]);
+  toward(c, P(-148, 0));
+  toward(c, P(-135, 0));
   tick(c, 70, []);
   assert.equal(c.mode, "TERRA");
   assert(c.grounded);

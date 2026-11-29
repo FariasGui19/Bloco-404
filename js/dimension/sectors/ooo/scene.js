@@ -1,16 +1,18 @@
 import * as T from "../../../vendor/three.module.js";
 import { POIS, ROUTES } from "./geography.js";
-import { landscape, paths, ocean, mapPalette } from "./terrain.js";
+import { landscape, paths, ocean, streams, mapPalette } from "./terrain.js";
 import { model } from "./space.js";
 import { scenery } from "./scenery.js";
+import { createLife } from "./life.js";
 export function createOooScene() {
   const scene = new T.Scene(),
     skyColor = new T.Color("#c6e3da"),
     under = new T.Color("#579b9b");
   scene.background = skyColor;
-  scene.fog = new T.Fog(skyColor, 104, 360);
+  // Mundo 1,5× maior: a névoa recua junto, e o clima do bioma a ajusta.
+  scene.fog = new T.Fog(skyColor, 150, 520);
   const sky = new T.Mesh(
-    new T.SphereGeometry(530, 32, 17),
+    new T.SphereGeometry(800, 32, 17),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
@@ -42,7 +44,10 @@ export function createOooScene() {
   scene.add(paths());
   const water = ocean();
   scene.add(water.mesh);
+  const brooks = streams();
+  scene.add(brooks.mesh);
   const art = scenery(scene, chunks, model);
+  const life = createLife(scene);
   for (const ch of chunks) ch.bounds = new T.Box3().setFromObject(ch.group);
   const frustum = new T.Frustum(),
     vp = new T.Matrix4();
@@ -52,22 +57,32 @@ export function createOooScene() {
     chunks,
     cameraSolids: art.proxies,
     layout: { pois: POIS, routes: ROUTES, mapPalette },
+    life,
     update(c, time, reduced) {
       water.uniforms.uTime.value = reduced ? 0 : time;
+      brooks.uniforms.uTime.value = reduced ? 0 : time;
+      life.update(time, reduced);
+      // Nuvens do horizonte derivam devagar em volta do continente.
+      if (!reduced) art.horizon.rotation.y = time * 0.0035;
     },
     environment: {
-      setCamera(camera, below) {
+      setCamera(camera, below, _y, renderer) {
         if (submerged !== below) {
           submerged = below;
           sky.visible = !below;
-          camera.far = below ? 48 : 720;
+          camera.far = below ? 48 : 900;
           camera.updateProjectionMatrix();
-          scene.background = below ? under : skyColor;
-          scene.fog.color.copy(scene.background);
-          scene.fog.near = below ? 3 : 104;
-          scene.fog.far = below ? 42 : 360;
           water.uniforms.sub.value = below ? 1 : 0;
         }
+        // Clima por bioma: cor e alcance da névoa, horizonte do céu e do mar.
+        const air = life.frame(camera, below, renderer);
+        scene.background = below ? under : skyColor;
+        skyColor.copy(life.fogColor);
+        if (below) under.copy(life.fogColor);
+        scene.fog.color.copy(life.fogColor);
+        scene.fog.near = air.near;
+        scene.fog.far = air.far;
+        water.uniforms.mist.value.copy(life.fogColor);
         sky.position.copy(camera.position);
         art.setCamera(camera.position);
         camera.updateMatrixWorld();
@@ -88,7 +103,10 @@ export function createOooScene() {
           }
         }
       },
-      dispose: () => art.dispose(),
+      dispose: () => {
+        art.dispose();
+        life.dispose();
+      },
     },
   };
 }

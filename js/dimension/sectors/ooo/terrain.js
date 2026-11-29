@@ -10,6 +10,9 @@ import {
   habitatWeight,
   ROUTES,
   VOLCANOES,
+  STREAMS,
+  PLAN,
+  P,
   clamp,
   smooth,
   terrainHeight as H,
@@ -19,13 +22,14 @@ const C = (s) => new T.Color(s),
   high = C("#bfd574"),
   sand = C("#e8d69b"),
   shelf = C("#a0c5a1"),
-  deep = C("#598f90");
+  deep = C("#598f90"),
+  snow = C("#f4fbff");
 const palette = Object.fromEntries(
   Object.entries({
     fruit: "#85a75d",
     wood: "#5c7566",
     mire: "#697e5b",
-    ember: "#955d50",
+    ember: "#7a4c4c",
     waste: "#e2bb77",
     thieves: "#aeb675",
     slime: "#79aa89",
@@ -63,6 +67,15 @@ for (let j = 0; j <= GRID; j++)
       if (bare.has(def[0])) meadow *= 1 - w;
     }
     blades[n] = meadow;
+    // Estratos do arenito e basalto: faixas por cota nas regiões nuas.
+    const strata = 0.5 + 0.5 * Math.sin(h * 2.3 + Math.sin(x * 0.05) * 0.8);
+    for (const def of HABITATS)
+      if (def[0] === "waste" || def[0] === "ember") {
+        const w = habitatWeight(x, z, def) * smooth(3, 7, h);
+        if (w > 0) hue.multiplyScalar(1 + (strata - 0.5) * 0.16 * w);
+      }
+    // Neve só no alto: os picos ganham calota branca acima de 30 m.
+    if (h > 28) hue.lerp(snow, smooth(28, 40, h) * 0.85);
     if (h < 2.1) hue.lerp(sand, 1 - smooth(0.6, 2.1, h));
     if (h < 0)
       hue.lerp(shelf, smooth(-0.1, 5, -h)).lerp(deep, smooth(4, 16, -h));
@@ -308,8 +321,8 @@ export function paths() {
       [21, -90],
       [25, -86],
       [26, -83],
-    ],
-    2.2,
+    ].map(([x, z]) => P(x, z)),
+    3.2,
     "#b4dde0",
     "#cdded9",
     0.065,
@@ -354,8 +367,8 @@ export function ocean() {
             0.72,
             1,
             Math.hypot(
-              (i * CELL - HALF + 61) / 37,
-              (j * CELL - HALF - 44) / 21,
+              (i * CELL - HALF + 61 * PLAN) / (37 * PLAN),
+              (j * CELL - HALF - 44 * PLAN) / (21 * PLAN),
             ),
           ),
       );
@@ -419,7 +432,73 @@ export function ocean() {
     depthWrite: false,
     uniforms,
     vertexShader: `attribute float wetland,bathymetry; varying float marsh,dep; varying vec2 loc; varying float dist; void main(){marsh=wetland;dep=bathymetry;loc=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);dist=-mv.z;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader: `uniform float uTime,sub;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t);float ripple=smoothstep(.93,.995,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57,0.,1.)*(1.-marsh*.85));c=mix(c,mist,smoothstep(100.,370.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
+    fragmentShader: `uniform float uTime,sub;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t);float ripple=smoothstep(.93,.995,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57,0.,1.)*(1.-marsh*.85));c=mix(c,mist,smoothstep(140.,500.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
+  });
+  return { mesh: new T.Mesh(g, mat), uniforms };
+}
+
+// Lâmina dos riachos: fita rasa sobre o leito escavado, sempre abaixo da
+// margem mais baixa. Não é água de nado (o modo NADO pertence ao mar).
+export function streams() {
+  const pos = [],
+    flow = [],
+    idx = [];
+  for (const line of STREAMS) {
+    const samples = [];
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = line[i - 1],
+        [x, z] = line[i],
+        n = Math.ceil(Math.hypot(x - a, z - b) / 1.4);
+      for (let k = 0; k < n; k++)
+        samples.push([a + ((x - a) * k) / n, b + ((z - b) * k) / n]);
+    }
+    samples.push(line.at(-1));
+    let last = -1,
+      run = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const [x, z] = samples[i],
+        [ax, az] = samples[Math.max(0, i - 1)],
+        [bx, bz] = samples[Math.min(i + 1, samples.length - 1)],
+        d = Math.hypot(bx - ax, bz - az) || 1,
+        nx = (bz - az) / d,
+        nz = (ax - bx) / d,
+        w = 2.5 + 0.35 * Math.sin(i * 0.37);
+      if (i) run += Math.hypot(x - samples[i - 1][0], z - samples[i - 1][1]);
+      const y =
+        Math.min(
+          H(x, z) + 0.62,
+          H(x + nx * w, z + nz * w),
+          H(x - nx * w, z - nz * w),
+        ) - 0.08;
+      if (H(x, z) < 0.15 || y < 0.12) {
+        last = -1;
+        continue;
+      }
+      const base = pos.length / 3;
+      pos.push(x + nx * w, y, z + nz * w, x - nx * w, y, z - nz * w);
+      flow.push(0, run, 1, run);
+      if (last >= 0) idx.push(last, base, last + 1, last + 1, base, base + 1);
+      last = base;
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute("flow", new T.Float32BufferAttribute(flow, 2));
+  g.setIndex(idx);
+  const uniforms = T.UniformsUtils.merge([
+    T.UniformsLib.fog,
+    { uTime: { value: 0 } },
+  ]);
+  const mat = new T.ShaderMaterial({
+    uniforms,
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    vertexShader: `attribute vec2 flow;varying vec2 vFlow;\n#include <fog_pars_vertex>\nvoid main(){vFlow=flow;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}`,
+    fragmentShader: `uniform float uTime;varying vec2 vFlow;\n#include <fog_pars_fragment>\nvoid main(){float edge=abs(vFlow.x-.5)*2.;float s=sin(vFlow.y*.9-uTime*3.2+sin(vFlow.x*7.)*1.4);float streak=smoothstep(.86,.99,s)*(1.-edge);vec3 c=mix(vec3(.36,.78,.76),vec3(.22,.6,.66),1.-edge);c=mix(c,vec3(.9,.98,.95),streak*.7+smoothstep(.72,1.,edge)*.55);gl_FragColor=vec4(c,.82-.2*edge);\n#include <colorspace_fragment>\n#include <fog_fragment>\n}`,
   });
   return { mesh: new T.Mesh(g, mat), uniforms };
 }

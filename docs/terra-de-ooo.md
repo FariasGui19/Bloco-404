@@ -2,9 +2,23 @@
 
 **Primeiro mundo aberto oficial do módulo 3D.** O Setor Limiar continua sendo o campo de testes. Ooo é um continente percorrível em terceira pessoa, não uma imagem usada como chão. [Abrir o jogo](../index.html) · [Atlas de demonstração](terra-de-ooo.html) (sirva a raiz por HTTP, como no README).
 
-![Voo sobre as Terras Gramadas no renderer do jogo, com lago, Casa, Reino Doce, gelo e terraços de nuvem visíveis.](img/terra-de-ooo-em-voo.webp)
+![Voo sobre as Terras Gramadas depois da lapidação: Casa na Árvore, lago, riacho, Reino Doce, Cordilheira Gelada e Floresta Negra ao fundo.](img/terra-de-ooo-lapidada.webp)
 
-_Captura de verificação no jogo, não a ilustração do seletor. O operador está em voo, olhando do sul para o norte._
+_Captura de verificação no jogo (SwiftShader), não a ilustração do seletor. O operador está em voo, olhando do sul para o norte; os flocos vêm do clima do bioma. A captura da entrega original continua em [`img/terra-de-ooo-em-voo.webp`](img/terra-de-ooo-em-voo.webp)._
+
+## Lapidação 02: escala, relevo, vida e clima
+
+- **Escala 1,5×.** Toda a planta de autoria (costa, relevo, rotas, reinos, marcos) passa por `P(x, z)` com `PLAN = 1,5` em `geography.js`. O contorno principal mede agora **444 × 384 m**, com a mesma proporção 1,156:1. A malha cobre 576 m (241² = **58.081 amostras**, passo 2,4 m) e o domínio navegável chega a ±285 m. As 12 trilhas terrestres somam **1.615,3 m**. A carta de papel continua desenhada na planta 384 × 320 e reduz as coordenadas por `1/PLAN`, então pinos e rumos coincidem com o mundo.
+- **Relevo.** A **Cordilheira Gelada** domina o norte, com picos de até **69,6 m** e o colo do castelo a **53 m**. Acima de 28 m, as encostas ganham estratos de rocha e neve. Os três cones de fogo sobem a 24, 21 e 12 m. A chegada é **(7,5; 6,77; 60)**; o ombro da colina em volta dela foi limpo para que a primeira vista seja Casa → Doce → gelo.
+- **Riachos.** Três riachos, com **401 m** de leito, descem do gelo e das colinas para o lago e o mar. O leito é raso e cruzado por vaus e pontes: nenhuma trilha a pé entra em modo de nado. A fita d’água animada é só visual.
+- **Reinos e ilhas.** Os marcos foram redimensionados junto com o mapa; a Casa na Árvore cresceu 1,4× e ganhou quintal. São **571 sólidos** de colisão e **13.490 peças** de autoria. Há **dez ilhas** periféricas, entre elas duas novas de alto-mar: a **Ilha do Templo** (pirâmide com rotunda) e a **Ilha do Vapor**, com fumarola. A muralha de basalto do fogo agora é um arco ao norte, aberto para a trilha do sul.
+- **Vida.** `ooo/life.js` espalha **301** figuras do novo atlas `vida-de-ooo.png`: doces, cogumelos, gomadinhos, caracóis, pinguins, gelecas, assombros, chamas, peixes e pássaros. Cada espécie aparece no seu meio (peixes no mar, pinguins no gelo, chamas no fogo). As figuras são billboards instanciados que giram só no eixo Y. Os vulcões e a Ilha do Vapor soltam plumas. Toda a vida custa **3 lotes de GPU**.
+- **Clima.** São 11 climas: campo, doce, gelo, bosque, brejo, fogo, baldio, geleca, nuvem, mar e fundo. `climateAt(x, y, z)` escolhe o clima pela região, pela altitude e pelo mergulho. Cada clima define cor e alcance da névoa (de 45–260 m no brejo a 140–560 m nas nuvens; 3–42 m debaixo d’água), além de céu e partículas: pólen, açúcar, neve, vaga-lumes, brasas, poeira, esporos de geleca ou bolhas. A troca é gradual em terra e instantânea ao cruzar a superfície da água. O movimento das 760 partículas é integrado na CPU para não dar saltos; com movimento reduzido, as partículas ficam paradas.
+- **Voo.** Parado no ar, o operador balança suavemente no plano da tela; em cruzeiro, o balanço diminui. O esterno continua preso ao centro físico, e cápsula e câmera não mudam.
+
+![Ilha do Templo em alto-mar, vista em voo.](img/terra-de-ooo-templo.webp)
+
+O que segue é o registro da entrega original, na planta 1× (multiplique distâncias e coordenadas por 1,5 para o mundo atual), com o perfil de fluidez atualizado abaixo.
 
 ## Entrada, controles e retorno
 
@@ -41,12 +55,13 @@ As 12 polilinhas terrestres somam **1.076,9 m** em projeção horizontal. As dua
 
 As quatro imagens abaixo são da entrega pós-Baía (`48c0a35`). A visita pelo menu reutiliza todas elas; as dez imagens do restauro posterior são do operador, não do cenário.
 
-| Arquivo em `assets/sprites/terra-de-ooo/` |  Dimensões | Uso                                                                                                                                              |
-| ----------------------------------------- | ---------: | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `carta-de-chegada.jpg`                    | 1264 × 848 | Prancha ambiental de apresentação: Casa, lago, Doce e gelo. Só no fólio, não na GPU da paisagem.                                                 |
-| `casca-da-casa.png`                       |  256 × 256 | Casca pintada que envolve tronco, raízes e galhos da Casa, legível ao contorná-la.                                                               |
-| `grama-de-ooo.png`                        |  256 × 256 | Modulação de valor repetível dos prados e bordas vegetadas. A máscara do bioma a retira da neve, lava, rocha e fundo do mar.                     |
-| `flores-da-trilha.png`                    |  128 × 128 | Um tufo isolado com base no solo. Pares de planos cruzados e instanciados nos prados; recorte `alphaTest: 0.5`, sem fileira de sprites vizinhos. |
+| Arquivo em `assets/sprites/terra-de-ooo/` |  Dimensões | Uso                                                                                                                                                                                            |
+| ----------------------------------------- | ---------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `carta-de-chegada.jpg`                    | 1264 × 848 | Prancha ambiental de apresentação: Casa, lago, Doce e gelo. Só no fólio, não na GPU da paisagem.                                                                                               |
+| `casca-da-casa.png`                       |  256 × 256 | Casca pintada que envolve tronco, raízes e galhos da Casa, legível ao contorná-la.                                                                                                             |
+| `grama-de-ooo.png`                        |  256 × 256 | Modulação de valor repetível dos prados e bordas vegetadas. A máscara do bioma a retira da neve, lava, rocha e fundo do mar.                                                                   |
+| `flores-da-trilha.png`                    |  128 × 128 | Um tufo isolado com base no solo. Pares de planos cruzados e instanciados nos prados; recorte `alphaTest: 0.5`, sem fileira de sprites vizinhos.                                               |
+| `vida-de-ooo.png` (lapidação 02)          | 1024 × 768 | Atlas com dez recortes de fauna, mobs e doces (110.921 bytes), montado por `tools/preparar-ooo-vida.py` a partir de dez pranchas geradas. Fundo removido, contorno limpo, UVs em `LIFE_ATLAS`. |
 
 **398.780 bytes** no total, dos quais **75.733 bytes** são as três texturas do ambiente 3D. Ampliação por `NearestFilter`, redução com mipmaps. Os demais biomas, castelos, cristais, ilhas, velas e recifes são volumes coloridos, sem folhas adicionais. Espuma, profundidade, névoa e céu são calculados, não imagens. Ícones da interface e carta vetorial são desenho de navegação; a carta usa as coordenadas do próprio mapa.
 
@@ -55,6 +70,20 @@ As quatro imagens abaixo são da entrega pós-Baía (`48c0a35`). A visita pelo m
 - `js/dimension/sectors/ooo.js` é o adaptador lazy. `ooo/geography.js` contém costa, relevo, rotas e marcos. **25.921 amostras** (161², passo 2,4 m) são calculadas uma vez. Colisão, água, carta e terreno de perto concordam sobre a diagonal de cada célula. As consultas do controlador não recalculam a costa ou as funções de relevo.
 - `ooo/landmarks.js` e `nature.js` descrevem a maquete em metros; `space.js` indexa **277 sólidos** em células de 12 m. Altura dos pés diferencia apoios sobrepostos. A câmera usa proxies estáticos, não raycasts contra as folhagens detalhadas.
 - `scenery.js`, `terrain.js` e `scene.js` agrupam volumes por material e setor. A luz fixa é gravada na cor dos vértices dos volumes; juncos, pedras e gramas pequenos só são submetidos perto do observador. As **6.500 peças de autoria não são 6.500 chamadas de desenho**. Bosques têm versões distantes com histerese; o terreno alterna índices mantendo toda a borda entre quadrantes. A água profunda usa blocos coplanares, mas as margens conservam a grade fina. A névoa vai de 104 a 360 m no ar e de 3 a 42 m debaixo d’água. Não há sombras dinâmicas por peça, pós-processamento obrigatório nem dependência de CDN.
+
+### Fluidez depois da lapidação 02
+
+Mesmo teste e mesmas condições da tabela seguinte (SwiftShader, DPR 1, 10 + 48 quadros por estado, execução em série), com o mundo 1,5×, a vida e o clima ativos.
+
+| Estado             | FPS a 85% (816 × 510) | p50 / p95 a 85% (ms) | Draws / mil triângulos a 85% | FPS a 60% (576 × 360) |
+| ------------------ | --------------------: | -------------------: | ---------------------------: | --------------------: |
+| Corrida em terra   |                 13,09 |         83,3 / 166,6 |          51–62 / 126,4–145,4 |                 15,82 |
+| Nado na superfície |                 14,47 |         66,6 / 133,4 |            31–35 / 76,2–93,7 |                 15,74 |
+| Mergulho           |                 17,46 |         50,0 / 166,7 |            20–23 / 97,4–99,2 |                 25,26 |
+| Voo livre          |                 17,89 |         33,4 / 133,4 |          37–41 / 115,4–117,8 |                 22,50 |
+| Órbita de câmera   |                 13,03 |         83,3 / 150,0 |           36–45 / 91,0–123,4 |                 18,00 |
+
+O mundo maior desenha mais triângulos e mais chamadas, mas fica dentro do teto do teste (menos de 110 chamadas e 225 mil triângulos). O FPS médio a 85% igualou ou superou a entrega anterior em terra, nado, mergulho e órbita; o voo caiu de 19,07 para 17,89 FPS. Continua sem 30 FPS sustentados em renderização por software.
 
 ### Fluidez medida no continente (`48c0a35`)
 
@@ -82,7 +111,7 @@ Este é o registro da entrega original do continente. Para a revisão do operado
 Para repetir, sirva a raiz do repositório e use Chromium com `BROWSER_EXECUTABLE` definido e `playwright-core` instalado (ou indique seu módulo em `PLAYWRIGHT_MODULE`). `PREVIEW_ORIGIN` é opcional e aponta para a **raiz do jogo**, não para a página de demonstração.
 
 ```sh
-node --test tests/dimension-ooo.mjs
+node --test tests/dimension-ooo.mjs tests/dimension-ooo-vida.mjs
 node --test --test-concurrency=1 $(find tests -maxdepth 1 -name '*.mjs' ! -name '*browser*' | sort)
 node tests/dimension-ooo-browser.mjs
 OOO_QUALITY=0.85 node tests/dimension-ooo-performance-browser.mjs

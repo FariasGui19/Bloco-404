@@ -181,7 +181,7 @@ else {
       document.querySelector(".field-goal").textContent.includes("Reino Nuvem"),
     );
     await p.keyboard.down("w");
-    await p.waitForFunction(() => __dimension404.runtime.controller.z < 38);
+    await p.waitForFunction(() => __dimension404.runtime.controller.z < 58);
     await p.keyboard.up("w");
     await p.keyboard.press("Space");
     await p.waitForFunction(() => !__dimension404.runtime.controller.grounded);
@@ -217,8 +217,8 @@ else {
     await p.evaluate(() => {
       const c = __dimension404.runtime.controller;
       Object.assign(c, {
-        x: -150,
-        z: 54,
+        x: -225,
+        z: 81,
         y: -0.42,
         vx: 0,
         vy: 0,
@@ -261,7 +261,7 @@ else {
     await p.keyboard.up("Space");
     await p.evaluate(() => {
       const c = __dimension404.runtime.controller;
-      Object.assign(c, { x: -59, z: -22, y: 70, vx: 0, vy: 0, vz: 0 });
+      Object.assign(c, { x: -88.5, z: -33, y: 70, vx: 0, vy: 0, vz: 0 });
     });
     await p.keyboard.down("Control");
     await p.waitForFunction(() => {

@@ -64,32 +64,36 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
     });
   } else if (skin === "civil") {
     clips.idle = clip(1, views("views"));
-    const walking = {};
-    for (const [dir, i] of [
-      ["front", 0],
-      ["right", 1],
-      ["back", 2],
-      ["left", 3],
-    ])
-      walking[dir] = join(frame("views", i), frame("steps", i));
+    const walking = stripsFor("walk");
     clips.walk = clip(6, walking);
     clips.boost = clip(11, walking);
+    clips.hit = clip(8, stripsFor("hit"));
     clips.swim = clip(3.8, { right: frame("stroke") });
-    clips.hover = clip(4, {
-      front: frame("hover-front"),
-      back: frame("hover-back"),
-      right: frame("views", 1),
-    });
-    const glide = {
-      front: frame("glide-front"),
-      back: frame("glide-back"),
-      right: { ...frame("stroke"), offset: [0, 0.6] },
-    };
+    const inAir = (key, directions) =>
+      Object.fromEntries(
+        directions.map((dir) => {
+          const strip = key + "-" + dir;
+          return [
+            dir,
+            {
+              ...frame(strip),
+              pivotY: 0.5,
+              offset: [
+                0,
+                1.23 -
+                  ((ATLAS_LAYOUT.foot - 128) * (fit[strip] ?? 1)) /
+                    ATLAS_LAYOUT.ppm,
+              ],
+            },
+          ];
+        }),
+      );
+    const hover = inAir("hover", ["front", "back", "right"]),
+      glide = inAir("glide", ["front", "back", "right", "backRight"]);
+    clips.hover = clips.descent = clip(4, hover);
+    clips.ascent = clip(6, hover);
     clips.flight = clip(4.5, glide);
-    clips.boostFlight = clip(8, {
-      ...glide,
-      right: { ...frame("stroke", 0, 0, 1), offset: [0, 0.6] },
-    });
+    clips.boostFlight = clip(8, glide);
     clips.select = one("bracelet", 0, 1, 1, 0);
     clips.interact = one("echo", 0, 1, 0);
     clips.bracelet = one("bracelet");
@@ -101,8 +105,6 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
       brute = skin === "forma_bruta";
     const walk = stripsFor("walk"),
       hit = stripsFor("hit");
-    if (["bio_forja", "dominio"].includes(skin))
-      walk.front = frame("walk-front", 0, 1, 0, 1);
     if (veloz) {
       // Na faixa traseira 0/2 são a vista axial; 1/3 mostram o flanco direito.
       walk.back = frame("walk-back", 0, 2);
@@ -168,7 +170,7 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
     } else {
       clips.swim = clip(4, { right: frame("stroke") });
       if (skin === "bio_forja") {
-        clips.pulse = clips.boost = one("boost");
+        clips.pulse = one("boost");
         clips.scan = one("diagnose");
       } else if (skin === "mare") {
         // Recorte de reserva com o mesmo esterno/rosto da pintura: pelo menos
@@ -199,7 +201,7 @@ for (const [skin, { cols, rows, count, bodyPx, strips, fit }] of Object.entries(
           right: wet("float"),
           back: wet("tread-back"),
         });
-        clips.pulse = clips.boost = clip(8, {
+        clips.pulse = clip(8, {
           right: frame("boost"),
           back: frame("boost-back"),
         });

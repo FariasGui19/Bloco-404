@@ -11,14 +11,6 @@ from scipy.sparse.csgraph import dijkstra
 
 # Tronco (linhas separadas), cadeias (ombro/quadril, junta, extremidade).
 BONES = {
-    "pulso-civil": (
-        [
-            [(42, 8), (42, 21), (36, 33), (33, 54)],
-            [(36, 54), (52, 69), (52, 89), (61, 91)],
-            [(31, 54), (22, 71), (4, 92), (6, 98)],
-        ],
-        [[(51, 26), (71, 27), (96, 25)], [(24, 28), (17, 43), (34, 38)]],
-    ),
     "atuador-bio": (
         [
             [(48, 9), (46, 25), (40, 42), (36, 53)],
@@ -27,14 +19,6 @@ BONES = {
             [(29, 26), (20, 41), (19, 54)],
         ],
         [[(57, 25), (74, 28), (96, 24)]],
-    ),
-    "duplo-mare": (
-        [
-            [(41, 11), (41, 28), (38, 49)],
-            [(37, 50), (15, 67), (12, 90), (2, 93)],
-            [(40, 50), (65, 67), (77, 94), (85, 98)],
-        ],
-        [[(56, 26), (73, 29), (94, 18)], [(23, 25), (12, 40), (35, 39)]],
     ),
     "garra-veloz": (
         [
@@ -116,7 +100,7 @@ class Skin:
     def pos(self, p):
         return (p[0] * self.w / 100, p[1] * self.h / 100)
 
-    def paint(self, angles, origin, size):
+    def paint(self, angles, origin, size, depth=None):
         X = self.x * self.weights[0]
         Y = self.y * self.weights[0]
         for i, ((a, b), (j, h)) in enumerate(zip(angles, self.limbs, strict=True)):
@@ -125,6 +109,10 @@ class Skin:
                 ((self.x, self.y), rotate(self.x, self.y, h, b))
             ):
                 x, y = rotate(x, y, j, a)
+                # Escorço axial por membro: o pé livre recua em profundidade;
+                # o pé de apoio, o quadril e a cabeça não encolhem com ele.
+                if depth is not None:
+                    y = j[1] + (y - j[1]) * depth[i]
                 wt = self.weights[1 + 2 * i + n]
                 X += x * wt
                 Y += y * wt

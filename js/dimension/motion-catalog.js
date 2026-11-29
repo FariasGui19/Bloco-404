@@ -38,6 +38,11 @@ for (const [page, { rows, count, actors }] of Object.entries(MOTION_STRIPS)) {
         const [start, n, , dy] = meta;
         const frames = sequence(n, dir).map((i) => start + i);
         views[dir] = { frames, offset: [0, centre + dy] };
+        if (
+          (skin === "civil" && page === "vetor" && strip !== "jab") ||
+          (skin === "mare" && page === "corrente")
+        )
+          views[dir].pivotY = 0.5;
         if (dir.includes("ight"))
           views[dir === "right" ? "left" : "backLeft"] = {
             ...views[dir],
@@ -50,7 +55,7 @@ for (const [page, { rows, count, actors }] of Object.entries(MOTION_STRIPS)) {
     const full = (n) => Array.from({ length: n }, (_, i) => i);
     if (page === "vetor") {
       const chest =
-        skin === "forma_bruta" ? 1.55 : skin === "forma_veloz" ? 0.99 : 1.34;
+        skin === "forma_bruta" ? 1.55 : skin === "forma_veloz" ? 0.99 : 1.23;
       add("hover", "hover", 4.4, chest, () => [0, 1, 2, 1]);
       add("ascent", "hover", 6, chest, () => [1, 2, 1, 0]);
       add("descent", "hover", 4.8, chest, () => [2, 1, 0, 0, 1]);

@@ -1,5 +1,7 @@
 # Setor Limiar · nado, voo e leitura de campo
 
+> Registro da etapa de nado/voo (`f7709b1`). Para as folhas atuais, o rosto do operador e os novos gestos terrestres, veja [O operador em campo](limiar-operador-em-campo.md).
+
 No [laboratório sem save](setor-limiar-3d.html), escolha o arquétipo e clique em **ENTRAR**. A **Galeria 3B.2** continua histórica: não é o renderizador que estas capturas testam.
 
 - **Maré Astral:** vista o traje com **T** e entre na água pela praia ao lado do píer. Andar para o mar agora leva à braçada na superfície. **Ctrl** inicia o mergulho; soltar os comandos deixa o corpo em suspensão; **Espaço** volta à superfície. **WASD** e o olhar compõem a direção. Gire a câmera para comparar frente, perfil e três-quartos de costas.

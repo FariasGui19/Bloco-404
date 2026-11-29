@@ -9,6 +9,7 @@ const rows = {
   air: { hover: 0, ascent: 1, descent: 0, flight: 0, boostFlight: 1 },
   water: { swim: 0, dive: 1, surge: 1 },
   strike: { basic: 0 },
+  ground: {}, // repouso, passada e mostrador têm linhas e cadências explícitas
 };
 const mirror = {
   right: "left",
@@ -53,7 +54,7 @@ export function createPoseLibrary({
         row,
         views: m.views ?? [m.view],
       }));
-    for (const { clips, row, views: angles } of phrases)
+    for (const { clips, row, views: angles, fps } of phrases)
       for (const clip of clips) {
         if (!Number.isInteger(row) || row < 0 || row >= m.rows)
           throw Error(`Linha ausente: ${page}/${clip}`);
@@ -67,8 +68,8 @@ export function createPoseLibrary({
         const frames = Array.from({ length: 8 }, (_, i) => row * 8 + i),
           views = {};
         for (const v of angles) {
-          views[v] = { frames, offset: [0, m.dy] };
-          if (m.medium !== "strike") views[v].pivotY = 0.5;
+          views[v] = { frames, offset: [0, m.dy], ...(fps ? { fps } : {}) };
+          if (m.medium === "air" || m.medium === "water") views[v].pivotY = 0.5;
           if (mirror[v]) views[mirror[v]] = { ...views[v], flip: true };
         }
         Object.assign((def.clips[clip] ??= { fps: 8, views: {} }).views, views);

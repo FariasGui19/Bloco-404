@@ -1,5 +1,5 @@
 """Pranchas de campo do Limiar. Matrizes dos golpes e estudos de voo/nado
-→ máscaras de membros, articulações, registro em metros e 10 PNGs leves.
+e poses do operador → articulações, registro em metros e páginas RGBA.
 Reprodução: python3 tools/preparar-pranchas-campo.py [--check].
 """
 
@@ -11,6 +11,8 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 from rig_campo import Skin
 from rig_fluidos import fluid_rows
+from rig_operador import PAGES as HUMAN_PAGES, ground_rows
+from rosto_operador import replace_head
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,33 +116,32 @@ META = {
     "voo-lastro": ("civil", "air", "back"),
     "nado-arrasto": ("mare", "water", "right"),
     "nado-esteira": ("mare", "water", "back"),
-    "pulso-civil": ("civil", "strike", "right", (41, 100), 156),
+    "pulso-civil": ("civil", "strike", "right"),
     "atuador-bio": ("bio_forja", "strike", "backRight", (43, 98), 164),
-    "duplo-mare": ("mare", "strike", "frontRight", (46, 99), 158),
+    "duplo-mare": ("mare", "strike", "frontRight"),
     "pistao-bruta": ("forma_bruta", "strike", "right", (63, 100), 211),
     "garra-veloz": ("forma_veloz", "strike", "right", (49, 105), 136),
     "gume-dominio": ("dominio", "strike", "back", (47, 99), 171),
 }
+for page, (skin, phrases) in HUMAN_PAGES.items():
+    META.setdefault(
+        page,
+        (
+            skin,
+            "strike" if "basic" in phrases[0][3].split() else "ground",
+            phrases[0][2].split()[0],
+        ),
+    )
 # Vistas vizinhas cobertas pelo mesmo gesto, sem fabricar outra vista axial.
 COVERAGE = {
     "atuador-bio": ["backRight", "back"],
-    "duplo-mare": ["frontRight", "front"],
     "gume-dominio": ["back", "backRight"],
-    "pulso-civil": ["right", "frontRight"],
 }
 # Ângulos de ombro/cotovelo no tempo: antecipação → carga → saída → contato
 # → atravessamento → recolhimento → apoio. O contato cai no índice 3/8.
 SWINGS = {
-    "pulso-civil": [
-        ([-35, -47, -20, 0, 3, -11, -24, -32], [88, 112, 65, 0, 0, 20, 60, 85]),
-        ([5, 7, 1, -9, -10, -5, 0, 4], None),
-    ],
     "atuador-bio": [
         ([-27, -42, -14, 0, 4, -5, -18, -27], [67, 90, 48, 0, -3, 12, 55, 67])
-    ],
-    "duplo-mare": [
-        ([-23, -33, -11, 0, 4, -12, -24, -23], [45, 61, 24, -4, 2, 22, 42, 45]),
-        ([8, 18, 12, 5, -8, -28, -9, 8], None),
     ],
     "pistao-bruta": [([-18, -42, -19, 112, 132, 64, 18, -12], None)],
     "garra-veloz": [
@@ -168,6 +169,9 @@ HEAL = {
 class Puppet:
     def __init__(self, name):
         art = Image.open(SRC / (name + ".png")).convert("RGBA")
+        if name in ("atuador-bio", "gume-dominio"):
+            box = (171, 0, 90, 96) if name == "atuador-bio" else (97, 0, 94, 92)
+            art = replace_head(art, box, "D")
         self.w, self.h = art.size
         self.x0, self.y0 = O - self.w // 2, O - self.h // 2
         self.skin = Skin(art, name) if name not in RIG else None
@@ -249,7 +253,12 @@ class Puppet:
 def build(name):
     skin, medium, view, *ground_ref = META[name]
     tracks = None
-    if medium == "strike":
+    if name in HUMAN_PAGES:
+        raw, tracks = ground_rows(name)
+        pivot, scale = (384, 480), 0.5
+    elif medium == "strike":
+        if skin in ("bio_forja", "dominio"):
+            tracks = [{"row": 0, "views": COVERAGE[name], "clips": ["basic", "hit"]}]
         origin, px = ground_ref
         p = Puppet(name)
         pivot = p.pos(origin)
@@ -268,7 +277,7 @@ def build(name):
         pivot, scale = (256, 256), 0.5
     rows = len(raw) // 8
     bounds = [im.getbbox() for im in raw]
-    ground = medium == "strike"
+    ground = medium in ("strike", "ground")
     base = FOOT if ground else 128
     if ground:
         pivot = (pivot[0], max(box[3] for box in bounds))
@@ -284,6 +293,8 @@ def build(name):
     fit = scale / k
     atlas = Image.new("RGBA", (8 * CELL, rows * CELL))
     masks = set()
+    if max(atlas.size) > 2048:
+        raise ValueError(f"{name}: excede WebGL2 de entrada")
     for i, im in enumerate(raw):
         box = bounds[i]
         tile = Image.new("RGBA", (CELL, CELL))
@@ -298,6 +309,15 @@ def build(name):
         visible = a[:, :, 3] >= 96
         label, _n = ndimage.label(visible, np.ones((3, 3)))
         sizes = np.bincount(label.ravel())
+        if name in HUMAN_PAGES:
+            # Nunca "limpar" uma cabeça, mão ou bota desconectada como poeira.
+            bodies = sorted(sizes[1:], reverse=True)
+            assert len(bodies) == 1 or bodies[1] < bodies[0] * 0.025, (
+                name,
+                i,
+                "membro solto",
+                bodies[:2],
+            )
         tiny = (label != 0) & (label != np.argmax(sizes[1:]) + 1)
         a[ndimage.binary_dilation(tiny) & ~((label > 0) & ~tiny)] = 0
         a[a[:, :, 3] < 28] = 0

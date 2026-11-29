@@ -88,8 +88,8 @@ export const PAINTED_STRIPS = {
       }
     ],
     "rows": 8,
-    "fit": 1.0,
-    "dy": 0.18833
+    "fit": 1.027778,
+    "dy": 0.1594
   },
   "voo-lastro": {
     "skin": "civil",
@@ -102,8 +102,7 @@ export const PAINTED_STRIPS = {
       {
         "row": 0,
         "views": [
-          "back",
-          "backRight"
+          "back"
         ],
         "clips": [
           "flight"
@@ -112,8 +111,7 @@ export const PAINTED_STRIPS = {
       {
         "row": 1,
         "views": [
-          "back",
-          "backRight"
+          "back"
         ],
         "clips": [
           "boostFlight"
@@ -139,9 +137,27 @@ export const PAINTED_STRIPS = {
         "clips": [
           "ascent"
         ]
+      },
+      {
+        "row": 4,
+        "views": [
+          "backRight"
+        ],
+        "clips": [
+          "flight"
+        ]
+      },
+      {
+        "row": 5,
+        "views": [
+          "backRight"
+        ],
+        "clips": [
+          "boostFlight"
+        ]
       }
     ],
-    "rows": 4,
+    "rows": 6,
     "fit": 1.0,
     "dy": 0.18833
   },
@@ -314,11 +330,41 @@ export const PAINTED_STRIPS = {
     "medium": "strike",
     "view": "right",
     "views": [
-      "right",
-      "frontRight"
+      "right"
     ],
-    "rows": 1,
-    "fit": 1.0,
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "basic"
+        ]
+      },
+      {
+        "row": 1,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "basic"
+        ]
+      },
+      {
+        "row": 2,
+        "views": [
+          "back",
+          "backRight"
+        ],
+        "clips": [
+          "basic"
+        ]
+      }
+    ],
+    "rows": 3,
+    "fit": 1.050926,
     "dy": 0
   },
   "atuador-bio": {
@@ -329,6 +375,19 @@ export const PAINTED_STRIPS = {
       "backRight",
       "back"
     ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "backRight",
+          "back"
+        ],
+        "clips": [
+          "basic",
+          "hit"
+        ]
+      }
+    ],
     "rows": 1,
     "fit": 1.0,
     "dy": 0
@@ -338,8 +397,20 @@ export const PAINTED_STRIPS = {
     "medium": "strike",
     "view": "frontRight",
     "views": [
-      "frontRight",
-      "front"
+      "frontRight"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "basic",
+          "hit"
+        ]
+      }
     ],
     "rows": 1,
     "fit": 1.0,
@@ -375,8 +446,479 @@ export const PAINTED_STRIPS = {
       "back",
       "backRight"
     ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "back",
+          "backRight"
+        ],
+        "clips": [
+          "basic",
+          "hit"
+        ]
+      }
+    ],
     "rows": 1,
     "fit": 1.180616,
+    "dy": 0
+  },
+  "civil-eixo": {
+    "skin": "civil",
+    "medium": "ground",
+    "view": "front",
+    "views": [
+      "front"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 1,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 2,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      },
+      {
+        "row": 3,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 4,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 5,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      }
+    ],
+    "rows": 6,
+    "fit": 1.0,
+    "dy": 0
+  },
+  "civil-perfil": {
+    "skin": "civil",
+    "medium": "ground",
+    "view": "right",
+    "views": [
+      "right"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 1,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 2,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      }
+    ],
+    "rows": 3,
+    "fit": 1.0,
+    "dy": 0
+  },
+  "civil-mostrador": {
+    "skin": "civil",
+    "medium": "ground",
+    "view": "front",
+    "views": [
+      "front"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "select",
+          "bracelet"
+        ]
+      },
+      {
+        "row": 1,
+        "views": [
+          "back",
+          "backRight"
+        ],
+        "clips": [
+          "select",
+          "bracelet"
+        ]
+      },
+      {
+        "row": 2,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "select",
+          "bracelet"
+        ]
+      }
+    ],
+    "rows": 3,
+    "fit": 1.0,
+    "dy": 0
+  },
+  "punho-forja": {
+    "skin": "bio_forja",
+    "medium": "strike",
+    "view": "front",
+    "views": [
+      "front"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "basic",
+          "hit"
+        ]
+      }
+    ],
+    "rows": 1,
+    "fit": 1.101852,
+    "dy": 0
+  },
+  "fio-dominio": {
+    "skin": "dominio",
+    "medium": "strike",
+    "view": "front",
+    "views": [
+      "front"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "front",
+          "frontRight"
+        ],
+        "clips": [
+          "basic",
+          "hit"
+        ]
+      }
+    ],
+    "rows": 1,
+    "fit": 1.37963,
+    "dy": 0
+  },
+  "forja-apoio": {
+    "skin": "bio_forja",
+    "medium": "ground",
+    "view": "front",
+    "views": [
+      "front"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 1,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 2,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      },
+      {
+        "row": 3,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 4,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 5,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      },
+      {
+        "row": 6,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      }
+    ],
+    "rows": 7,
+    "fit": 1.0,
+    "dy": 0
+  },
+  "dominio-apoio": {
+    "skin": "dominio",
+    "medium": "ground",
+    "view": "front",
+    "views": [
+      "front"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 1,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 2,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      },
+      {
+        "row": 3,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 4,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 5,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      },
+      {
+        "row": 6,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      }
+    ],
+    "rows": 7,
+    "fit": 1.0,
+    "dy": 0
+  },
+  "mare-apoio": {
+    "skin": "mare",
+    "medium": "ground",
+    "view": "front",
+    "views": [
+      "front"
+    ],
+    "tracks": [
+      {
+        "row": 0,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 1,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 2,
+        "views": [
+          "front"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      },
+      {
+        "row": 3,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      },
+      {
+        "row": 4,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "walk"
+        ],
+        "fps": 9
+      },
+      {
+        "row": 5,
+        "views": [
+          "back"
+        ],
+        "clips": [
+          "boost"
+        ],
+        "fps": 13.5
+      },
+      {
+        "row": 6,
+        "views": [
+          "right"
+        ],
+        "clips": [
+          "idle"
+        ],
+        "fps": 3.4
+      }
+    ],
+    "rows": 7,
+    "fit": 1.0,
     "dy": 0
   }
 };

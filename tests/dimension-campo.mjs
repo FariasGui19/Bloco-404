@@ -62,8 +62,8 @@ function store(fault) {
 const cam = new T.PerspectiveCamera();
 cam.position.set(0, 3, 10);
 cam.lookAt(0, 2, 0);
-const xyz = { right: 2, back: 4, backRight: 3, frontRight: 1 };
-test("10 pranchas independentes: as linhas do índice batem com IHDR RGBA e TODAS as 256 células são alcançáveis", () => {
+const xyz = { front: 0, right: 2, back: 4, backRight: 3, frontRight: 1 };
+test("18 pranchas independentes: IHDR RGBA, guarda e todas as 568 células alcançáveis", () => {
   const used = new Map();
   for (const clips of Object.values(library.painted))
     for (const [name, group] of Object.entries(clips))
@@ -89,13 +89,15 @@ test("10 pranchas independentes: as linhas do índice batem com IHDR RGBA e TODA
           used.get(plate.page).add(f);
         }
       }
-  assert.equal(used.size, 10);
-  assert.deepEqual(
-    [...used.values()].map((v) => v.size).sort((a, b) => a - b),
-    [8, 8, 8, 8, 8, 8, 32, 56, 56, 64],
+  assert.equal(used.size, 18);
+  for (const [page, cells] of used)
+    assert.equal(cells.size, sheets[page].rows * 8, page);
+  assert.equal(
+    [...used.values()].reduce((n, cells) => n + cells.size, 0),
+    568,
   );
 });
-test("X nativo nos seis corpos: contato no quadro 3, sem virar o dorso em frente ao orbitar", () => {
+test("X nativo nos seis corpos, incluindo os novos frontais equipados: contato no quadro 3, sem virar o dorso em frente ao orbitar", () => {
   const atlas = store();
   for (const [page, m] of Object.entries(sheets).filter(
     ([, m]) => m.medium === "strike",
@@ -142,6 +144,173 @@ test("X nativo nos seis corpos: contato no quadro 3, sem virar o dorso em frente
     op.dispose();
   }
   atlas.dispose();
+});
+test("passada marcha nos próprios segundos; em T a roupa muda, mas o suporte e as fases continuam válidos", () => {
+  const cache = store();
+  for (const [skin, axial] of [
+    ["civil", "civil-eixo"],
+    ["bio_forja", "forja-apoio"],
+    ["dominio", "dominio-apoio"],
+    ["mare", "mare-apoio"],
+  ]) {
+    const s = session(skin),
+      c = new SpatialController(s),
+      op = createSpriteOperator({
+        state: s,
+        scene: new T.Scene(),
+        store: cache,
+        sound() {},
+      });
+    Object.assign(c, { x: 0, y: 0, z: 0, yaw: 0, speed: 0 });
+    const tick = (dt, reduce = false) =>
+      op.animate(c, cam, dt, {
+        reducedMotion: reduce,
+        action: { remaining: 0 },
+      });
+    for (const [view, yaw, page] of [
+      ["front", 0, axial],
+      ["back", Math.PI, axial],
+      ["right", Math.PI / 2, skin === "civil" ? "civil-perfil" : axial],
+    ]) {
+      c.yaw = yaw;
+      c.speed = 0;
+      const loop = new Set();
+      for (let n = 0; n < 174; n++) {
+        tick(1 / 60);
+        loop.add(op.display.cell);
+      }
+      assert.deepEqual(
+        [
+          op.display.skin,
+          op.display.page,
+          op.display.clip,
+          op.display.direction,
+          loop.size,
+        ],
+        [skin, page, "idle", view, 8],
+      );
+      tick(0.2, true);
+      const rest = op.display.cell;
+      tick(0.4, true);
+      assert.equal(op.display.cell, rest);
+      c.speed = 6;
+      const stride = new Set();
+      for (let n = 0; n < 76; n++) {
+        tick(1 / 60, true);
+        stride.add(op.display.cell);
+      }
+      assert.equal(op.display.clip, "walk");
+      assert.equal(stride.size, view === "right" && skin !== "civil" ? 4 : 8);
+      assert(!op.display.fallback);
+      const cell = op.display.cell;
+      op.animate(c, cam, 0, {
+        visualDt: 0.5, // render atrasado, mas sem deslocamento de simulação
+        reducedMotion: true,
+        action: { remaining: 0 },
+      });
+      assert.equal(op.display.cell, cell);
+      if (skin === "civil" || view !== "right") {
+        const starts = new Set();
+        for (let beat = 0; beat < 8; beat++) {
+          for (let n = 0; n < 72 && op.display.cell % 8 !== beat; n++)
+            tick(1 / 60);
+          c.dash = 0.22;
+          tick(0);
+          assert.equal(op.display.clip, "boost");
+          assert.equal(op.display.cell % 8, beat);
+          starts.add(op.display.cell);
+          c.dash = 0;
+          tick(0);
+        }
+        assert.equal(starts.size, 8);
+      }
+    }
+    if (skin !== "civil") {
+      s.player.equippedSuit = null;
+      c.yaw = 0;
+      c.speed = 0;
+      tick(1 / 60);
+      assert.equal(op.display.page, "civil-eixo");
+      assert.equal(op.display.skin, "civil");
+    }
+    op.dispose();
+  }
+  cache.dispose();
+});
+test("sem pinturas nem movimento, os quatro humanos mantêm a passada, o golpe registrado e o curso diagonal", () => {
+  for (const skin of ["civil", "bio_forja", "dominio", "mare"]) {
+    const atlas = store((u) =>
+        u.includes("/campo-dimensional/") || /\/(vetor|corrente)\.png$/.test(u)
+          ? "missing"
+          : null,
+      ),
+      state = session(skin),
+      c = new SpatialController(state),
+      op = createSpriteOperator({
+        state,
+        scene: new T.Scene(),
+        store: atlas,
+        sound() {},
+      });
+    Object.assign(c, { x: 0, y: 0, z: 0, yaw: 0, speed: 6, grounded: true });
+    const tick = (dt, action = { remaining: 0 }) =>
+      op.animate(c, cam, dt, { reducedMotion: true, action });
+    const frames = new Set();
+    for (let i = 0; i < 90; i++) {
+      tick(1 / 60);
+      frames.add(op.display.cell);
+    }
+    assert.deepEqual(
+      [op.display.page, op.display.skin, op.display.fallback, frames.size],
+      ["base", skin, true, 4],
+    );
+    const act = createOperatorActions(state);
+    assert(act.basic(c));
+    act.update(act.action.duration * act.action.contactAt + 1e-6);
+    tick(0, act.action);
+    const hit = library.base[skin].clips.hit.views.front.frames;
+    assert.equal(op.display.cell, hit[Math.floor(hit.length / 2)]);
+    assert.equal(op.display.clip, "basic");
+    if (skin === "civil") {
+      Object.assign(c, {
+        flying: true,
+        grounded: false,
+        yaw: (3 * Math.PI) / 4,
+        travelX: 5,
+        travelZ: -5,
+      });
+      const bank = new Set();
+      for (let i = 0; i < 130; i++) {
+        tick(1 / 60);
+        if (op.display.clip === "flight") bank.add(op.display.cell);
+      }
+      assert.deepEqual(
+        [op.display.page, op.display.direction, bank.size],
+        ["base", "backRight", 3],
+      );
+    }
+    op.dispose();
+    atlas.dispose();
+  }
+});
+test("as quatro pinturas recentes não expulsam a reserva; a primeira textura é liberada uma vez", () => {
+  const atlas = store(),
+    base = library.base.civil.url,
+    permanent = atlas.get(base),
+    pages = Object.values(library.painted.civil).flatMap((g) =>
+      Object.values(g.pages),
+    );
+  const urls = [...new Set(pages.map((d) => d.url))];
+  assert(urls.length > 4);
+  let releases = 0;
+  atlas.get(urls[0], true).addEventListener("dispose", () => releases++);
+  for (const url of urls.slice(1)) atlas.get(url, true);
+  assert.equal(releases, 1);
+  assert(!atlas.entries.has(urls[0]));
+  assert.equal(atlas.entries.size, 5);
+  assert.equal(atlas.get(base), permanent);
+  atlas.dispose();
+  assert.equal(releases, 1);
 });
 test("a vista exata da pele prevalece sobre movimento de outro ângulo", () => {
   const base = library.base,

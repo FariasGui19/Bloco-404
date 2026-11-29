@@ -181,7 +181,7 @@ else {
       () =>
         r.resonator.lastHit &&
         r.operator.display.clip === "basic" &&
-        r.operator.display.page === "vetor",
+        r.operator.display.page === "pulso-civil",
     );
     assert.match(
       await p.locator(".dimension-notice").innerText(),

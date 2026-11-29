@@ -58,9 +58,9 @@ else {
       );
       return { cells: await auditCells(), footprints: await auditMipGuard() };
     });
-    assert.equal(cells.filled, 280);
-    assert.equal(cells.used, 274);
-    assert.equal(cells.empty, 16);
+    assert.equal(cells.filled, 302);
+    assert.equal(cells.used, 300);
+    assert.equal(cells.empty, 18);
     assert(cells.minGutter >= 16);
     await page.click("#enter");
     await page.waitForFunction(
@@ -149,33 +149,49 @@ else {
         (id) => op.display.skin === id && op.display.clip === "transform",
         skin,
       );
-      const casts = await page.evaluate(() => {
-        r.actions.update(1.06);
-        draw();
-        const out = [];
-        for (const slot of ["primary", "secondary", "signature"]) {
-          r.actions.update(2.1);
-          const player = r.controller.state.player;
-          player.energy = 100;
-          if (!r.actions.trigger(slot, r.controller))
-            throw Error(slot + " bloqueado");
+      const casts = await page.evaluate(async () => {
+        // A chamada síncrona não dá um turno ao decoder da primeira pintura
+        // de J. Parar o relógio no impacto, nunca forçar UV/ready/fallback.
+        const frame = r.frame;
+        r.frame = (_, t) => frame(0, t);
+        try {
+          r.actions.update(1.06);
           draw();
-          r.actions.update(r.actions.action.duration * 0.59);
-          draw();
-          if (r.orbit.framing.mode !== "combat")
-            throw Error("sem enquadramento de combate");
-          out.push([
-            r.actions.action.id,
-            op.display.clip,
-            op.display.cell,
-            player.energy,
-            op.display.fallback,
-            op.effects.bolt.visible,
-          ]);
+          const out = [];
+          for (const slot of ["primary", "secondary", "signature"]) {
+            r.actions.update(2.1);
+            const player = r.controller.state.player;
+            player.energy = 100;
+            if (!r.actions.trigger(slot, r.controller))
+              throw Error(slot + " bloqueado");
+            draw();
+            r.actions.update(r.actions.action.duration * 0.59);
+            draw();
+            const until = performance.now() + 15000;
+            while (op.display.fallback && performance.now() < until) {
+              await new Promise(requestAnimationFrame);
+              draw();
+            }
+            if (r.orbit.framing.mode !== "combat")
+              throw Error("sem enquadramento de combate");
+            out.push([
+              r.actions.action.id,
+              op.display.clip,
+              op.display.cell,
+              player.energy,
+              op.display.fallback,
+              op.effects.bolt.visible,
+            ]);
+          }
+          return out;
+        } finally {
+          r.frame = frame;
         }
-        return out;
       });
-      assert(casts.every((a) => a[3] < 100 && !a[4]));
+      assert(
+        casts.every((a) => a[3] < 100 && !a[4]),
+        JSON.stringify({ skin, casts }),
+      );
       assert.equal(casts[1][1], "scan");
       assert.equal(casts[2][1], "signature");
       if (skin === "mare") assert(casts[0][5]);
@@ -323,6 +339,11 @@ else {
     assert.deepEqual(errors, []);
     // Total atlas failure on a NEW world still draws a cutout, executes T, moves and exits.
     let blocked = 0;
+    const refusedPaint = new Set();
+    await page.route("**/sprites/campo-dimensional/*.png", (route) => {
+      refusedPaint.add(route.request().url());
+      return route.abort();
+    });
     await page.route("**/sprites/limiar-entidades/*.png", (route) => {
       blocked++;
       return route.abort();
@@ -343,6 +364,7 @@ else {
     );
     await page.keyboard.up("w");
     assert(blocked >= 3 && blocked <= 4);
+    assert(refusedPaint.size >= 1);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => window.labDimension.mode === "2d");
     assert.equal(await page.locator(".dimension-viewport canvas").count(), 0);

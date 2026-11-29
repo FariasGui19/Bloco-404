@@ -30,8 +30,10 @@ def sheet(name):
     ).convert("RGBA")
 
 
-def mare(clip, view, beats):
-    page = "nado-esteira" if view.startswith("back") else "nado-arrasto"
+def samples(page, clip, view, beats):
+    """Recortes registrados independentes na rede: a física do pivô vem da prancha.
+    A vista explícita autoriza a pose, não o nome do arquivo.
+    """
     spec = pages()[page]
     row = next(
         t["row"] for t in spec["tracks"] if clip in t["clips"] and view in t["views"]
@@ -40,6 +42,18 @@ def mare(clip, view, beats):
         sheet(page).crop((i * 256, row * 256, (i + 1) * 256, (row + 1) * 256))
         for i in beats
     ], spec["fit"]
+
+
+def mare(clip, view, beats):
+    return samples(
+        "nado-esteira" if view.startswith("back") else "nado-arrasto", clip, view, beats
+    )
+
+
+def air(clip, view, beats):
+    return samples(
+        "voo-lastro" if view.startswith("back") else "voo-vetor", clip, view, beats
+    )
 
 
 @lru_cache(maxsize=1)

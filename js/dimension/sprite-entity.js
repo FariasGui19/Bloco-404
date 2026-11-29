@@ -1,5 +1,5 @@
 import * as T from "../vendor/three.module.js";
-import { ATLAS_LAYOUT } from "./sprite-strips.js";
+import { ATLAS_LAYOUT, EMBEDDED_CIVIL } from "./sprite-strips.js";
 import { spriteTexture, protectAtlasMips } from "./sprite-sampling.js";
 
 const ANGLES = {
@@ -41,49 +41,20 @@ export function sampleCell(clip, direction, seconds, phase) {
 }
 function emergencyCutout() {
   // Synchronous, transparent civil sprite even on the first frame / total HTTP failure.
-  const rows = [
-    "...hhhh...",
-    "..hhhhhh..",
-    "..hssssh..",
-    "..skkksk..",
-    "...soss...",
-    "....ss....",
-    "..skkkks..",
-    ".sskkkkss.",
-    ".sskkkkss.",
-    ".stkkkkts.",
-    ".sskkkkss.",
-    ".ssggggss.",
-    "...gllg...",
-    "..ggllgg..",
-    "..gg..gg..",
-    "..gl..lg..",
-    "..gl..lg..",
-    "..gg..gg..",
-    "..kk..kk..",
-    ".kkk..kkk.",
-  ];
-  const palette = {
-    h: 0x332124,
-    s: 0xb27851,
-    o: 0x59382c,
-    k: 0x23232b,
-    g: 0xd0c5b6,
-    l: 0x878691,
-    t: 0x6e503f,
-  };
-  const data = new Uint8Array(10 * rows.length * 4);
-  rows.forEach((r, y) =>
-    [...r].forEach((p, x) => {
-      if (!(p in palette)) return;
-      const c = palette[p];
+  const { rows, palette } = EMBEDDED_CIVIL,
+    w = rows[0].length;
+  const data = new Uint8Array(w * rows.length * 4);
+  rows.forEach((row, y) =>
+    [...row].forEach((id, x) => {
+      if (id === ".") return;
+      const c = palette[parseInt(id, 36)];
       data.set(
         [c >> 16, (c >> 8) & 255, c & 255, 255],
-        ((rows.length - y - 1) * 10 + x) * 4,
+        ((rows.length - y - 1) * w + x) * 4,
       );
     }),
   );
-  return spriteTexture(new T.DataTexture(data, 10, rows.length), false);
+  return spriteTexture(new T.DataTexture(data, w, rows.length), false);
 }
 // One owner per world. UVs live on each quad, never on a shared texture.
 export function createAtlasStore(
@@ -91,19 +62,43 @@ export function createAtlasStore(
 ) {
   const entries = new Map(),
     emergency = emergencyCutout();
-  let disposed = false;
-  function get(url) {
+  let disposed = false,
+    clock = 0;
+  // As páginas de 8×8 podem ocupar ~21 MiB cada com mips. Manter só as
+  // quatro pinturas vistas por último, não todos os ângulos dos quatro kits.
+  // As reservas e os erros ficam no cache (sem retry a cada quadro).
+  function trimPaint() {
+    const ready = [...entries].filter(
+      ([, e]) => e.painted && e.status === "ready",
+    );
+    if (ready.length <= 4) return;
+    ready.sort((a, b) => a[1].used - b[1].used);
+    for (const [url, e] of ready.slice(0, -4)) {
+      e.image.onload = e.image.onerror = null;
+      e.texture.dispose();
+      e.texture = null;
+      entries.delete(url);
+    }
+  }
+  function get(url, painted = false) {
     if (!url || disposed) return null;
     let e = entries.get(url);
     if (!e) {
       const img = createImage();
-      e = { image: img, texture: null, status: "loading" };
+      e = {
+        image: img,
+        texture: null,
+        status: "loading",
+        painted,
+        used: ++clock,
+      };
       entries.set(url, e);
       if (img) {
         img.onload = () => {
           if (!disposed && img.width > 0 && img.height > 0) {
             e.texture = spriteTexture(new T.Texture(img));
             e.status = "ready";
+            if (painted) trimPaint();
           } else e.status = "error";
         };
         img.onerror = () => {
@@ -111,7 +106,7 @@ export function createAtlasStore(
         };
         img.src = url;
       } else e.status = "error";
-    }
+    } else if (e.painted) e.used = ++clock;
     return e.texture;
   }
   return {
@@ -318,7 +313,7 @@ export function createSpriteEntity({
         plate,
         options.clip,
         options.skin,
-        store.get(plate.url),
+        store.get(plate.url, true),
         options,
         angle,
         dir,

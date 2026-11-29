@@ -6,8 +6,10 @@ import math
 from functools import lru_cache
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image
 from rig_campo import Skin
+from rosto_operador import study
+from rig_operador import puppet as ground_puppet
 from scipy import ndimage
 
 # nome, (tronco; cadeias ombro/quadril → junta → extremidade), esterno, largura/altura
@@ -149,10 +151,12 @@ PAGES = {
         ("civil-frontal", "lift", "front frontRight", "ascent"),
     ],
     "voo-lastro": [
-        ("voo-lastro", "cruise", "back backRight", "flight"),
-        ("voo-lastro", "drive", "back backRight", "boostFlight"),
+        ("voo-lastro", "cruise", "back", "flight"),
+        ("voo-lastro", "drive", "back", "boostFlight"),
         ("voo-freio", "balance", "back backRight", "hover descent"),
         ("voo-freio", "lift", "back backRight", "ascent"),
+        ("voo-curva", "cruise", "backRight", "flight"),
+        ("voo-curva", "drive", "backRight", "boostFlight"),
     ],
 }
 
@@ -162,96 +166,22 @@ def master(src):
     return Image.open(src / "estudos-fluidos.png").convert("RGBA")
 
 
-def civil_frontal(src):
-    # Combinação de material existente, não uma 11ª ilustração: a base frontal
-    # civil do 2D recebe o rosto do mesmo estudo que vem na direção da lente.
-    path = src.parents[1] / "sprites/player/player-sheet.png"
-    im = Image.open(path).convert("RGBA").crop((0, 0, 362, 580))
-    a = np.array(im)
-    r, g, b = a[:, :, :3].astype(int).transpose(2, 0, 1)
-    shadow = (
-        (np.arange(im.height)[:, None] > 480)
-        & (g >= 55)
-        & (g <= 99)
-        & (g <= r + 1)
-        & (g <= b)
-        & (np.maximum(r, b) - np.minimum(r, g) < 12)
-    )
-    a[(a[:, :, 3] < 26) | shadow] = 0
-    a[:176] = 0
-    im = Image.fromarray(a)
-    head = master(src).crop((960, 480, 1440, 960))
-    head = head.crop(head.getbbox())
-    mask = Image.new("L", head.size)
-    shape = [
-        (28, 0),
-        (72, 0),
-        (70, 24),
-        (66, 33),
-        (66, 43),
-        (61, 53),
-        (55, 59),
-        (46, 59),
-        (36, 51),
-        (34, 37),
-        (30, 24),
-    ]
-    ImageDraw.Draw(mask).polygon(
-        [(x * head.width / 100, y * head.height / 100) for x, y in shape], fill=255
-    )
-    head.putalpha(ImageChops.multiply(mask, head.getchannel("A")))
-    head = head.crop(head.getbbox()).resize((81, 99), Image.Resampling.LANCZOS)
-    im.alpha_composite(head, (134, 83))
-    im = im.crop(im.getbbox())
-    core = [[(50, 8), (50, 30), (50, 51), (50, 57)]]
-    limbs = [
-        [(24, 28), (14, 44), (10, 63)],
-        [(76, 28), (86, 44), (90, 63)],
-        [(39, 58), (34, 76), (31, 95)],
-        [(61, 58), (65, 76), (68, 95)],
-    ]
-    rig = Skin(im, "civil-frontal", (core, limbs))
-    # Nesta vista os punhos encostam nas calças. A geodésica sozinha leva
-    # tecido branco para o punho e abre o quadril em leque. Separar o contorno
-    # da pele por material + lado abaixo da junta, conservando o apoio no ombro.
-    a = np.array(im)
-    rgb = a[:, :, :3].astype(int)
-    h, w = a.shape[:2]
-    y, x = np.ogrid[:h, :w]
-    warm = (rgb[:, :, 0] - rgb[:, :, 1] > 12) & (rgb[:, :, 0] - rgb[:, :, 2] > 20)
-    for j in range(2):
-        inner = np.interp(
-            y / h,
-            [0.20, 0.26, 0.32, 0.41, 0.49, 0.61, 0.7],
-            [0.27, 0.33, 0.31, 0.24, 0.215, 0.21, 0.18],
-        )
-        flank = x / w < inner if j == 0 else x / w > 1 - inner
-        ink = (a[:, :, 3] > 16) & flank & (y / h > 0.20) & (y / h < 0.69)
-        cloth = (rgb.min(2) > 68) & (rgb.max(2) - rgb.min(2) < 38) & (y / h > 0.48)
-        arm = ink & (
-            (y / h < 0.48)
-            | (
-                ndimage.distance_transform_edt(~(warm & ink))
-                <= ndimage.distance_transform_edt(~cloth)
-            )
-        )
-        lower = rig.y > h * 0.31
-        muscle = arm[rig.y, rig.x] & lower
-        pair = rig.weights[1 + 2 * j : 3 + 2 * j].copy()
-        rig.weights[1 + 2 * j : 3 + 2 * j, lower] = 0
-        rig.weights[:, muscle] = 0
-        rig.weights[1 + 2 * j : 3 + 2 * j, muscle] = pair[:, muscle] / pair[
-            :, muscle
-        ].sum(axis=0)
-    rig.weights /= rig.weights.sum(axis=0)
-    rig.order = (rig.weights.argmax(axis=0) + 1) // 2
-    return rig, im.size, (50, 35), (86, 166)
-
-
 @lru_cache(maxsize=1)
 def puppet(src, key):
     if key == "civil-frontal":
-        return civil_frontal(src)
+        # O repouso e a tirada do chão partilham a própria matriz frontal nova.
+        rig, w, h, _, _ = ground_puppet("civil", "front")
+        return rig, (w, h), (50, 35), (78, 170)
+    if key == "voo-curva":
+        im = study(key)
+        core = [[(68, 9), (64, 22), (53, 33), (43, 47), (40, 57)]]
+        limbs = [
+            [(64, 29), (78, 30), (96, 13)],
+            [(48, 25), (36, 31), (18, 43)],
+            [(42, 55), (61, 63), (39, 77)],
+            [(38, 56), (24, 69), (4, 89)],
+        ]
+        return Skin(im, key, (core, limbs)), im.size, (52, 39), (149, 119)
     i = list(STUDIES).index(key)
     x, y = 480 * (i % 5), 480 * (i // 5)
     im = master(src).crop((x, y, x + 480, y + 480))
@@ -333,6 +263,14 @@ def fluid_rows(src, name):
                     ]
                 elif key == "voo-vetor":
                     roll = -33 if drive else -27
+                elif key == "voo-curva":
+                    roll = -18 if drive else -8
+                    angles = [
+                        (8 * s + (5 if drive else 0), -8 * c),
+                        (-12 * c, 5 * s),
+                        (10 * c + 4, -9 * s),
+                        (7 * s, -8 * c),
+                    ]
                 elif key == "voo-lastro":
                     sy = 0.81 if drive else 0.87
                 roll += (1.5 if quiet else 2.3) * s

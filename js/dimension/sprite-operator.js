@@ -185,6 +185,7 @@ export function createSpriteOperator({
     paintPhase = 0,
     cadence = 1,
     previousKey = null,
+    previousGaitRate = 0,
     grounded = true,
     impact = 0,
     lastVy = 0,
@@ -255,16 +256,27 @@ export function createSpriteOperator({
     });
     const free =
       !p.effect && (c.flying || p.medium === "water" || bridge === p.clip);
-    const key = p.skin + ":" + (free ? p.medium : p.clip);
+    // Cadência visual independente da simulação, mas um redraw parado não
+    // move as solas e um draw muito lento não salta de contato a contato.
+    const travelClock =
+      p.medium === "land" && (p.clip === "walk" || p.clip === "boost");
+    // A arrancada terrestre dura só 220 ms. Entrar pelo pé que já estava
+    // apoiado, em vez de reiniciar sempre nos mesmos três primeiros desenhos.
+    const gaitRate = travelClock && p.painted?.views.front?.fps;
+    const key = p.skin + ":" + (gaitRate ? "stride" : free ? p.medium : p.clip);
     if (key !== previousKey) seconds = 0;
-    else
+    else {
+      if (gaitRate && previousGaitRate && gaitRate !== previousGaitRate)
+        seconds *= previousGaitRate / gaitRate;
       seconds +=
-        visualDt *
+        (travelClock ? (dt > 0 ? Math.min(visualDt, 1 / 8) : 0) : visualDt) *
         (p.clip === "walk"
           ? clamp(c.speed / 6, 0.65, 1.65)
           : free
             ? 0.85 + Math.min(0.4, c.speed * 0.025)
             : 1);
+    }
+    previousGaitRate = gaitRate;
     if (free) {
       const desired = p.moving ? 0.77 + Math.min(0.87, c.speed * 0.042) : 0.61;
       cadence += (desired - cadence) * (1 - Math.exp(-dt * 6));
@@ -330,7 +342,7 @@ export function createSpriteOperator({
     const stride = Math.sin(seconds * Math.PI * 6);
     pose.bob = reducedMotion
       ? 0
-      : p.state === "walk"
+      : p.state === "walk" && !p.painted
         ? Math.abs(stride) * 0.037
         : p.medium === "water" || c.flying
           ? Math.sin(seconds * 3.8) * 0.04
@@ -357,7 +369,10 @@ export function createSpriteOperator({
     entity.update(c, camera, {
       ...p,
       seconds,
-      paintPhase,
+      // Só ar/água usam fase de curso. No chão, zero fixava todas as novas
+      // passadas no primeiro quadro em vez de amostrar seus segundos visuais.
+      paintPhase: free ? paintPhase : undefined,
+      phase: reducedMotion && p.clip === "idle" ? 0 : p.phase,
       visualYaw: strike ? action.yaw : fluidYaw,
       lean:
         pose.lean +

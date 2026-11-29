@@ -10,8 +10,9 @@ from statistics import median
 
 import numpy as np
 from bio_arte import SOURCE_BIO, SOURCE_MARE, disc_mask, load_frames, remove_magenta
-from PIL import Image, ImageChops, ImageDraw
-from reserva_fluidos import civil_swimmer, mare
+from PIL import Image
+from reserva_fluidos import air, civil_swimmer, mare, samples
+from rosto_operador import REG, registered, study
 from scipy import ndimage as nd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,41 +109,14 @@ def recovered_fx(name):
 def source_frame(name, cols, rows, col, row):
     if name.startswith('fx:'):
         return recovered_fx(name[3:])[col]
-    if name in ('player-10x-q', 'player-bio-ataque-frontal', 'player-mare-q') or name.startswith('quebra-'):
+    if name in ('player-10x-q', 'player-mare-q') or name.startswith('quebra-'):
         return separate_row(name, cols, rows, row)[col]
     src = source(name)
     w, h = src.size
-    ys = [0, 580, h] if name == 'player-sheet' else [round(i * h / rows) for i in range(rows + 1)]
+    ys = [round(i * h / rows) for i in range(rows + 1)]
     im = matte(src.crop((round(col * w / cols), ys[row], round((col + 1) * w / cols), ys[row + 1])))
     if name == 'nado-civil':
         im = civil_swimmer(im, col)
-    if name == 'player-t-nucleo' and col == 2:
-        # O cilindro tem duas paredes planas e glifos soltos. Conservar o anel
-        # superior e a figura que ele envolve, não um painel verde de altura cheia.
-        x0, y0, x1, y1 = im.getbbox()
-        p = np.array(im)
-        y, x = np.ogrid[: im.height, : im.width]
-        u, v = (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)
-        rim = 0.17 + 0.14 * np.sqrt(np.maximum(0, 1 - (2 * u - 1) ** 2))
-        half = np.interp(v[:, 0], [0.25, 0.40, 0.60, 0.75, 1], [0.20, 0.27, 0.235, 0.17, 0.20])[:, None]
-        mask = np.maximum(np.clip((rim - v) * 75, 0, 1), np.clip((half - abs(u - 0.5)) * 80, 0, 1))
-        p[:, :, 3] = np.rint(p[:, :, 3] * mask)
-        im = Image.fromarray(p)
-    if name == 'player-sheet':
-        # A sombra de contato é 3D. Só remover a elipse acromática sob o sapato.
-        p = np.array(im)
-        r, g, b = p[:, :, :3].astype(np.int16).transpose(2, 0, 1)
-        bottom = im.getchannel('A').point(lambda a: 255 if a >= CUTOFF else 0).getbbox()[3]
-        shadow = (
-            (np.arange(im.height)[:, None] >= bottom - 50)
-            & (g >= 55)
-            & (g <= 99)
-            & (g <= r + 1)
-            & (g <= b)
-            & (np.maximum(r, b) - np.minimum(r, g) < 12)
-        )
-        p[shadow] = 0
-        im = Image.fromarray(p)
     return im
 
 
@@ -247,123 +221,82 @@ class Atlas:
         self.add(skin, key, line, intended / factor)
 
 
-def flight_pose(src, rear, beat, glide):
-    # Máscaras no referencial anatômico do modelo frontal/traseiro (84 unidades
-    # do tênis à cabeça), aplicadas à NOVA arte, nunca ao atlas antigo ampliado.
-    h = src.getbbox()[3] - src.getbbox()[1]
-    sx = lambda x: round(CELL / 2 + (x - 64) * h / 84)
-    sy = lambda y: round(FOOT + (y - 116) * h / 84)
-    dy = 3 if rear else 0
-    out = Image.new('RGBA', src.size)
-    core = src.copy()
-    left = [
-        (50, 52 + dy),
-        (55, 52 + dy),
-        (57, 57 + dy),
-        (54, 63 + dy),
-        (53, 73),
-        (52, 79),
-        (54, 86),
-        (47, 88),
-        (44, 81),
-        (45, 62),
-    ]
-    for side in (-1, 1):
-        mask = Image.new('L', src.size)
-        ImageDraw.Draw(mask).polygon([(sx(x if side < 0 else 128 - x), sy(y)) for x, y in left], fill=255)
-        arm = src.copy()
-        arm.putalpha(ImageChops.multiply(src.getchannel('A'), mask))
-        core.paste((0, 0, 0, 0), (0, 0), mask)
-        angle = side * ((150 if side < 0 else 33) if glide else 24) + (0, 3, 0, -3)[beat]
-        arm = arm.rotate(
-            angle, center=(sx(54 if side < 0 else 74), sy(56 + dy)), resample=Image.Resampling.BICUBIC
-        )
-        out.alpha_composite(arm)
-    hip = 89
-    for side, (x0, x1) in enumerate([(41, 64), (64, 87)]):
-        leg = src.crop((sx(x0), sy(hip), sx(x1), FOOT + 1))
-        high = (14 if glide else 23) + (0, 1, 0, -1)[(beat + 2 * side) % 4] - side * 2
-        leg = leg.resize((leg.width, round(high * h / 84)), Image.Resampling.LANCZOS)
-        out.alpha_composite(leg, (sx(x0 + (1 if side == 0 else -1)), sy(hip - 1)))
-    mask = Image.new('L', src.size)
-    path = [
-        (0, 0),
-        (128, 0),
-        (128, 52 + dy),
-        (71, 54 + dy),
-        (73, 60 + dy),
-        (71, 72),
-        (74, 84),
-        (75, hip),
-        (52, hip),
-        (54, 78),
-        (55, 69),
-        (55, 60 + dy),
-        (56, 54 + dy),
-        (0, 52 + dy),
-    ]
-    ImageDraw.Draw(mask).polygon([(sx(x), sy(y)) for x, y in path], fill=255)
-    core.putalpha(ImageChops.multiply(core.getchannel('A'), mask))
-    out.alpha_composite(core.crop((0, 0, CELL, sy(hip))))
-    return cleaned(out, single=True)
+def native_stance(skin, frame, fit):
+    """Um único `views` junta o repouso de páginas com ajustes diferentes.
+    Desfazer o fit da PÁGINA em torno do pé, não normalizar/centralizar cada corpo.
+    A extensão de um golpe vizinho nunca determina a estatura do perfil parado.
+    """
+    box = frame.getbbox()
+    if not box or not np.isfinite(fit) or fit < 1:
+        raise ValueError(f'{skin}: amostra de repouso inválida')
+    if fit != 1:
+        pivot = (CELL // 2, FOOT) * 2
+        left, top, right, bottom = (round(p + (x - p) * fit) for x, p in zip(box, pivot, strict=True))
+        if min(left, top, CELL - right, CELL - bottom) < GUTTER:
+            raise ValueError(f'{skin}: o repouso na escala física ultrapassa a guarda')
+        art = frame.crop(box).resize((right - left, bottom - top), Image.Resampling.LANCZOS)
+        frame = Image.new('RGBA', (CELL, CELL))
+        frame.paste(art, (left, top))
+    ink = frame.getchannel('A').point(lambda a: 255 if a >= CUTOFF else 0).getbbox()
+    if not ink or abs(ink[3] - FOOT) > 1 or abs(ink[3] - ink[1] - HEIGHT[skin]) > 4:
+        raise ValueError(f'{skin}: apoio ou estatura divergente na reserva {ink}')
+    return frame
 
 
 def collect():
     atlas = Atlas()
     strip = atlas.strip
 
-    def views(skin, file, rows=2):
-        strip(skin, 'views', file, rows=rows, pivot='stance')
-        if skin in ('civil', 'dominio', 'mare'):
-            # A quarta coluna dessas fontes também olha à direita. No contrato
-            # de saída é SEMPRE esquerda; o passo esquerdo civil já é autêntico.
-            line = atlas.skins[skin]['views']
-            line[3] = line[3].transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-
     def swimmer(skin, name):
         # Registro nativo: pés x14, centro da cabeça x230, eixo do corpo y68.
         # A mão que estende não reposiciona o corpo para o meio da nova bbox.
         strip(skin, 'stroke', 'nado-' + name, 2, ref=216, target=HEIGHT[skin] * 0.92, pivot=130, foot=96)
 
-    views('civil', 'player-sheet')
-    strip('civil', 'steps', 'player-sheet', rows=2, row=1, pivot='stance')
-    for name, i in [('front', 0), ('back', 2)]:
-        for key in ('hover', 'glide'):
-            atlas.add(
-                'civil',
-                key + '-' + name,
-                [
-                    flight_pose(atlas.skins['civil']['views'][i], i == 2, beat, key == 'glide')
-                    for beat in range(4)
-                ],
-            )
+    # As reservas terrestres/voadoras são outras texturas, mas agora mostram a
+    # mesma mandíbula e as mesmas botas. Entrada de rede lenta não troca de ator.
+    def idle(skin, pages):
+        line = []
+        for view, page in zip(('front', 'right', 'back'), pages, strict=True):
+            (frame,), fit = samples(page, 'idle', view, [0])
+            line.append(native_stance(skin, frame, fit))
+        line.append(line[1].transpose(Image.Transpose.FLIP_LEFT_RIGHT))
+        atlas.add(skin, 'views', line)
+
+    idle('civil', ['civil-eixo', 'civil-perfil', 'civil-eixo'])
+    for view, page in [('front', 'civil-eixo'), ('right', 'civil-perfil'), ('back', 'civil-eixo')]:
+        atlas.add('civil', 'walk-' + view, *samples(page, 'walk', view, [0, 2, 4, 6]))
+        atlas.add('civil', 'hit-' + view, *samples('pulso-civil', 'basic', view, [1, 3, 6]))
+    for clip, key in [('hover', 'hover'), ('flight', 'glide')]:
+        for view in ('front', 'back', 'right') + (('backRight',) if key == 'glide' else ()):
+            atlas.add('civil', key + '-' + view, *air(clip, view, [0, 3, 6]))
     swimmer('civil', 'civil')
-    strip('civil', 'bracelet', 'player-t-nucleo', foot=276, ref=249)
+    atlas.add('civil', 'bracelet', *samples('civil-mostrador', 'bracelet', 'front', [0, 2, 4, 6]))
     strip('civil', 'pulse', 'player-10x-q', foot=662, pivot='stance', ref=481)
     strip('civil', 'echo', 'player-10x-r', seq=[0, 1, 1, 0], foot=662, pivot='stance', ref=481)
 
     for skin, title in [('bio_forja', 'bio'), ('dominio', 'dominio'), ('mare', 'mare')]:
-        views(skin, 'player-' + ('bio-forja' if title == 'bio' else title) + '-lvl1')
-        walk, hit = {
-            'bio': (
-                ['bio-frente-andar-0314', 'bio-andar-lateral-0315', 'bio-andar-costas-0315'],
-                ['player-bio-ataque-frontal', 'player-bio-ataque-lateral', 'player-bio-ataque-costas'],
-            ),
+        page = {'bio': 'forja-apoio', 'dominio': 'dominio-apoio', 'mare': 'mare-apoio'}[title]
+        punch = {'bio': 'punho-forja', 'dominio': 'fio-dominio', 'mare': 'duplo-mare'}[title]
+        idle(skin, [page] * 3)
+        for view in ('front', 'back'):
+            atlas.add(skin, 'walk-' + view, *samples(page, 'walk', view, [0, 2, 4, 6]))
+        walk, side, rear = {
+            'bio': ('bio-andar-lateral-0315', 'player-bio-ataque-lateral', 'player-bio-ataque-costas'),
             'dominio': (
-                ['dominio-andar-frente-0316', 'dominio-andar-lateral-0317', 'dominio-andar-costas-0317'],
-                ['dominio-ataque-frente-0317', 'dominio-ataque-lateral-0316', 'dominio-ataque-costas-0317'],
+                'dominio-andar-lateral-0317',
+                'dominio-ataque-lateral-0316',
+                'dominio-ataque-costas-0317',
             ),
-            'mare': (
-                ['mare-andar-' + d + '-0318' for d in ['frente', 'lateral', 'costas']],
-                ['mare-ataque-' + d + '-0318' for d in ['frente', 'lateral', 'costas']],
-            ),
+            'mare': ('mare-andar-lateral-0318', 'mare-ataque-lateral-0318', 'mare-ataque-costas-0318'),
         }[title]
-        for d, w, h in zip(['front', 'right', 'back'], walk, hit):
-            strip(skin, 'walk-' + d, w)
-            if h.endswith('frontal'):
-                strip(skin, 'hit-' + d, h, 9, seq=[0, 2, 3, 5, 7, 8], foot=759, ref=683, pivot='stance')
-            else:
-                strip(skin, 'hit-' + d, h, ref=230 if title == 'bio' else None)
+        strip(skin, 'walk-right', walk)
+        atlas.add(
+            skin,
+            'hit-front',
+            *samples(punch, 'hit', 'front', [0, 1, 2, 3, 5, 7] if title == 'bio' else [0, 2, 3, 6]),
+        )
+        strip(skin, 'hit-right', side, ref=230 if title == 'bio' else None)
+        strip(skin, 'hit-back', rear, ref=230 if title == 'bio' else None)
         strip(skin, 'transform', 'player-t-' + title, foot=276, ref=249)
         if skin == 'mare':
             atlas.add(skin, 'stroke', *mare('swim', 'right', [0, 4]))
@@ -417,9 +350,33 @@ def collect():
         strip(b, 'hit-' + d, 'player-10x-bruta-ataque-' + src, foot=220, ref=178)
     strip(b, 'shift', 'player-10x-bruta-transformacao', foot=220, ref=178)
     strip(b, 'signature', 'player-10x-bruta-ultimate', foot=220, ref=178)
-    views('nexo', '../npcs/nexo-04-sheet')
+    strip('nexo', 'views', '../npcs/nexo-04-sheet', rows=2, pivot='stance')
     strip('nexo', 'gestures', '../npcs/nexo-04-sheet', rows=2, row=1, pivot='stance')
+    for skin, registers in REG.items():
+        for key, description in registers.items():
+            line = atlas.skins[skin][key]
+            assert len(description.split()) == len(line), (skin, key)
+            atlas.skins[skin][key] = [cleaned(registered(im, skin, key, i)) for i, im in enumerate(line)]
+    # A única fase ainda humana da transformação Veloz é a mesma do pulso.
+    atlas.skins[v]['shift'][0] = atlas.skins['civil']['pulse'][1].copy()
     return atlas
+
+
+def embedded():
+    # Último recurso, até sem um único PNG na rede. A própria mecha e os óculos
+    # da matriz, não uma silhueta genérica. Só a paleta opaca entra na quantização.
+    small = study('civil-frente').resize((30, 76), Image.Resampling.LANCZOS)
+    a = np.asarray(small)
+    ink = a[:, :, 3] >= 96
+    live = Image.fromarray(a[:, :, :3][ink][None, ...]).quantize(colors=20, dither=Image.Dither.NONE)
+    palette = np.array(live.getpalette(), dtype=int).reshape(-1, 3)
+    codes = '0123456789ABCDEFGHIJ'
+    pixels = np.full(ink.shape, '.', dtype='<U1')
+    pixels[ink] = np.array(list(codes))[np.asarray(live)[0]]
+    return {
+        'palette': [int(r << 16 | g << 8 | b) for r, g, b in palette[:20]],
+        'rows': [''.join(row) for row in pixels],
+    }
 
 
 def pack(atlas, check):
@@ -471,6 +428,8 @@ def pack(atlas, check):
         '// Gerado por tools/preparar-atlas-limiar.py. [início, quantidade], linha a linha.\n'
         + 'export const ATLAS_LAYOUT = '
         + fmt(layout)
+        + ';\nexport const EMBEDDED_CIVIL = '
+        + fmt(embedded())
         + ';\nexport const STRIPS = {\n'
         + ''.join('  ' + json.dumps(k) + ': ' + fmt(v) + ',\n' for k, v in index.items())
         + '};\n'

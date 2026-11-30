@@ -1,5 +1,5 @@
 import * as T from "../../../vendor/three.module.js";
-import { POIS, ROUTES } from "./geography.js";
+import { POIS, ROUTES, P, terrainHeight } from "./geography.js";
 import {
   landscape,
   paths,
@@ -58,6 +58,26 @@ export function createOooScene() {
   scene.add(brooks.mesh);
   const magma = lava();
   scene.add(magma.mesh);
+  // Fumaça leve da chaminé do fort: um sprite recortado que balança devagar.
+  const [fx, fz] = P(-8, -1);
+  const smokeMat = new T.SpriteMaterial({ transparent: true, opacity: 0.9 });
+  smokeMat.map = new T.TextureLoader().load(
+    new URL(
+      "../../../../assets/sprites/terra-de-ooo/fumaca-da-chamine.png",
+      import.meta.url,
+    ).href,
+    undefined,
+    undefined,
+    () => smokeMat.map && (smokeMat.map = null),
+  );
+  smokeMat.map.colorSpace = T.SRGBColorSpace;
+  smokeMat.map.magFilter = T.NearestFilter;
+  const smoke = new T.Sprite(smokeMat);
+  smoke.scale.set(3.4, 3.4, 1);
+  smoke.position.set(fx + 3.6, terrainHeight(fx, fz) + 34.6, fz - 1.7);
+  smoke.renderOrder = 5;
+  scene.add(smoke);
+  const smokeBaseY = smoke.position.y;
   const art = scenery(scene, chunks, model);
   const life = createLife(scene);
   const doors = createDoors(scene, model.entrances);
@@ -80,6 +100,10 @@ export function createOooScene() {
       life.update(time, reduced, c);
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
+      // A fumaça da chaminé sobe e balança; com movimento reduzido, parada.
+      smoke.position.y =
+        smokeBaseY + (reduced ? 0 : Math.sin(time * 0.8) * 0.45);
+      smokeMat.opacity = reduced ? 0.55 : 0.75 + 0.15 * Math.sin(time * 0.5);
     },
     environment: {
       setCamera(camera, below, _y, renderer) {
@@ -124,9 +148,10 @@ export function createOooScene() {
                 Math.max(0, y - 40),
               );
             // Resolução cheia só no quadrante do câmera; vizinhos usam os
-            // leques distantes (erro ≤ 0,9 m) sob a névoa.
-            ch.ground.visible = dist < (ch.ground.visible ? 52 : 45);
-            ch.distantGround.visible = !ch.ground.visible;
+            // leques distantes (erro ≤ 1,5 m) sob a névoa.
+            ch.ground.visible = dist < (ch.ground.visible ? 40 : 34);
+            // Leques desaparecem além de 450 m (a névoa já cobre 77% lá).
+            ch.distantGround.visible = !ch.ground.visible && dist < 450;
           }
         }
       },

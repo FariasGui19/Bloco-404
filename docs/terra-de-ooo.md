@@ -6,6 +6,28 @@
 
 _Captura de verificação no jogo (SwiftShader), não a ilustração do seletor. O operador está em voo, olhando do sul para o norte; os flocos vêm do clima do bioma. A captura da entrega original continua em [`img/terra-de-ooo-em-voo.webp`](img/terra-de-ooo-em-voo.webp)._
 
+## Etapa Casa na Árvore: fort monumental e Terras Gramadas à escala de jornada
+
+- **Mundo 3×.** `PLAN = 3`: o continente mede agora **888 × 768 m** (1,156:1). Sobrevoar tudo virou um passeio longo — e cruzar as Terras Gramadas a pé é uma caminhada de verdade. Pico da Cordilheira Gelada a **84,6 m** (abaixo do teto de pouso das nuvens, 85 m); portão da muralha do Doce proporcional ao mundo.
+- **Fort da Árvore fiel às referências** (Tree Fort do desenho): tronco colossal em **quatro tambores de casca texturizada** (26 m), **raízes em joelho** que ancoram no montinho e viram escada de 10 degraus até a porta do tronco, **copa alta com lobos de chuva pendurados**, chaminé curva com **fumaça leve** animada, bandeirinha, **varanda leste com toldo de telhas**, **cabana principal** sobre a varanda, **cabana alta num braço oeste**, **torre secundária** a sudeste com mirante e **ponte pênsil** entre elas, **escada externa** com longarunas contínuas, **cabana-oficina na base** e **varal de lanternas**. Seis acessos `E`: tronco, escada (teleporta à varanda), cabana, oficina, descida e (nas Terras) a trilha normal.
+- **Terras Gramadas vivas**: **caminhos de pedras redondas** (chegada → fort → horta → poça), **poça dos lírios** com pranchas deitadas na água, juncos e pedras de passo, **píer de tábuas**, **poço de pedra** com roldana, **horta ampliada com abóboras e espantalho**, **cerca baixa** e a vista de chegada preservada (Casa → Doce → gelo na primeira olhada).
+- **Arte nova (7 folhas, dentro do orçamento de 10)**: `casca-da-casa.png` (512², casca vertical do tronco e raízes), `telhado-do-fort.png` e `pranchas-do-fort.png` (256², telhas escuras e tábuas quentes — o prisma dos telhados ganhou UV), `folhagem-da-copa.png` (256², moitas da copa), `lirios-da-poca.png` (256², lírios/juncos com alfa limpo), `fumaca-da-chamine.png` (128²) e `flores-da-trilha.png` refeita com **4 variantes** na mesma folha (2×2, uma chamada de desenho). Todas com `NearestFilter` e fallback de cor sólida.
+- **Custo domado no mundo 3×**: oceano agora tem **mescla dupla** (blocos 8×8 no mar profundo, 4×4 no gradiente, grade fina só na espuma), trilhas com seção de 3 vértices, leques do terreno em blocos 8×8 (erro ≤ 2 m) que somem a 450 m, silhuetas de bosque até 240 m, contagens de flora ~área^1,2 e raio de detalhe mais curto (terreno 34–40 m, flores 22–25 m, copas 33–37 m). Perfis abaixo.
+
+### Fluidez na etapa Casa na Árvore
+
+Mesmo protocolo (SwiftShader, DPR 1, 10 + 48 quadros por estado, em série), mundo 3× com o fort monumental e as folhas novas, qualidade 85% (816 × 510):
+
+| Estado             | FPS médio | p50 / p95 (ms) | Draws / mil triângulos |
+| ------------------ | --------: | -------------: | ---------------------- |
+| Corrida em terra   |     12,97 |   83,3 / 183,3 | 69–74 / 184,9–223,7    |
+| Nado na superfície |     15,24 |   50,0 / 216,7 | 41–43 / 108,1–108,9    |
+| Mergulho           |     23,04 |   16,7 / 150,0 | 27–27 / 117,7          |
+| Voo livre          |     18,46 |   50,0 / 133,3 | 41–45 / 142,1–142,7    |
+| Órbita de câmera   |     13,03 |   83,3 / 133,4 | 53–67 / 111,1–171,9    |
+
+Dentro dos tetos (**< 110 chamadas, < 225 mil triângulos**) com FPS médio **superior à etapa anterior em todos os modos**, apesar do mundo 33% maior em cada eixo.
+
 ## Evolução: continente vivo (escala 2,25×, portas, rotinas e clima)
 
 - **Escala e jornada.** A planta passa por `P(x, z)` com `PLAN = 2,25`: o continente mede **666 × 576 m** (1,156:1, a mesma matriz 3×3). As 12 trilhas terrestres somam **2.423 m**; cruzar a pé da Casa ao Reino Doce leva da ordem de um minuto de caminhada — o mundo não se atravessa em segundos. Pico da Cordilheira Gelada a **79,1 m**; **1.028 sólidos** e **21.369 peças** de autoria; **14 ilhas** periféricas; **14 rotas** (a pé, água, ar) com pontes de lava automáticas onde a trilha cruza o magma.

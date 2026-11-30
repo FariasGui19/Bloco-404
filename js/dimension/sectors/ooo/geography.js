@@ -3,17 +3,18 @@
 // As listas abaixo são escritas na PLANTA da carta original (296 × 256) e
 // ampliadas por PLAN no export: reinos, enseadas e trilhas ganham distância
 // real, enquanto portas, janelas e degraus continuam em escala de pessoa.
-// Lapidação 03: 2,25× (666 × 576 m de continente) — uma jornada entre reinos.
-export const PLAN = 2.25;
+// Etapa Casa na Árvore: 3× (888 × 768 m de continente) — as Terras Gramadas
+// sozinhas têm agora a área que antes cabia a vários reinos.
+export const PLAN = 3;
 export const P = (x, z) => [x * PLAN, z * PLAN];
 const at = ([x, z, ...rest]) => [x * PLAN, z * PLAN, ...rest];
-export const HALF = 432,
-  GRID = 360,
+export const HALF = 576,
+  GRID = 432,
   CELL = (2 * HALF) / GRID;
 // Nove células do CONTINENTE (não do retângulo de oceano). As seis faixas
 // externas incluem também suas águas costeiras, até os extremos da grade.
-export const CUT_X = [0, 135, 225, GRID],
-  CUT_Z = [0, 140, 220, GRID];
+export const CUT_X = [0, 162, 270, GRID],
+  CUT_Z = [0, 168, 264, GRID];
 export const SPAWN = Object.freeze({ x: 5 * PLAN, z: 40 * PLAN, yaw: Math.PI });
 export const CLOUD = Object.freeze({
   x: -62 * PLAN,
@@ -191,8 +192,11 @@ const CANYON = [
   [131, -27],
   [137, -10],
 ].map(at);
+// Poça dos lírios: espelho pequeno e raso no quintal da Casa na Árvore.
+export const POND = { x: -36, z: 7.5, rx: 11, rz: 7, depth: 2.1 };
 const BASINS = [
   [LAGOON.x, LAGOON.z, LAGOON.rx, LAGOON.rz, 8],
+  [POND.x, POND.z, POND.rx, POND.rz, POND.depth],
   ...MARSH.map((p) => [...p, 3.6]),
 ];
 export const ICE = { x: -3 * PLAN, z: -103 * PLAN };
@@ -203,13 +207,13 @@ export const PEAKS = [
   [-40, -104, 18, 44],
   [-26, -112, 15, 52],
   [-13, -114, 13, 48],
-  [13, -112, 15, 56],
-  [27, -109, 15, 50],
+  [13, -112, 15, 50],
+  [27, -109, 15, 47],
   [43, -106, 17, 44],
   [58, -100, 14, 34],
   [-53, -97, 13, 30],
   [70, -95, 12, 24],
-  [1, -115, 14, 58],
+  [1, -115, 14, 51],
   [-30, -118, 12, 34],
   [32, -118, 12, 38],
 ];
@@ -274,7 +278,7 @@ function relief(x, z) {
     // Ondulação fina em metros: a planície rola sem virar colina única.
     0.75 * Math.sin(x * 0.071 + Math.cos(z * 0.05) * 1.7) * Math.cos(z * 0.063);
   land +=
-    46 * hill(ICE.x / PLAN, ICE.z / PLAN, 48, 33) +
+    41 * hill(ICE.x / PLAN, ICE.z / PLAN, 48, 33) +
     12 * hill(-35, -91, 18, 16) +
     15 * hill(43, -97, 32, 18) +
     11 * hill(-96, -68, 33, 24) +
@@ -285,6 +289,12 @@ function relief(x, z) {
     4 * hill(-92, -12, 12, 9);
   // Ombro de chegada e rebaixo da margem: a água aparece entre a trilha e a Casa.
   land += 2.2 * hill(4, 42, 14, 10) - 3.8 * hill(18, 27, 12, 10);
+  // Colina larga da Casa na Árvore: o fort nasce num montinho gramado, com
+  //pastos suaves descendo para o sul (chegada) e para a poça a sudoeste.
+  land +=
+    3.4 * hill(-8, -1, 7.5, 6) +
+    1.6 * hill(-4, 12, 9, 7) +
+    1.4 * hill(-16, 6, 8, 6);
   // Bancos de arenito e um dorso serrilhado quebram a forma de colina única.
   land +=
     9 * hill(121, 14, 14, 40) +
@@ -312,9 +322,11 @@ function relief(x, z) {
         }
       }
       const crest =
-        0.5 + 0.5 * Math.sin(u * 0.21 + Math.sin(v * 0.16) * 1.6) *
+        0.5 +
+        0.5 *
+          Math.sin(u * 0.21 + Math.sin(v * 0.16) * 1.6) *
           Math.cos(v * 0.27 - u * 0.05);
-      land += keep * (rise + alpine * 7 * crest * crest);
+      land += keep * (rise + alpine * 5.2 * crest * crest);
     }
   }
   // Passagem da Rocha Vermelha: duas paredes de arenito vermelho e um platô
@@ -342,7 +354,8 @@ function relief(x, z) {
   const moat = lavaDistance(x, z);
   // Onde a trilha cruza, o leito fica em nível: a ponte assenta em chão firme.
   if (moat < 10)
-    land -= 1.1 * (1 - smooth(2, 7.5, moat)) * smooth(3, 9, routeDistance(x, z));
+    land -=
+      1.1 * (1 - smooth(2, 7.5, moat)) * smooth(3, 9, routeDistance(x, z));
   const gorge = lineDistance(CANYON, x, z);
   if (gorge < 16) land -= 7 * (1 - smooth(3, 13, gorge));
   // Duas bacias escavadas no relevo, com a mesma lâmina contínua que o oceano.

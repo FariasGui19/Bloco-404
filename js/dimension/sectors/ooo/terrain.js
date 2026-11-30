@@ -196,7 +196,7 @@ export function landscape(chunks, shadows) {
         W = row - 1,
         D = CUT_Z[rz + 1] - z0,
         at = (x, z) => z * row + x,
-        B = 6,
+        B = 8,
         bw = Math.ceil(W / B),
         bd = Math.ceil(D / B),
         fine = new Uint8Array(bw * bd),
@@ -217,7 +217,7 @@ export function landscape(chunks, shadows) {
             h01 = hy(at(i, ze)),
             h11 = hy(at(xe, ze));
           let err = 0;
-          for (let b = j; b <= ze && err <= 1.2; b++)
+          for (let b = j; b <= ze && err <= 2; b++)
             for (let a = i; a <= xe; a++) {
               const u = (a - i) / (xe - i),
                 v = (b - j) / (ze - j),
@@ -228,7 +228,7 @@ export function landscape(chunks, shadows) {
                   h11 * u * v;
               err = Math.max(err, Math.abs(hy(at(a, b)) - bil));
             }
-          if (err > 1.2) fine[bj * bw + bi] = 1;
+          if (err > 2) fine[bj * bw + bi] = 1;
         }
       const isFine = (bi, bj) =>
         bi >= 0 && bj >= 0 && bi < bw && bj < bd && fine[bj * bw + bi] === 1;
@@ -297,7 +297,7 @@ export function paths() {
     for (let i = 1; i < points.length; i++) {
       const [a, b] = points[i - 1],
         [x, z] = points[i],
-        n = Math.ceil(Math.hypot(x - a, z - b) / 1.35);
+        n = Math.ceil(Math.hypot(x - a, z - b) / 2);
       for (let k = 0; k < n; k++)
         samples.push([a + ((x - a) * k) / n, b + ((z - b) * k) / n]);
     }
@@ -338,7 +338,7 @@ export function paths() {
       }
       const bag = bags[cur],
         base = bag.pos.length / 3;
-      for (const f of [-1, -0.82, 0, 0.82, 1]) {
+      for (const f of [-1, 0, 1]) {
         const X = x + dx * w * f,
           Z = z + dz * w * f;
         bag.pos.push(X, H(X, Z) + 0.065 + offset, Z);
@@ -348,7 +348,7 @@ export function paths() {
         bag.col.push(tmp.r, tmp.g, tmp.b);
       }
       if (last !== null)
-        for (let k = 0; k < 4; k++)
+        for (let k = 0; k < 2; k++)
           bag.idx.push(
             last + k,
             base + k,
@@ -359,7 +359,7 @@ export function paths() {
           );
       last = base;
       prev = samples[i];
-      if (offset === 0 && i % 5 === 2) {
+      if (offset === 0 && i % 7 === 2) {
         const side = Math.sin(i * 7.2 + x * 0.91) * 0.76,
           X = x + side * w * dx,
           Z = z + side * w * dz;
@@ -465,9 +465,20 @@ export function ocean() {
         for (let x = i; x <= i + 4; x++)
           hi = Math.max(hi, HEIGHTS[z * row + x]);
       const idx = sea[bucket(i, j)];
-      // A espuma vive onde a profundidade fica entre ~0,3 e 0,9 m; abaixo
+      // O mar profundo é coplanaar: blocos 8×8 sem perda visual. A faixa de
+      // gradiente (4×4) e a espuma (grade fina) conservam a resolução.
+      if (hi < -4) {
+        const a = j * row + i,
+          e = Math.min(i + 8, GRID),
+          f = Math.min(j + 8, GRID),
+          k = f * row + e;
+        idx.push(a, k, a + (e - i), a + (e - i), k, k - (e - i));
+        i = Math.min(i + 8, GRID) - 1;
+        continue;
+      }
+      // A espuma vive onde a profundidade fica entre ~0,3 e 0,5 m; abaixo
       // disso a cor já é gradiente — blocos podem ser mesclados.
-      if (hi < -1.15) {
+      if (hi < -0.35) {
         const a = j * row + i;
         idx.push(a, a + 4 * row, a + 4, a + 4, a + 4 * row, a + 4 * row + 4);
         continue;

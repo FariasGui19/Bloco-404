@@ -32,19 +32,19 @@ import {
 
 const ART = new URL("../assets/sprites/terra-de-ooo/", import.meta.url);
 
-test("continente 2,25× maior, ainda ~1,15:1, com domínio e mar ao redor", () => {
-  assert.equal(PLAN, 2.25);
+test("continente 3× maior, ainda ~1,15:1, com domínio e mar ao redor", () => {
+  assert.equal(PLAN, 3);
   const span = (k) =>
     Math.max(...SHORE.map((p) => p[k])) - Math.min(...SHORE.map((p) => p[k]));
-  assert(span(0) > 660 && span(1) > 570, `${span(0)} × ${span(1)}`);
+  assert(span(0) > 860 && span(1) > 740, `${span(0)} × ${span(1)}`);
   assert(Math.abs(span(0) / span(1) - 1.15) < 0.02);
   assert(OOO_SPACE.extent > Math.max(...SHORE.flat().map(Math.abs)) + 30);
   // Cordilheira gelada domina o norte; vulcões continuam acima do pântano.
   const gelo = POIS.find((p) => p.id === "ooo.gelo");
   assert(gelo.y > 45, `colo do gelo a ${gelo.y}`);
   let peak = 0;
-  for (let x = -180; x <= 180; x += 4)
-    for (let z = -300; z <= -180; z += 4) peak = Math.max(peak, H(x, z));
+  for (let x = -240; x <= 240; x += 4)
+    for (let z = -400; z <= -240; z += 4) peak = Math.max(peak, H(x, z));
   assert(peak > 55 && peak < CLOUD.y + 20, `pico ${peak}`);
   for (const [x, z, , h] of VOLCANOES) assert(H(x, z) > h * 0.5);
 });
@@ -94,8 +94,8 @@ test("ilhas de alto-mar: Templo e Vapor emergem, têm nome e marco construído",
     );
   }
   // Os reinos ganharam massa construída, não só mais terreno.
-  assert(model.solids.length > 700);
-  assert(model.pieces.length > 20000 && model.pieces.length < 45000);
+  assert(model.solids.length > 1200);
+  assert(model.pieces.length > 20000 && model.pieces.length < 60000);
 });
 
 test("atlas de vida: uma folha, onze espécies com quadros válidos e orçamento", () => {
@@ -118,12 +118,17 @@ test("atlas de vida: uma folha, onze espécies com quadros válidos e orçamento
       name,
     );
   }
-  // 4 imagens herdadas + 1 atlas novo; nada solto na pasta.
+  // 4 imagens herdadas + atlas + 6 folhas do fort e das Gramadas.
   assert.deepEqual(readdirSync(ART).sort(), [
     "carta-de-chegada.jpg",
     "casca-da-casa.png",
     "flores-da-trilha.png",
+    "folhagem-da-copa.png",
+    "fumaca-da-chamine.png",
     "grama-de-ooo.png",
+    "lirios-da-poca.png",
+    "pranchas-do-fort.png",
+    "telhado-do-fort.png",
     "vida-de-ooo.png",
   ]);
 });

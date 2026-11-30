@@ -118,21 +118,24 @@ function templates() {
         [0.62, 0.28],
         [0.42, 0.42],
         [0.26, 0.5],
+        [0.02, 0.5],
       ].map(([r, y]) => new T.Vector2(r, y)),
-      12,
+      10,
     ),
     canopy: new T.LatheGeometry(
       [
         [0.0, 0.5],
-        [0.3, 0.46],
-        [0.55, 0.36],
-        [0.72, 0.2],
-        [0.8, 0.04],
-        [0.78, -0.1],
-        [0.68, -0.2],
-        [0.5, -0.27],
+        [0.34, 0.45],
+        [0.6, 0.33],
+        [0.75, 0.16],
+        [0.8, 0.02],
+        [0.74, -0.1],
+        [0.62, -0.18],
+        [0.44, -0.24],
+        [0.12, -0.28],
+        [0.02, -0.29],
       ].map(([r, y]) => new T.Vector2(r, y)),
-      12,
+      10,
     ),
     rock: new T.DodecahedronGeometry(0.56),
     hull: new T.CylinderGeometry(0.5, 0.3, 1, 6),
@@ -266,7 +269,8 @@ export function scenery(scene, chunks, model) {
   };
   const buckets = Array.from({ length: 9 }, () => []),
     trunk = [],
-    horizon = [];
+    horizon = [],
+    clumps = [];
   for (const k of Object.keys(woods)) woods[k].pieces = [];
   const band = (n, cuts) =>
     n < cuts[1] * CELL - HALF ? 0 : n < cuts[2] * CELL - HALF ? 1 : 2;
@@ -288,6 +292,10 @@ export function scenery(scene, chunks, model) {
   }
   for (const p of model.distant) grove(p).far.push(p);
   for (const p of model.pieces) {
+    if (p.kind === "clump") {
+      clumps.push(p);
+      continue;
+    }
     if (p.tree) {
       grove(p).near.push(p);
       continue;
@@ -468,6 +476,24 @@ export function scenery(scene, chunks, model) {
   scene.add(
     new T.Mesh(crossed(reeds), cutMat("lirios-da-poca.png", "#5d7a35")),
   );
+  // Moitas-recorte da copa: borda orgânica com lóbulos caídos (folha 2×2),
+  // uma chamada de desenho, sem ordenação alpha (alphaTest recorta firme).
+  scene.add(
+    new T.Mesh(
+      crossed(
+        clumps.map((p, i) => [
+          p.x,
+          p.y,
+          p.z,
+          p.w,
+          p.h,
+          p.ry ?? 0,
+          [(i % 2) * 0.5, i % 4 > 1 ? 0 : 0.5, 0.5, 0.5],
+        ]),
+      ),
+      cutMat("moitas-da-copa.png", "#6f9f43"),
+    ),
+  );
   const proxies = [],
     pg = {
       box: new T.BoxGeometry(),
@@ -493,11 +519,11 @@ export function scenery(scene, chunks, model) {
         const b = mesh.geometry.boundingSphere;
         mesh.visible =
           b.center.distanceToSquared(p) <
-          (b.radius + (mesh.visible ? 25 : 22)) ** 2;
+          (b.radius + (mesh.visible ? 23 : 20)) ** 2;
       }
       for (const g of lod) {
         const d = (p.x - g.x) ** 2 + (p.z - g.z) ** 2 + (p.y - g.y) ** 2;
-        g.near.visible = d < (g.near.visible ? 37 : 33) ** 2;
+        g.near.visible = d < (g.near.visible ? 35 : 31) ** 2;
         // Silhuetas distantes até 240 m; além disso a névoa já encobre o bosque.
         g.far.visible = !g.near.visible && d < 240 ** 2;
       }

@@ -1,8 +1,9 @@
 import * as T from "../../../vendor/three.module.js";
 import { groundAt } from "./space.js";
 import { terrainHeight } from "./geography.js";
-// Acessos externos sinalizados: folhas de porta que se abrem quando o
-// operador chega perto e faróis losango que flutuam sobre cada entrada.
+// Acessos externos sinalizados: folhas de porta que se abrem para FORA do
+// vão quando o operador chega perto e faróis luminosos esféricos (nada de
+// losangos soltos) que pairam baixos sobre cada entrada.
 // Tudo em duas malhas instanciadas (2 draw calls para o mundo inteiro).
 const NEAR = 2.8,
   OPEN = 5,
@@ -21,7 +22,7 @@ export function createDoors(scene, entrances) {
   const color = new T.Color();
   doors.forEach((e, i) => leaves.setColorAt(i, color.set(e.door.color)));
   const beacons = new T.InstancedMesh(
-    new T.OctahedronGeometry(0.55, 0),
+    new T.SphereGeometry(0.42, 10, 8),
     new T.MeshBasicMaterial({ color: "#ffffff", fog: true }),
     Math.max(1, entrances.length),
   );
@@ -37,11 +38,11 @@ export function createDoors(scene, entrances) {
     up = new T.Vector3(0, 1, 0),
     v = new T.Vector3(),
     s = new T.Vector3();
-  const top = (e) => (e.door ? e.door.y + e.door.h + 1.5 : e.y + 3.6);
+  const top = (e) => (e.door ? e.door.y + e.door.h + 1.0 : e.y + 2.8);
   function place(reduced, time, c) {
     doors.forEach((e, i) => {
       const d = e.door,
-        a = (open[i] * Math.PI) / 2.1,
+        a = -(open[i] * Math.PI) / 2.1,
         tx = Math.cos(d.yaw),
         tz = -Math.sin(d.yaw),
         hx = d.x - (tx * d.w) / 2,
@@ -61,9 +62,9 @@ export function createDoors(scene, entrances) {
     entrances.forEach((e, i) => {
       const dist = c ? Math.hypot(c.x - e.x, c.z - e.z) : Infinity,
         near = dist < SEEN,
-        bob = reduced ? 0 : Math.sin(time * 2 + i) * 0.22,
+        bob = reduced ? 0 : Math.sin(time * 1.6 + i) * 0.16,
         k = near ? 1 + 0.5 * (1 - Math.min(1, dist / SEEN)) : 0.75;
-      q.setFromAxisAngle(up, reduced ? 0 : time * 1.4 + i);
+      q.setFromAxisAngle(up, reduced ? 0 : time * 0.9 + i);
       v.set(e.x, top(e) + bob, e.z);
       s.set(k, k * 1.25, k);
       beacons.setMatrixAt(i, m.compose(v, q, s));

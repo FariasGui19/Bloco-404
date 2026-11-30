@@ -118,7 +118,7 @@ test("atlas de vida: uma folha, onze espécies com quadros válidos e orçamento
       name,
     );
   }
-  // 4 imagens herdadas + atlas + 6 folhas do fort e das Gramadas.
+  // 4 imagens herdadas + atlas + 7 folhas do fort e das Gramadas.
   assert.deepEqual(readdirSync(ART).sort(), [
     "carta-de-chegada.jpg",
     "casca-da-casa.png",
@@ -127,6 +127,7 @@ test("atlas de vida: uma folha, onze espécies com quadros válidos e orçamento
     "fumaca-da-chamine.png",
     "grama-de-ooo.png",
     "lirios-da-poca.png",
+    "moitas-da-copa.png",
     "pranchas-do-fort.png",
     "telhado-do-fort.png",
     "vida-de-ooo.png",

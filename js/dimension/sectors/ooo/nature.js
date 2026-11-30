@@ -16,7 +16,7 @@ import {
 // A dispersão foi autorada para PLAN 1,5. Contagens crescem com a área^1,2:
 // mantém os matos densos no mundo maior sem estourar o orçamento de triângulos
 // (a câmera enxerga um raio fixo em metros, não o mapa inteiro).
-const AREA = (PLAN / 1.5) ** 1.2,
+const AREA = (PLAN / 1.5) ** 1.16,
   many = (n) => Math.round(n * AREA),
   [HOUSE_X, HOUSE_Z] = P(-8, -1),
   [CANDY_X, CANDY_Z] = P(22, -54),

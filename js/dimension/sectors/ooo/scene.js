@@ -74,7 +74,7 @@ export function createOooScene() {
   smokeMat.map.magFilter = T.NearestFilter;
   const smoke = new T.Sprite(smokeMat);
   smoke.scale.set(3.4, 3.4, 1);
-  smoke.position.set(fx + 4.1, terrainHeight(fx, fz) + 36.4, fz);
+  smoke.position.set(fx + 4.1, terrainHeight(fx, fz) + 35.9, fz - 0.9);
   smoke.renderOrder = 5;
   scene.add(smoke);
   const smokeBaseY = smoke.position.y;

@@ -319,54 +319,57 @@ export function makeModel() {
   // margem da poça, torre-mirante a sudeste e duas pontes pênseis. Tudo
   // encaixado: nenhum volume nasce solto.
   function treehouseCore(x, y, z) {
-    shadow(x, z, 24, 20);
-    // Tronco torneado: UM perfil sinuoso (largura oscila, afina para o alto),
-    // levemente inclinado — nada de cilindros empilhados.
+    shadow(x, z, 22, 19);
+    // Tronco torneado: perfil sinuoso que afina para o alto, escalado para
+    // ~15 m na base — porta, janelas e escada ficam NA casca (a casca passa
+    // a ~5,9 m do eixo nas janelas e ~6,7 m na soleira) e o colisor
+    // acompanha o visual: nada de atravessar a árvore.
     const tcx = x + 1.1,
-      tcz = z + 0.9,
-      topY = y + 31;
-    add("trunk", tcx, y + 15.5, tcz, 13, 31, 12, "#fff2cd", 0, 0, 0.035);
-    body(tcx, y - 0.6, tcz, 9.6, 31.6, 8.9, "ellipse");
-    // Janelas do tronco na face sul, seguindo a flauta do perfil.
-    windowPane(tcx - 2.4, y + 6.4, tcz + 4.6, 1.0, 1.3);
-    windowPane(tcx + 2.6, y + 10.8, tcz + 4.2, 1.0, 1.3);
-    windowPane(tcx + 0.4, y + 16.6, tcz + 3.7, 0.9, 1.2);
+      tcz = z + 0.9;
+    add("trunk", tcx, y + 15.5, tcz, 10.6, 31, 9.8, "#fff2cd", 0, 0, 0.035);
+    body(tcx, y - 0.6, tcz, 12.0, 32, 11.2, "ellipse");
+    // Janelas na face sul, seguindo a flauta do perfil.
+    windowPane(tcx - 2.4, y + 6.4, tcz + 5.75, 1.0, 1.3);
+    windowPane(tcx + 2.6, y + 10.8, tcz + 5.85, 1.0, 1.3);
+    windowPane(tcx + 0.4, y + 16.6, tcz + 5.8, 0.9, 1.2);
     // Colarinho: caudas curtas de casca na base ligam o tronco às raízes.
     for (let i = 0; i < 4; i++) {
       const a = (i * tau) / 4 + 0.45;
       pole(
-        [tcx + Math.cos(a) * 2.4, y + 3.8, tcz + Math.sin(a) * 2.4],
-        [tcx + Math.cos(a) * 4.8, y + 0.8, tcz + Math.sin(a) * 4.8],
+        [tcx + Math.cos(a) * 5.0, y + 3.8, tcz + Math.sin(a) * 5.0],
+        [tcx + Math.cos(a) * 7.8, y + 0.8, tcz + Math.sin(a) * 7.8],
         3.2,
         "#96673e",
         "bark",
       );
     }
-    // Raízes-butress: dois segmentos grossos e achatados que mergulham no
-    // monte e terminam sob um morrinho gramado — abraçam o solo, sem palitos.
+    // Raízes-butress: dois segmentos grossos que mergulham no gramado —
+    // emergem da casca a ~6,5 m do eixo e somem NO chão a 13,8 m.
     for (let i = 0; i < 8; i++) {
       const a = (i * tau) / 8 + 0.18;
       if (Math.abs(a - pi / 2) < 0.5) continue; // sul fica para a escada
       const ux = Math.cos(a),
-        uz = Math.sin(a);
+        uz = Math.sin(a),
+        ex = tcx + ux * 13.8,
+        ez = tcz + uz * 13.8;
       pole(
-        [tcx + ux * 2.6, y + 3.4, tcz + uz * 2.6],
-        [tcx + ux * 7.4, y + 1.6, tcz + uz * 7.4],
-        3.0,
+        [tcx + ux * 5.4, y + 3.4, tcz + uz * 5.4],
+        [tcx + ux * 9.8, y + 1.6, tcz + uz * 9.8],
+        3.1,
         "#a06c40",
         "bark",
       );
       pole(
-        [tcx + ux * 7.4, y + 1.6, tcz + uz * 7.4],
-        [tcx + ux * 12.2, y + 0.35, tcz + uz * 12.2],
-        1.9,
+        [tcx + ux * 9.8, y + 1.6, tcz + uz * 9.8],
+        [ex, H(ex, ez) - 1.0, ez],
+        2.0,
         "#96673e",
         "bark",
       );
     }
-    // Escada frontal integrada: degraus de tábua entre duas longarunas de
-    // casca, subindo até a soleira da porta do tronco.
-    const sill = y + 1.5;
+    // Escada frontal: 11 degraus entre duas longarunas de casca, da clareira
+    // até a soleira da porta do tronco.
+    const sill = y + 1.65; // = topo do último degrau: soleira contínua
     for (let i = 0; i < 11; i++) {
       const Z = z + 12.2 - i * 0.5,
         top = y + 0.15 * (i + 1);
@@ -390,18 +393,49 @@ export function makeModel() {
       );
     }
     for (const sx of [x - 0.15, x + 2.55])
-      pole([sx, y + 0.4, z + 12.6], [sx, y + 1.95, z + 6.9], 0.15, "#8a6238");
-    // Copa em bulbo: domo principal com borda caída (geometria torneada) +
-    // dois domos laterais sobrepostos — massa contínua, sem bolas soltas.
-    add("canopy", tcx, y + 24.4, tcz, 30, 15, 27, "#5f9b3c", 0, 0, -0.05);
+      pole([sx, y + 0.4, z + 12.6], [sx, y + 1.95, z + 6.4], 0.15, "#8a6238");
+    // Braços grossos saem do tronco alto e mergulham nos domos; moitas de
+    // folha cobrem o vão visível para não ler como tora atravessada.
+    const arms = [
+      [
+        [tcx - 4.4, y + 13.8, tcz + 0.2],
+        [tcx - 10.9, y + 17.7, tcz + 1.2],
+        2.2,
+      ],
+      [
+        [tcx + 4.4, y + 14.4, tcz + 1.5],
+        [tcx + 10.8, y + 18.3, tcz + 2.3],
+        2.1,
+      ],
+      [[tcx - 2.6, y + 12.8, tcz - 3.4], [tcx - 5.6, y + 16.5, tcz - 7.6], 1.8],
+      [[tcx + 2.8, y + 13.2, tcz - 3.2], [tcx + 6.2, y + 16.7, tcz - 7.4], 1.8],
+    ];
+    for (const [a, b, r] of arms) {
+      pole(a, b, r, "#d29b65", "bark");
+      // uma bola de folha por braço basta: as moitas-recorte cobrem o resto
+      add(
+        "leaf",
+        (a[0] + b[0]) / 2,
+        (a[1] + b[1]) / 2 + 0.9,
+        (a[2] + b[2]) / 2,
+        3.2 + r * 0.5,
+        2.2,
+        3.0 + r * 0.4,
+        "#5f9b3c",
+      );
+    }
+    // Copa em bulbo: domo principal + três lobos fundidos, ~2,3× a largura
+    // do tronco como na cartela; perfis fechados em cima e embaixo — o céu
+    // não vaza nem por baixo (sem cumbuca oca).
+    add("canopy", tcx, y + 24.0, tcz, 22, 14, 19, "#5f9b3c", 0, 0, -0.05);
     add(
       "canopy",
-      x - 10.9,
-      y + 20.1,
-      z + 2.3,
-      18,
-      11,
-      16,
+      tcx - 11.7,
+      y + 20.6,
+      tcz + 0.6,
+      13,
+      9.5,
+      12,
       "#5f9b3c",
       0,
       0.22,
@@ -409,86 +443,103 @@ export function makeModel() {
     );
     add(
       "canopy",
-      x + 13.0,
-      y + 20.9,
-      z + 3.6,
-      16.5,
-      10.5,
-      15,
+      tcx + 11.6,
+      y + 22.4,
+      tcz + 1.9,
+      12.5,
+      9,
+      11.5,
       "#578f36",
       0,
       -0.18,
       -0.08,
     );
-    // Braços grossos saem do tronco alto e mergulham nos domos laterais.
-    pole(
-      [tcx, y + 13.6, tcz],
-      [x - 10.6, y + 17.6, z + 1.4],
-      2.1,
-      "#d29b65",
-      "bark",
+    add(
+      "canopy",
+      tcx + 1.4,
+      y + 21.6,
+      tcz - 8.8,
+      11,
+      8.5,
+      10.5,
+      "#549336",
+      0,
+      0.1,
+      0.12,
     );
-    pole(
-      [tcx, y + 14.2, tcz],
-      [x + 12.6, y + 18.4, z + 3.0],
-      2.0,
-      "#d29b65",
-      "bark",
-    );
-    pole(
-      [tcx, y + 12.4, tcz],
-      [x - 5.2, y + 16.2, z - 8.2],
-      1.7,
-      "#d29b65",
-      "bark",
-    );
-    pole(
-      [tcx, y + 12.8, tcz],
-      [x + 7.6, y + 16.8, z - 7.6],
-      1.7,
-      "#d29b65",
-      "bark",
-    );
-    // Moitas de borda: cachos de folha overlapando a beira caída dos domos
-    // (comprimento variado — folhagem, não cortina).
-    const clump = (cx, cy, cz, w) =>
-      add("leaf", cx, cy, cz, w, w * 0.8, w * 0.9, "#5f9b3c");
-    for (let i = 0; i < 7; i++) {
-      const a = (i * tau) / 7 + 0.14,
-        r = 1 - (i % 3) * 0.08;
+    // Borda orgânica: moitas-recorte (planos com alfa) pingando do lábio dos
+    // domos + bolas de folha intercaladas completam o volume cheio.
+    const clump = (cx, cy, cz, w, h, ry) =>
+      add("clump", cx, cy, cz, w, h, 0.2, "#ffffff", 0, ry, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * tau) / 8 + 0.18,
+        r = 14.2 + (i % 3) * 0.9;
       clump(
-        tcx + Math.cos(a) * 12.6 * r,
-        y + 19.2 - (i % 3) * 0.75,
-        tcz + Math.sin(a) * 11.2 * r,
-        3.6 + (i % 2) * 0.9,
+        tcx + Math.cos(a) * r,
+        y + 21.8 - (i % 3) * 0.75,
+        tcz + Math.sin(a) * r * 0.86,
+        3.4 + (i % 2) * 0.8,
+        2.7 + (i % 3) * 0.5,
+        a,
       );
-      if (i % 4 === 0)
-        clump(
-          tcx + Math.cos(a + 0.26) * 11.4,
-          y + 17.6 - (i % 4) * 0.6,
-          tcz + Math.sin(a + 0.26) * 10.2,
-          2.6,
+      if (i % 4 === 1)
+        add(
+          "leaf",
+          tcx + Math.cos(a + 0.35) * 13.2,
+          y + 23.4,
+          tcz + Math.sin(a + 0.35) * 13.2 * 0.86,
+          3.6,
+          2.8,
+          3.4,
+          "#69a944",
         );
     }
-    for (let i = 0; i < 3; i++) {
-      const a = (i * tau) / 3 + 0.5;
+    for (let i = 0; i < 5; i++) {
+      const a = (i * tau) / 5 + 0.51;
       clump(
-        x - 11.8 + Math.cos(a) * 7.0,
-        y + 14.6 - (i % 2) * 0.7,
-        z + 1.8 + Math.sin(a) * 6.2,
+        tcx + Math.cos(a) * 11.4,
+        y + 20.1,
+        tcz + Math.sin(a) * 11.4 * 0.86,
         3.0,
-      );
-      clump(
-        x + 13.6 + Math.cos(a + 0.3) * 6.6,
-        y + 15.2 - (i % 2) * 0.7,
-        z + 3.4 + Math.sin(a + 0.3) * 5.8,
-        2.8,
+        2.3,
+        a,
       );
     }
-    // Topo do bulbo: gorro + chaminé curva com fogacho + bandeira.
-    add("leaf", tcx + 0.5, y + 29.3, tcz - 0.3, 13.0, 9.0, 12.0, "#69a944");
-    add("leaf", tcx + 1.0, y + 33.2, tcz - 0.6, 7.0, 5.0, 6.4, "#72b24b");
-    const cyy = y + 35.8;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * tau) / 4 + 0.5;
+      clump(
+        tcx - 11.7 + Math.cos(a) * 7.4,
+        y + 17.9 - (i % 2) * 0.5,
+        tcz + 0.6 + Math.sin(a) * 7.4 * 0.83,
+        2.8,
+        2.2,
+        a,
+      );
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = (i * tau) / 3 + 0.3;
+      clump(
+        tcx + 11.6 + Math.cos(a) * 6.9,
+        y + 18.6,
+        tcz + 1.9 + Math.sin(a) * 6.9 * 0.83,
+        2.6,
+        2.0,
+        a,
+      );
+      const b = (i * tau) / 3 + 0.85;
+      clump(
+        tcx + 1.4 + Math.cos(b) * 6.3,
+        y + 19.0,
+        tcz - 8.8 + Math.sin(b) * 6.3 * 0.83,
+        2.5,
+        1.9,
+        b,
+      );
+    }
+    // Coroa e gorro fecham o alto; chaminé curva emerge de dentro da coroa.
+    add("leaf", tcx + 0.3, y + 30.2, tcz - 0.3, 9.6, 6.2, 8.8, "#69a944");
+    add("leaf", tcx + 1.0, y + 32.0, tcz - 0.6, 5.0, 3.4, 4.6, "#72b24b");
+    const cyy = y + 34.8;
     pole(
       [tcx + 1.6, cyy - 2.6, tcz - 1.4],
       [tcx + 3.0, cyy - 0.6, tcz - 0.9],
@@ -498,9 +549,10 @@ export function makeModel() {
     );
     cyl(tcx + 3.0, cyy, tcz - 0.9, 0.95, 0.4, 0.95, "#4a3a35");
     ball(tcx + 3.15, cyy + 0.55, tcz - 0.85, 0.34, 0.3, 0.34, "#ffd36e");
-    pennant(tcx - 2.4, y + 37.2, tcz + 0.6, 3.0, "#f28c42");
-    // Varanda leste embutida no tronco: piso, postes verticais + viga, toldo.
-    const deckY = y + 8.85,
+    pennant(tcx - 1.8, y + 35.6, tcz + 0.4, 2.4, "#f28c42");
+    // Varanda leste embutida no tronco: piso, postes verticais + viga, toldo
+    // (a copa passa por cima do toldo — folhagem sobre o canto é natural).
+    const deckY = y + 14.2,
       yaw = -0.1,
       c0 = Math.cos(yaw),
       s0 = Math.sin(yaw),
@@ -544,7 +596,6 @@ export function makeModel() {
       0.15,
       "#a8764a",
     );
-    // Postes verticais do toldo + viga horizontal (sem mãos francesas soltas).
     for (const t of [0.06, 0.94])
       pole(
         [
@@ -593,35 +644,36 @@ export function makeModel() {
     hut(x - 10.4, y + 14.56, z - 1.6, 2.5, 2.1, 2.3, "#edc68a", "#c5653f");
     for (let i = 0; i < 3; i++)
       cyl(x - 11.5 + i * 1.05, y + 15.3, z - 0.05, 0.11, 0.8, 0.11, "#8a6238");
-    // Cabana de base (oficina) na margem sudoeste da poça, virada para o
-    // caminho de pedras; alicerce de pedra absorve a queda do relevo.
-    const wy0 = Math.max(
-      H(x - 16, z + 2.6),
-      H(x - 18.6, z + 2.6),
-      H(x - 13.4, z + 2.6),
-      H(x - 16, z + 4.7),
-      H(x - 16, z + 0.5),
-    );
-    const wy = wy0 + 0.15;
-    body(x - 16, wy - 1.55, z + 2.6, 5.9, 3.2, 4.9);
-    hut(x - 16, wy - 0.02, z + 2.6, 5.2, 3.3, 4.2, "#dfb077", "#b25f4e");
-    add("plank", x - 13.3, wy + 0.4, z + 2.6, 1.5, 0.24, 2.0, "#d3a76e");
-    // Dois degraus de pedra descem da porta até o gramado.
-    body(x - 13.0, wy - 0.78, z + 2.6, 1.5, 0.5, 1.7);
-    body(x - 12.7, wy - 1.28, z + 2.6, 1.5, 0.5, 1.7);
-    // Torre-mirante a sudeste, com ponte pênsil vinda da varanda.
+    // Cabana de base (oficina) na margem sudoeste da poça, com alicerce;
+    // `wy` fica no escopo da função porque a entrada da oficina o usa.
+    const wy =
+      Math.max(
+        H(x - 16, z + 2.6),
+        H(x - 18.6, z + 2.6),
+        H(x - 13.4, z + 2.6),
+        H(x - 16, z + 4.7),
+        H(x - 16, z + 0.5),
+      ) + 0.15;
+    {
+      body(x - 16, wy - 1.55, z + 2.6, 5.9, 3.2, 4.9);
+      hut(x - 16, wy - 0.02, z + 2.6, 5.2, 3.3, 4.2, "#dfb077", "#b25f4e");
+      add("plank", x - 13.3, wy + 0.4, z + 2.6, 1.5, 0.24, 2.0, "#d3a76e");
+      body(x - 13.0, wy - 0.78, z + 2.6, 1.5, 0.5, 1.7);
+      body(x - 12.7, wy - 1.28, z + 2.6, 1.5, 0.5, 1.7);
+    }
+    // Torre-mirante a sudeste: fuste mais fino, coroa proporcionada.
     const sx = x + 20.6,
       sz = z - 8.6,
       sy = H(sx, sz);
     add("trunk", sx, sy + 6.6, sz, 3.9, 13.5, 3.6, "#fff2cd");
-    body(sx, sy - 0.5, sz, 3.0, 13.9, 2.8, "ellipse");
+    body(sx, sy - 0.5, sz, 4.6, 14.3, 4.2, "ellipse");
     pole([tcx, y + 12.0, tcz], [sx, sy + 6.8, sz], 1.1, "#d29b65", "bark");
-    add("canopy", sx, sy + 11.9, sz, 10.6, 6.9, 9.8, "#5f9b3c");
+    add("canopy", sx, sy + 11.3, sz, 6.6, 5.4, 6.2, "#5f9b3c");
     add("plank", sx - 1.5, sy + 8.15, sz + 0.75, 2.9, 0.42, 2.5, "#d3a76e");
     body(sx - 1.5, sy + 7.9, sz + 0.75, 2.9, 0.44, 2.5);
     for (let i = 0; i < 3; i++)
       cyl(sx - 2.6 + i * 0.92, sy + 8.75, sz + 1.75, 0.1, 0.75, 0.1, "#8a6238");
-    pennant(sx + 0.9, sy + 14.4, sz + 0.2, 2.2, "#f28c42");
+    pennant(sx + 0.9, sy + 14.2, sz + 0.2, 2.2, "#f28c42");
     // Pontes pênseis: varanda → torre e varanda → cabana alta.
     const b0 = [deckC[0] + c0 * 4.6, deckY + 0.1, deckC[1] - s0 * 4.6 + 1.2],
       b1 = [sx - 1.9, sy + 8.35, sz + 0.8];
@@ -631,12 +683,14 @@ export function makeModel() {
       [x - 8.9, y + 14.6, z - 1.3],
       6,
     );
-    // Varal de lanternas sob a borda da copa, na frente do tronco.
+    // Varal de lanternas pendurado na barriga da copa, ao sul do tronco;
+    // cada lanterna pende de um cipoá que desce da folhagem.
     for (let i = 0; i < 6; i++) {
       const t = i / 5,
-        gx = x - 12 + t * 25,
-        gz = z + 3.2 - Math.sin(t * pi) * 1.4,
-        gy = y + 16.2 + Math.sin(t * pi) * 1.5;
+        gx = x - 10.5 + t * 22,
+        gz = z + 8.6 - Math.sin(t * pi) * 0.9,
+        gy = y + 20.6 - Math.sin(t * pi) * 0.5;
+      pole([gx, gy + 2.0, gz], [gx, gy + 0.25, gz], 0.05, "#6b454b");
       ball(
         gx,
         gy,
@@ -654,7 +708,7 @@ export function makeModel() {
       "porta",
       x + 1.2,
       sill,
-      z + 5.2,
+      z + 7.2,
       0,
       1.7,
       2.6,
@@ -734,7 +788,7 @@ export function makeModel() {
         out: 0,
         standY: deckY,
         color: "#ffe9a8",
-        lift: { x: x + 3.6, y: 0, z: z + 10.8, ground: true },
+        lift: { x: x + 3.6, y: 0, z: z + 12.6, ground: true },
         note: "de volta ao quintal",
       },
     );
@@ -903,15 +957,15 @@ export function makeModel() {
           X,
           0.12,
           dZ,
-          0.55,
+          1.34,
           0.2,
           2.0,
           i % 2 ? "#c99a63" : "#bd8f58",
         );
-        body(X, -0.12, dZ, 0.55, 0.45, 2.0);
+        body(X, -0.12, dZ, 1.34, 0.45, 2.0);
         if (i % 2 === 0)
           for (const dz of [-0.85, 0.85])
-            cyl(X, -0.4, dZ + dz, 0.11, 0.85, 0.11, "#8a6238");
+            cyl(X, -0.35, dZ + dz, 0.11, 0.9, 0.11, "#8a6238");
       }
     }
     // Canoa amarrada e caixotes: a margem do lago vira cais de casa.

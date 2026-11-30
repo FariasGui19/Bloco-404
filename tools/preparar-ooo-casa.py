@@ -20,7 +20,6 @@ PLAN = [
     ("telhado.png", "telhado-do-fort.png", 256, "tile"),
     ("pranchas.png", "pranchas-do-fort.png", 256, "tile"),
     ("folhagem.png", "folhagem-da-copa.png", 256, "tile"),
-    ("cortina.png", "cortina-da-copa.png", 256, "cut"),
     ("lirios.png", "lirios-da-poca.png", 256, "cut"),
     ("tufos.png", "flores-da-trilha.png", 256, "cut"),
     ("fumaca.png", "fumaca-da-chamine.png", 128, "cut"),

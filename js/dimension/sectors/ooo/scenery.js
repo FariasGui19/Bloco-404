@@ -105,7 +105,35 @@ function templates() {
     puff,
     // Feitio do fort: tábuas = caixa, telhas = prisma, folhas = moita baixa.
     plank: new T.BoxGeometry(),
-    leaf: new T.SphereGeometry(0.5, 6, 4),
+    leaf: new T.SphereGeometry(0.5, 5, 3),
+    // Tronco sinuoso e copa em bulbo com borda caída: perfis torneados —
+    // a silhueta vem da geometria, não de bolas empilhadas.
+    trunk: new T.LatheGeometry(
+      [
+        [0.62, -0.5],
+        [0.74, -0.4],
+        [0.56, -0.24],
+        [0.68, -0.06],
+        [0.54, 0.12],
+        [0.62, 0.28],
+        [0.42, 0.42],
+        [0.26, 0.5],
+      ].map(([r, y]) => new T.Vector2(r, y)),
+      12,
+    ),
+    canopy: new T.LatheGeometry(
+      [
+        [0.0, 0.5],
+        [0.3, 0.46],
+        [0.55, 0.36],
+        [0.72, 0.2],
+        [0.8, 0.04],
+        [0.78, -0.1],
+        [0.68, -0.2],
+        [0.5, -0.27],
+      ].map(([r, y]) => new T.Vector2(r, y)),
+      12,
+    ),
     rock: new T.DodecahedronGeometry(0.56),
     hull: new T.CylinderGeometry(0.5, 0.3, 1, 6),
     roof: prism(),
@@ -238,8 +266,7 @@ export function scenery(scene, chunks, model) {
   };
   const buckets = Array.from({ length: 9 }, () => []),
     trunk = [],
-    horizon = [],
-    curtains = [];
+    horizon = [];
   for (const k of Object.keys(woods)) woods[k].pieces = [];
   const band = (n, cuts) =>
     n < cuts[1] * CELL - HALF ? 0 : n < cuts[2] * CELL - HALF ? 1 : 2;
@@ -261,10 +288,6 @@ export function scenery(scene, chunks, model) {
   }
   for (const p of model.distant) grove(p).far.push(p);
   for (const p of model.pieces) {
-    if (p.kind === "curtain") {
-      curtains.push(p);
-      continue;
-    }
     if (p.tree) {
       grove(p).near.push(p);
       continue;
@@ -275,11 +298,13 @@ export function scenery(scene, chunks, model) {
       grassland.get(k).push(p);
       continue;
     }
-    (p.kind in woods
-      ? woods[p.kind].pieces
-      : Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF
-        ? horizon
-        : buckets[band(p.z, CUT_Z) * 3 + band(p.x, CUT_X)]
+    (p.kind in woods || p.kind === "trunk"
+      ? woods[p.kind === "trunk" ? "bark" : p.kind].pieces
+      : p.kind === "canopy"
+        ? woods.leaf.pieces
+        : Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF
+          ? horizon
+          : buckets[band(p.z, CUT_Z) * 3 + band(p.x, CUT_X)]
     ).push(p);
   }
   buckets.forEach((list, i) => {
@@ -290,43 +315,6 @@ export function scenery(scene, chunks, model) {
   for (const [kind, mat] of Object.entries(woods))
     if (mat.pieces.length)
       scene.add(new T.Mesh(bake(mat.pieces, shapes, true), mat));
-  // Cortinas de folhas da copa: quads verticais com uv da folha própria.
-  if (curtains.length) {
-    const cpos = [],
-      cuv = [],
-      cidx = [];
-    for (const p of curtains) {
-      const base = cpos.length / 3,
-        [u0, v0, uc, vc] = p.uv;
-      for (let k = 0; k < 4; k++) {
-        cpos.push(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]);
-        cuv.push(k === 0 || k === 3 ? u0 : u0 + uc, k < 2 ? v0 + vc : v0);
-      }
-      cidx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-    const cg = new T.BufferGeometry();
-    cg.setAttribute("position", new T.Float32BufferAttribute(cpos, 3));
-    cg.setAttribute("uv", new T.Float32BufferAttribute(cuv, 2));
-    cg.setIndex(cidx);
-    cg.computeVertexNormals();
-    const cm = new T.MeshLambertMaterial({
-      alphaTest: 0.5,
-      side: T.DoubleSide,
-    });
-    cm.map = ldr.load(
-      asset("cortina-da-copa.png"),
-      undefined,
-      undefined,
-      () => {
-        cm.map = null;
-        cm.color.set("#5f9b3c");
-        cm.needsUpdate = true;
-      },
-    );
-    cm.map.colorSpace = T.SRGBColorSpace;
-    cm.map.magFilter = T.NearestFilter;
-    scene.add(new T.Mesh(cg, cm));
-  }
   const sky = new T.Mesh(bake(horizon, shapes, false), base);
   scene.add(sky);
   for (const parts of grassland.values()) {

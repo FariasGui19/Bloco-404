@@ -5,7 +5,7 @@ export const model = makeModel();
 const landmarks = model.pieces.length;
 populate(model);
 for (const p of model.pieces.slice(landmarks)) {
-  p.detail = !p.tree && Math.max(p.w, p.h, p.d) < 3.6;
+  p.detail = !p.tree && p.kind !== "curtain" && Math.max(p.w, p.h, p.d) < 3.6;
 }
 // Broad phase estático. As quinas de muros oblíquos não tapam as portas;
 // a cota máxima distingue o solo sob a nuvem do terraço por cima dela.

@@ -238,7 +238,8 @@ export function scenery(scene, chunks, model) {
   };
   const buckets = Array.from({ length: 9 }, () => []),
     trunk = [],
-    horizon = [];
+    horizon = [],
+    curtains = [];
   for (const k of Object.keys(woods)) woods[k].pieces = [];
   const band = (n, cuts) =>
     n < cuts[1] * CELL - HALF ? 0 : n < cuts[2] * CELL - HALF ? 1 : 2;
@@ -260,6 +261,10 @@ export function scenery(scene, chunks, model) {
   }
   for (const p of model.distant) grove(p).far.push(p);
   for (const p of model.pieces) {
+    if (p.kind === "curtain") {
+      curtains.push(p);
+      continue;
+    }
     if (p.tree) {
       grove(p).near.push(p);
       continue;
@@ -285,6 +290,43 @@ export function scenery(scene, chunks, model) {
   for (const [kind, mat] of Object.entries(woods))
     if (mat.pieces.length)
       scene.add(new T.Mesh(bake(mat.pieces, shapes, true), mat));
+  // Cortinas de folhas da copa: quads verticais com uv da folha própria.
+  if (curtains.length) {
+    const cpos = [],
+      cuv = [],
+      cidx = [];
+    for (const p of curtains) {
+      const base = cpos.length / 3,
+        [u0, v0, uc, vc] = p.uv;
+      for (let k = 0; k < 4; k++) {
+        cpos.push(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]);
+        cuv.push(k === 0 || k === 3 ? u0 : u0 + uc, k < 2 ? v0 + vc : v0);
+      }
+      cidx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    const cg = new T.BufferGeometry();
+    cg.setAttribute("position", new T.Float32BufferAttribute(cpos, 3));
+    cg.setAttribute("uv", new T.Float32BufferAttribute(cuv, 2));
+    cg.setIndex(cidx);
+    cg.computeVertexNormals();
+    const cm = new T.MeshLambertMaterial({
+      alphaTest: 0.5,
+      side: T.DoubleSide,
+    });
+    cm.map = ldr.load(
+      asset("cortina-da-copa.png"),
+      undefined,
+      undefined,
+      () => {
+        cm.map = null;
+        cm.color.set("#5f9b3c");
+        cm.needsUpdate = true;
+      },
+    );
+    cm.map.colorSpace = T.SRGBColorSpace;
+    cm.map.magFilter = T.NearestFilter;
+    scene.add(new T.Mesh(cg, cm));
+  }
   const sky = new T.Mesh(bake(horizon, shapes, false), base);
   scene.add(sky);
   for (const parts of grassland.values()) {

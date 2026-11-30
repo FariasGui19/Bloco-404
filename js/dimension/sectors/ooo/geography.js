@@ -193,7 +193,8 @@ const CANYON = [
   [137, -10],
 ].map(at);
 // Poça dos lírios: espelho pequeno e raso no quintal da Casa na Árvore.
-export const POND = { x: -36, z: 7.5, rx: 11, rz: 7, depth: 2.1 };
+// Afastada da base do fort: margem gramada de 8–14 m entre a árvore e a água.
+export const POND = { x: -42, z: 9, rx: 10, rz: 6.6, depth: 2.2 };
 const BASINS = [
   [LAGOON.x, LAGOON.z, LAGOON.rx, LAGOON.rz, 8],
   [POND.x, POND.z, POND.rx, POND.rz, POND.depth],

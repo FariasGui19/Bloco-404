@@ -16,8 +16,8 @@ export const HALF = 576,
 export const CUT_X = [0, 162, 270, GRID],
   CUT_Z = [0, 168, 264, GRID];
 // Spawn defronte ao fort em GLB (gerado pelo otimizador, sobre o platô):
-// clareira a leste do pé da rampa, olhando para a porta do tronco.
-export const SPAWN = Object.freeze({ x: -11.96, z: -4.36, yaw: -1.4524 });
+// clareira a oeste do tronco, defronte à porta e à escadaria da rampa.
+export const SPAWN = Object.freeze({ x: -37.29, z: -6.75, yaw: 1.3067 });
 export const CLOUD = Object.freeze({
   x: -62 * PLAN,
   z: -27 * PLAN,
@@ -390,12 +390,20 @@ const trails = [
     "casa",
     "walk",
     [
-      [-3.9866666666666668, -1.4533333333333334],
-      [3, 25],
-      [-4, 18],
+      [-12.43, -2.25],
+      [-13.2, -1.5],
+      [-13.5, 1.5],
+      [-12.6, 4.5],
+      [-10.5, 8],
+      [-7, 10],
       [-5, 9],
-      [-1.5, 8],
-      [1, 4.5],
+      [-4, 18],
+      [-1.5, 8.5],
+      [1.5, 6],
+      [2.5, 2],
+      [2.5, -2],
+      [2.5, -7],
+      [4, -11],
       [5, -13],
       [14, -26],
       [22, -34],
@@ -639,6 +647,10 @@ export const FORT_PAD = Object.freeze({
   band: 36, // largura da transição para o relevo natural (m)
   y: 6.2, // mediana do relevo na pegada do fort (6,15) arredondada
 });
+// Lagoa do fort (espelho do export, com folga de banco): centro/raios
+// vêm do otimizador via TREEFORT_GLB… mas geography não importa o data
+// (dependência circular com landmarks). Constante espelhada do GLB.
+const LG_FT = { x: -7.31, z: 9.69, rx: 9.43, rz: 7.6 };
 export const HEIGHTS = new Float32Array(ROW * ROW);
 for (let z = 0; z < ROW; z++)
   for (let x = 0; x < ROW; x++) {
@@ -663,7 +675,15 @@ for (let z = 0; z < ROW; z++)
         (wz - LAGOON.z) / LAGOON.rz,
       ),
       k = k0 * smooth(1.0, 1.22, kl);
-    HEIGHTS[z * ROW + x] = relief(wx, wz) * (1 - k) + FORT_PAD.y * k;
+    let h = relief(wx, wz) * (1 - k) + FORT_PAD.y * k;
+    // Bacia da lagoa do fort: escava até 2,2 m abaixo do pad com bancos
+    // suaves — o GLB conforma o gramado a este terreno (o leito é a
+    // própria grama do disco) e a lâmina nativa fica a pad − 0,55 m:
+    // margem, praia e fundo de verdade, não uma mancha azul no chão.
+    const dl = Math.hypot((wx - LG_FT.x) / LG_FT.rx, (wz - LG_FT.z) / LG_FT.rz);
+    if (dl < 1.2)
+      h -= (1 - smooth(0.3, 1.08, dl)) * 2.2;
+    HEIGHTS[z * ROW + x] = h;
   }
 export function terrainHeight(x, z) {
   const u = clamp((x + HALF) / CELL, 0, GRID - 1e-7),

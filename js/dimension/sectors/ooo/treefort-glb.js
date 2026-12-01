@@ -49,9 +49,10 @@ function construirLagoa(uniformsMar) {
     wet = [],
     idx = [];
   for (let r = 0; r <= aneis; r++) {
-    // raio normalizado com borda levemente além do espelho do export
+    // raio normalizado: DISCO cheio (0 no centro) com borda além do
+    // espelho do export — um anel deixaria uma "ilha" seca no meio.
     const rn = r / aneis,
-      rr = 0.55 + 0.5 * rn; // 0.55 → 1.05 do (rx, rz)
+      rr = 0.06 + rn; // 0.06 → 1.06 do (rx, rz)
     for (let s = 0; s <= setores; s++) {
       const a = (s / setores) * Math.PI * 2;
       pos.push(LG.x + Math.cos(a) * LG.rx * rr, LG.waterY, LG.z + Math.sin(a) * LG.rz * rr);

@@ -123,7 +123,7 @@ else {
       assert.deepEqual(mark, {
         error: "",
         sector: "terra_de_ooo",
-        position: [-11.96, -4.36], // clareira a leste do fort em GLB (spawn)
+        position: [-37.29, -6.75], // clareira a oeste do tronco em GLB (spawn)
         bay: undefined,
         separates: true,
         active: false,

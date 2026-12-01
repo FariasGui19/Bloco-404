@@ -16,7 +16,10 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { NodeIO, Document, Accessor } from "./vendor/gt/core.js";
 import { MeshoptSimplifier } from "../tools/vendor/meshopt_simplifier.js";
 import * as T from "../js/vendor/three.module.js";
-import { terrainHeight } from "../js/dimension/sectors/ooo/geography.js";
+import {
+  terrainHeight,
+  FORT_PAD,
+} from "../js/dimension/sectors/ooo/geography.js";
 
 // ---- Parâmetros de fidelidade (faixas acordadas) ----
 // Altura total 45–60 m, copa 30–40 m, tronco na base 10–15 m.
@@ -41,6 +44,10 @@ const DROP_MESHES = new Set([
   "pCube237_blinn25_0",
   "pCylinder245_BLACK_0",
 ]);
+// Materiais dropados por inteiro: 8 = bridgeblinn (deck-ponte oeste a
+// ~7,5 m) — corta a vista da casa desde a clareira e a borda do lago;
+// a ponte de pedra/raiz e a rampa espiral ficam.
+const DROP_MATS = new Set([8]);
 const OUT_GLB = "assets/models/cenario-otimizado.glb";
 const OUT_DATA = "js/dimension/sectors/ooo/treefort-glb-data.js";
 const TEX_DIR = ".qa/glb-tex";
@@ -162,6 +169,7 @@ const prims = []; // {mat, tris, pos, nor, uv, idx, mat4}
       if (DROP_MESHES.has(meshes[n.mesh].name)) return;
 
       for (const p of meshes[n.mesh].primitives) {
+        if (DROP_MATS.has(p.material ?? 0)) continue;
         const P = acc(p.attributes.POSITION),
           N = acc(p.attributes.NORMAL),
           U = acc(p.attributes.TEXCOORD_0);
@@ -278,6 +286,10 @@ for (const p of prims.filter((p) => p.mat === 14 || p.mat === 2)) {
 //    SKIRT — a saia do disco vira berço de ~0,6 m sob o gramado (×SCALE
 //    viraria um pedestal de 13 m);
 //  - sob a lâmina do mar o terreno se achata a −0,35 m (a água cobre).
+// Elipse da lagoa do fort (espelho da constante LG_FT em geography.js —
+// dependência circular impediria o import): usada para abrir o lago no
+// gramado do export.
+const LG_FT = { x: -7.31, z: 9.69, rx: 9.43, rz: 7.6 };
 const SEA_FLOOR = -0.35;
 // Saia/raízes mergulham 2,2× sob o gramado: no platô do fort (FORT_PAD em
 // geography.js) a base fica uniformemente enterrada — sem fresta sob a copa
@@ -404,6 +416,16 @@ for (const p of prims) {
       d2(A, Bv) > wireLim2 || d2(Bv, C) > wireLim2 || d2(A, C) > wireLim2
     );
   };
+  // Abertura do lago: triângulos do gramado (tex11) inteiramente dentro da
+  // elipse d'água saem — o fundo da lagoa é o terreno do jogo (com a bacia
+  // escavada em geography.js), não o disco do export.
+  const dentroDagua = (vi) => {
+    const F = fin.get(vi);
+    return (
+      Math.hypot((F[0] - LG_FT.x) / (LG_FT.rx + 0.6), (F[2] - LG_FT.z) / (LG_FT.rz + 0.6)) <
+      1.28
+    );
+  };
   const used = new Map();
   const remap = new Uint32Array(p.pos.length / 3);
   let nUsed = 0;
@@ -413,6 +435,29 @@ for (const p of prims) {
       b0 = idx[t + 1],
       c0 = idx[t + 2];
       if (wire(a0, b0, c0) || !inDecl(a0) || !inDecl(b0) || !inDecl(c0)) continue;
+      // Centro do triângulo na água descarta o remanescente central do
+      // gramado (o disco do export é grosseiro; juiz por centro).
+      if (p.mat === 11) {
+        const Fa = fin.get(a0),
+          Fb = fin.get(b0),
+          Fc = fin.get(c0);
+        const cx3 = (Fa[0] + Fb[0] + Fc[0]) / 3,
+          cz3 = (Fa[2] + Fb[2] + Fc[2]) / 3;
+        const dE = Math.hypot((cx3 - LG_FT.x) / (LG_FT.rx + 0.6), (cz3 - LG_FT.z) / (LG_FT.rz + 0.6));
+        if (dE < 1.05) continue;
+      }
+      // Mancha verde plana do export DENTRO da lagoa (vc:green a ~6 m):
+      // é a "ilhota" que tapava a água — sai; folhagem aérea (y alto)
+      // permanece.
+      if (b.key === "vc:green") {
+        const Fa = fin.get(a0),
+          Fb = fin.get(b0),
+          Fc = fin.get(c0);
+        const baixo = (F) =>
+          F[1] < 8 &&
+          Math.hypot((F[0] - LG_FT.x) / (LG_FT.rx + 0.6), (F[2] - LG_FT.z) / (LG_FT.rz + 0.6)) < 1;
+        if (baixo(Fa) && baixo(Fb) && baixo(Fc)) continue;
+      }
     for (const vi of [a0, b0, c0])
       if (!used.has(vi)) {
         used.set(vi, nUsed);
@@ -677,8 +722,11 @@ export const TREEFORT_GLB = {
   rampBase: { x: ${rampBase.x.toFixed(2)}, y: ${rampBase.top.toFixed(2)}, z: ${rampBase.z.toFixed(2)} },
   rampTop: { x: ${rampTop.x.toFixed(2)}, y: ${rampTop.top.toFixed(2)}, z: ${rampTop.z.toFixed(2)} },
   spawn: { x: ${spawnPos[0].toFixed(2)}, z: ${spawnPos[1].toFixed(2)}, yaw: ${yawToFort.toFixed(4)} },
+  // Direção tronco→pé da rampa (normalizada) e yaw da porta do tronco:
+  // a escadaria de acesso e a folha da porta se alinham por estes valores.
+  away: [${away[0].toFixed(4)}, ${away[1].toFixed(4)}],
   entrances: {
-    tronco: { x: ${troncoPos[0].toFixed(2)}, y: ${gy(troncoPos[0], troncoPos[1]).toFixed(2)}, z: ${troncoPos[1].toFixed(2)} },
+    tronco: { x: ${troncoPos[0].toFixed(2)}, y: ${gy(troncoPos[0], troncoPos[1]).toFixed(2)}, z: ${troncoPos[1].toFixed(2)}, face: ${Math.atan2(away[0], away[1]).toFixed(4)} },
     cabana: { x: ${cabanaPos[0].toFixed(2)}, y: ${gy(cabanaPos[0], cabanaPos[1]).toFixed(2)}, z: ${cabanaPos[1].toFixed(2)} },
   },
   // Corpos de estruturas de chão (landmarks.js): máquina/caldeira a sudeste
@@ -708,7 +756,7 @@ export const TREEFORT_GLB = {
     z: ${((lagoon.min[1] + lagoon.max[1]) / 2).toFixed(2)},
     rx: ${((lagoon.max[0] - lagoon.min[0]) / 2 + 0.5).toFixed(2)},
     rz: ${((lagoon.max[1] - lagoon.min[1]) / 2 + 0.5).toFixed(2)},
-    waterY: ${(terrainHeight((lagoon.min[0] + lagoon.max[0]) / 2, (lagoon.min[1] + lagoon.max[1]) / 2) + LIFT + 0.05).toFixed(2)},
+    waterY: ${(FORT_PAD.y + 0.14).toFixed(2)},
   },
   meta: ${JSON.stringify(meta)},
 };

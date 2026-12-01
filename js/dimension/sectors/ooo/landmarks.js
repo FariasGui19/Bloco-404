@@ -344,17 +344,18 @@ export function makeModel() {
     // porta do tronco no chão (leste), escada com elevador até o alto da
     // rampa, mirante na copa, descida de volta ao quintal e a casinha de
     // ferramentas a oeste (o "cabana" do export).
-    // Porta ao pé do tronco, 1,3 m a leste da célula mais baixa (o degrau
-    // não pode engolir o vão da porta).
-    const t = d.entrances.tronco;
+    // Porta no pé do tronco, na face apontada por away (o pé da rampa);
+    // sem deslocamento lateral — o otimizador já crava a posição na parede.
+    const t = d.entrances.tronco,
+      aw = d.away;
     entrance(
       "casa.tronco",
       "Porta do tronco",
       "porta",
-      t.x + 1.3,
-      H(t.x + 1.3, t.z) + 0.12,
+      t.x,
+      t.y,
       t.z,
-      Math.PI / 2,
+      t.face,
       1.7,
       2.6,
       {
@@ -365,14 +366,17 @@ export function makeModel() {
         note: "a toca do tronco ainda está sendo arrumada",
       },
     );
+    // A escada fica ao lado da escadaria (≥ 2,8 m da porta — o farol não
+    // pode disputar o mesmo ponto) e o lift segue para o alto da rampa.
+    const perp = [-aw[1], aw[0]];
     entrance(
       "casa.escada",
       "Escada da rampa",
       "escada",
-      t.x + 2.9,
-      H(t.x + 2.9, t.z) + 0.12,
-      t.z,
-      Math.PI / 2,
+      t.x + aw[0] * 1.2 + perp[0] * 3,
+      H(t.x + aw[0] * 1.2 + perp[0] * 3, t.z + aw[1] * 1.2 + perp[1] * 3) + 0.12,
+      t.z + aw[1] * 1.2 + perp[1] * 3,
+      t.face,
       1.3,
       0,
       {
@@ -382,10 +386,24 @@ export function makeModel() {
         note: "subida pela rampa espiral",
       },
     );
+    // Costura do vão baixo da rampa (7,8 → 9,3, células a 3,5 m): dois
+    // degraus-ponte interpolados tornam a espiral inferior caminhável do
+    // gramado (6,3 m) até ~13,5 m; os terraços acima ficam pelo lift da
+    // escada (a rampa do diorama é multi-terraço por desenho).
+    for (const [bx, btop, bz] of [
+      [-16.2, 8.3, -3.3],
+      [-15.9, 8.8, -2.2],
+    ]) {
+      cyl(bx, btop - 0.2, bz, 0.72, 0.4, 0.72, "#b8b2a3");
+      body(bx, btop - 0.45, bz, 1.15, 0.5, 1.15);
+    }
+    // Mirante no alto da rampa: SEM folha de porta (a porta desenhada
+    // flutuava sobre a copa — o mirante é uma chegada aberta, marcada pelo
+    // farol e pela mensagem).
     entrance(
       "casa.copa",
       "Mirante da copa",
-      "porta",
+      "mirante",
       d.rampTop.x,
       d.rampTop.y,
       d.rampTop.z,
@@ -393,8 +411,6 @@ export function makeModel() {
       1.0,
       2.05,
       {
-        leaf: "#a8693f",
-        frame: "#654247",
         out: 0,
         standY: d.rampTop.y,
         color: "#ffcf62",
@@ -484,13 +500,11 @@ export function makeModel() {
     // Chegada/spawn → porta do tronco (leste); ramais ao poço e à oficina.
     walk(
       [
-        [x + 10.6, z - 1.2], // spawn (P(−11.96) relativo: x=−24+12.04)
-        [x + 11.2, z + 1.6],
-        [x + 9.6, z + 5.4],
-        [x + 5.2, z + 6.8],
-        [x + 2.2, z + 4.8],
-        [x + 1.4, z + 1.6],
-        [x - 0.6, z - 0.6],
+        // spawn oeste (P(−37.29) relativo: x=−24−13.29) → porta do tronco
+        [x - 12.6, z - 3.7],
+        [x - 10.2, z - 3.2],
+        [x - 7.8, z - 2.6],
+        [x - 6.4, z - 2.0],
       ],
       0.95,
       0.72,

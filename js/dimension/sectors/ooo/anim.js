@@ -40,6 +40,7 @@ void main() {
 
 const FS = `
 uniform sampler2D map;
+uniform float uAlpha;
 uniform vec3 mist;
 varying vec2 vUv;
 varying float vDist;
@@ -47,7 +48,7 @@ void main() {
   vec4 c = texture2D(map, vUv);
   if (c.a < 0.5) discard;
   c = mix(c, vec4(mist, 1.0), smoothstep(140.0, 500.0, vDist) * 0.89);
-  gl_FragColor = vec4(c.rgb, 1.0);
+  gl_FragColor = vec4(c.rgb, c.a * uAlpha);
 #include <colorspace_fragment>
 }`;
 
@@ -89,13 +90,17 @@ function bando(def, uniformsMar, rng) {
   geo.setAttribute("aPhase", new T.InstancedBufferAttribute(phases, 1));
   geo.setAttribute("aRate", new T.InstancedBufferAttribute(rates, 1));
   geo.instanceCount = def.n;
+  const suave = (def.alpha ?? 1) < 1;
   const mat = new T.ShaderMaterial({
     vertexShader: VS,
     fragmentShader: FS,
+    transparent: suave,
+    depthWrite: !suave,
     uniforms: {
       uTime: uniformsMar.uTime, // referência compartilhada com o oceano
       mist: uniformsMar.mist,
       map: { value: tex },
+      uAlpha: { value: def.alpha ?? 1 },
     },
   });
   const malha = new T.Mesh(geo, mat);
@@ -250,6 +255,130 @@ export function criarFauna(scene, uniformsMar) {
         return [p[0], chao(p[0], p[1]) + 0.8 + rng() * 4.5, p[1], 1.1 + rng() * 0.6];
       },
     },
+    // ---- lote 2: detalhes e vida da casa e das Gramadas ----
+    {
+      folha: "anim-grama2.png",
+      n: 90,
+      rate: 4.2,
+      place() {
+        const p = noPlato(0.12, 0.92, tronco);
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], chao(p[0], p[1]) + 1, p[1], 1.8 + rng() * 0.9];
+      },
+    },
+    {
+      folha: "anim-flores2.png",
+      n: 44,
+      rate: 3,
+      place() {
+        const p = noPlato(0.18, 0.88, (x, z) => tronco(x, z) || naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], chao(p[0], p[1]) + 0.9, p[1], 1.2 + rng() * 0.7];
+      },
+    },
+    {
+      folha: "anim-cogumelos.png",
+      n: 20,
+      rate: 1.8,
+      place() {
+        // na sombra da copa: anel em volta do tronco (fora da colisão)
+        const a = rng() * tau,
+          r = 10.5 + rng() * 6.5;
+        const x = TK.x + Math.cos(a) * r,
+          z = TK.z + Math.sin(a) * r * 0.95;
+        return [x, chao(x, z) + 0.5, z, 0.9 + rng() * 0.5];
+      },
+    },
+    {
+      folha: "anim-passaros-rampa.png",
+      n: 12,
+      rate: 1.4,
+      place() {
+        // pousados nas células-da-rampa: os corrimãos da casa
+        const k = Math.floor(rng() * (TREEFORT_GLB.rampCells.length / 3)) * 3;
+        const x = TREEFORT_GLB.rampCells[k],
+          y = TREEFORT_GLB.rampCells[k + 1],
+          z = TREEFORT_GLB.rampCells[k + 2];
+        return [x, y + 0.45, z, 1 + rng() * 0.25];
+      },
+    },
+    {
+      folha: "anim-fumaca.png",
+      n: 4,
+      rate: 1.1,
+      alpha: 0.7,
+      place(i) {
+        // chaminé REAL no chão: a chaminé da máquina/caldeira (SE)
+        const f = TREEFORT_GLB.machineBody;
+        return [f.x + 2.3, f.top + 2.6 + i * 1.15, f.z + 4.7, 1.5 + i * 0.28];
+      },
+    },
+    {
+      folha: "anim-splash.png",
+      n: 9,
+      rate: 4.5,
+      alpha: 0.85,
+      place() {
+        const a = rng() * tau,
+          r = 0.25 + rng() * 0.5;
+        return [
+          LG.x + Math.cos(a) * LG.rx * r,
+          LG.waterY + 0.08,
+          LG.z + Math.sin(a) * LG.rz * r,
+          0.55 + rng() * 0.3,
+        ];
+      },
+    },
+    {
+      folha: "anim-lirios-ondas.png",
+      n: 12,
+      rate: 1.5,
+      place() {
+        const a = rng() * tau,
+          r = 0.68 + rng() * 0.28;
+        return [
+          LG.x + Math.cos(a) * LG.rx * r,
+          LG.waterY + 0.05,
+          LG.z + Math.sin(a) * LG.rz * r,
+          1.2 + rng() * 0.5,
+        ];
+      },
+    },
+    {
+      folha: "anim-polen.png",
+      n: 40,
+      rate: 1.6,
+      alpha: 0.75,
+      place() {
+        const p = noPlato(0.1, 0.8, tronco);
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], chao(p[0], p[1]) + 1 + rng() * 5.5, p[1], 0.34 + rng() * 0.22];
+      },
+    },
+    {
+      folha: "anim-neblina.png",
+      n: 12,
+      rate: 0.55,
+      alpha: 0.4,
+      place() {
+        // véu de névoa na franja do platô (banda de falloff)
+        const a = rng() * tau,
+          r = 0.84 + rng() * 0.26;
+        const x = FORT_PAD.x + Math.cos(a) * FORT_PAD.rx * r,
+          z = FORT_PAD.z + Math.sin(a) * FORT_PAD.rz * r;
+        return [x, chao(x, z) + 1.6, z, 4.5 + rng() * 2.2];
+      },
+    },
+    {
+      folha: "anim-joaninhas.png",
+      n: 12,
+      rate: 2.6,
+      place() {
+        const p = noPlato(0.15, 0.85, (x, z) => naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], chao(p[0], p[1]) + 0.24, p[1], 0.5 + rng() * 0.25];
+      },
+    },
   ];
   const bandos = defFolhas
     .map((d) => bando(d, uniformsMar, rng))
@@ -260,8 +389,7 @@ export function criarFauna(scene, uniformsMar) {
     // perto do fort (câmera de longe no mapa não paga o bando). Sem
     // alocação: um loop de flags de visibilidade.
     update(c) {
-      const perto =
-        Math.hypot(c.x - TK.x, c.z - TK.z) < 115;
+      const perto = Math.hypot(c.x - TK.x, c.z - TK.z) < 95;
       for (const b of bandos) b.malha.visible = perto;
     },
     dispose() {

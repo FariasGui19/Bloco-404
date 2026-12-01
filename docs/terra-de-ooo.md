@@ -102,6 +102,58 @@ dos animais terrestres (coelhos, sapo, esquilo, porquinho) e espuma
 sobe para 172 m e acende POR BANDO (âncora da região no load): patos ligam
 perto da poça, peixes perto da lagoa — e a câmera distante não paga nada.
 
+### Rodada 9 — o ecossistema vivo (clima ↔ lago ↔ rotina)
+
+O fort deixa de ser um diorama: **clima, água e fauna passam a conversar**.
+Dois módulos novos, sem alocação no loop de renderização:
+
+- **`ecossistema.js` — a máquina de climas.** Uma cadeia de Markov com quatro
+  estados (limpo → garoa 0,32 → chuva 0,62 → tempestade 1,0) transiciona a
+  cada 25–60 s por probabilidades fixas; a intensidade persegue o alvo a
+  0,22/s (transições suaves, sem "cut" de céu) e o vento acompanha até 1,6.
+  A chuva é `THREE.Points` (420 gotas, caixa de 27 m que segue a câmera,
+  queda+vento resolvidos na GPU por `mod(uTime)`) e só fica visível acima de
+  14% de intensidade. O nível do lago é um acumulador: enche ~6 min de
+  tempestade, evapora ~40 min de céu limpo, com `NIVEL_AGUA={value}`
+  exportado por referência para as 5 folhas aquáticas de `anim.js` —
+  a lâmina anda dentro de limites seguros (**nunca acima da linha d'água
+  original do GLB**: `nivelM = (nivel−1)·0,59`, lâmina 5,75–6,34 m), então
+  enchente não transborda nem quebra margem. O mesmo estado alimenta o
+  shader de água (`uChuva`/`uVento`: termo `gotas` na espuma do oceano e da
+  lagoa), a névoa (×0,38 na tempestade) e o céu (lerp para `COR_CHUVA`).
+- **`fauna-rotina.js` — três espécies com rotina real.** Coelho (forrageia
+  no gramado, **corre para a copa da árvore na tempestade**), sapo (inverte:
+  chuva é festa — forrageia 75% do tempo; tempestade o manda para a margem),
+  pato (vive na lâmina; na tempestade desacelera 45% e se encosta na margem
+  a sotavento). Cada agente escolhe ações por pesos que dependem do bucket
+  de clima (<0,5 limpo / <0,85 chuva / ≥0,85 tempestade), caminha até o alvo
+  com chegada proporcional, salto sincronizado pela própria taxa de animação
+  (`mod(time·rate)`) e sombra-projeção compartilhada. Estado em **SOA plano**
+  (12 floats × agente), IA em passo controlado de 0,2 s, alvos pré-computados
+  no load (30 margens da lagoa/poça, 9 abrigos na copa, 22 pontos de água) —
+  zero objetos ou vetores criados por frame.
+- **Regionalização.** `habitatAt` (geography.js) resolve o perfil climático
+  da câmera a cada tick: Gramadas/Doce/Fruta/Gelo/Rocha recebem chuva ×1,0,
+  Madeira ×1,15 (mais úmida), Brejo ×1,35 (alagado), Limiares ×0,9,
+  Deserto ×0,45, **Gelo 0 (neve própria)** e Brasa 0,12 (fagulhas). Viagens
+  entre reinos atravessam climas diferentes de verdade.
+
+**Custo medido:** +2 draws na tempestade (chuva + agentes), desempenho
+127 draw calls / 258 mil triângulos no pior modo (terra) — teto de 138/287k
+preservado. Suíte nova `tests/dimension-ooo-ecossistema.mjs` (5/5): gira o
+clima 14 min simulados, força tempestade e confere lago subindo junto com
+fauna/lâmina (e secando ao sol), valida o perfil regional por habitat,
+exige coelho na copa <22 m e sapo fora de forrageio na tempestade, e
+cronometra eco (1000 ticks <800 ms) e rotina (6000 frames <1200 ms).
+
+**Parâmetros (runtime-editáveis):** `PARAMS_ECOS` em `ecossistema.js` —
+`transicoes` (matriz de Markov), `resposta` 0,22/s, `alcanceNivel` 0,59,
+`entradaCheia` 1/360, `evaporacao` 0,0004, `nivelInicial` 0,62, `gotas` 420,
+`tick` 0,25 s, `perfisChuva` por habitat. `PARAMS_ROTINA` em
+`fauna-rotina.js` — `tick` 0,2 s, `chegada` 0,75, `raioVida` 172 e o def de
+cada espécie (velocidade, janela/salto do pulo, faixas de quadro por ação,
+pesos de ação por bucket de clima).
+
 ### Checklist de verificação no navegador
 
 1. **Chegada:** embarcar na Expedição: Terra de Ooo — o operador nasce na clareira a leste do fort, com a árvore inteira em quadra (54 m; câmera `far` cobre o topo) e a porta do tronco sinalizada pelo farol.

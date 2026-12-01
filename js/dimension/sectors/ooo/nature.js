@@ -7,6 +7,7 @@ import {
   ISLANDS,
   MARSH,
   LAGOON,
+  POND,
   PLAN,
   P,
   HALF,
@@ -209,6 +210,7 @@ export function populate(m) {
   // Ramos de junco e canas de taboa: contornam só as margens rasas.
   for (const [cx, cz, rx, rz] of [
     [LAGOON.x, LAGOON.z, LAGOON.rx, LAGOON.rz],
+    [POND.x, POND.z, POND.rx, POND.rz],
     ...MARSH,
   ])
     for (let i = 0; i < many(66); i++) {

@@ -11,6 +11,7 @@ import * as T from "../../../vendor/three.module.js";
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import { FORT_PAD, terrainHeight as H } from "./geography.js";
 import { blocked } from "./space.js";
+import { NIVEL_AGUA } from "./ecossistema.js";
 
 // PRNG determinístico próprio: a distribuição da fauna não desloca o fluxo
 // global (seed do continente posiciona vilas/flora de rotas testáveis).
@@ -49,6 +50,7 @@ attribute float aPhase;
 attribute float aRate;
 attribute float aSway;
 uniform float uTime;
+uniform float uNivel; // enchente do ecossistema: sobe a fauna d'água estática
 uniform float uQuadros;
 uniform vec4 uMovA; // orbita: cx, cz, raio, ecc | drift: span em w
 uniform vec4 uMovB; // orbita: y, omega | errante: amp em z, freq em w
@@ -82,6 +84,7 @@ void main() {
       float span = abs(uMovA.w);
       base.x += mod(uTime * uMovB.z + aPhase * span, span) - span * 0.5;
     }
+    base.y += uNivel; // 0 fora d'água; a enchente só move quem flutua
   }
   vec2 q = position.xy * aScale;
   if (aSway > 0.001) {
@@ -189,6 +192,7 @@ function bando(def, uniformsMar, rng, fogU) {
       map: { value: tex },
       uAlpha: { value: def.alpha ?? 1 },
       uQuadros: { value: quadros },
+      uNivel: def.aguaNivel ? NIVEL_AGUA : { value: 0 },
       uFogNear: fogU.uFogNear,
       uFogFar: fogU.uFogFar,
       uMovA: { value: new T.Vector4(...(def.movA ?? [0, 0, 0, 0])) },
@@ -267,6 +271,8 @@ export function criarFauna(scene, uniformsMar, fogU) {
   // de bacia/muro — o quadro ficaria flutuando apoiado numa aresta só.
   const livre = (x, z, raio) => {
     const gy = H(x, z);
+    // terra firme: fora do mar e da bacia da poça dos lírios
+    if (gy < 0.5) return false;
     if (gy < FORT_PAD.y - 1.2 || gy > FORT_PAD.y + 2.5) return false;
     if (
       Math.abs(H(x + raio, z) - gy) > 0.8 ||
@@ -280,7 +286,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
   const defFolhas = [
     {
       folha: "anim-grama.png",
-      n: 150,
+      n: 120, // clareira mais limpa (−20%): leitura da cena acima do ruído
       rate: 5.5,
       vento: 0.55,
       raiz: 1,
@@ -292,7 +298,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
     },
     {
       folha: "anim-flores.png",
-      n: 60,
+      n: 48,
       rate: 3.4,
       vento: 0.35,
       raiz: 1,
@@ -337,19 +343,8 @@ export function criarFauna(scene, uniformsMar, fogU) {
         return [p[0], chao(p[0], p[1]) + 1 + rng() * 1.6, p[1], 0.9 + rng() * 0.5];
       },
     },
-    {
-      folha: "anim-coelhos.png",
-      n: 10,
-      rate: 2.2,
-      quadros: 8,
-      raiz: 1,
-      sombra: 1,
-      place() {
-        const p = noPlato(0.3, 0.8, (x, z) => tronco(x, z) || naRampa(x, z));
-        if (!p) return [0, -999, 0, 0.1];
-        return [p[0], chao(p[0], p[1]) + 0.85, p[1], 1 + rng() * 0.5];
-      },
-    },
+    // coelhos/sapos/patos agora têm ROTINA (fauna-rotina.js): habitat, fome,
+    // sede e abrigo reagem ao clima — não são mais folhas estáticas.
     {
       folha: "anim-caracois.png",
       n: 10,
@@ -367,6 +362,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       n: 8,
       rate: 3.1,
       movB: [-1, 0, 0, 0],
+      aguaNivel: 1,
       place() {
         // saltando dentro da lâmina da lagoa (visível acima da água)
         const a = rng() * tau,
@@ -389,7 +385,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
     // ---- lote 2: detalhes e vida da casa e das Gramadas ----
     {
       folha: "anim-grama2.png",
-      n: 90,
+      n: 72,
       rate: 4.2,
       vento: 0.7,
       raiz: 1,
@@ -446,6 +442,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       rate: 4.5,
       alpha: 0.85,
       movB: [-1, 0, 0, 0],
+      aguaNivel: 1,
       place() {
         const a = rng() * tau,
           r = 0.25 + rng() * 0.5;
@@ -462,6 +459,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       n: 12,
       rate: 1.5,
       movB: [-1, 0, 0, 0],
+      aguaNivel: 1,
       place() {
         const a = rng() * tau,
           r = 0.68 + rng() * 0.28;
@@ -512,42 +510,13 @@ export function criarFauna(scene, uniformsMar, fogU) {
       },
     },
     // ---- lote 4: fauna viva do dia a dia das Gramadas ----
-    {
-      folha: "anim-sapo.png",
-      n: 10,
-      rate: 1.7,
-      quadros: 8,
-      raiz: 1,
-      sombra: 1,
-      place() {
-        // perto da água, mas fora dela
-        const p = noPlato(0.2, 0.8, (x, z) => naRampa(x, z));
-        if (!p) return [0, -999, 0, 0.1];
-        return [p[0], chao(p[0], p[1]) + 0.62, p[1], 0.85 + rng() * 0.3];
-      },
-    },
-    {
-      folha: "anim-patos.png",
-      n: 7,
-      rate: 1,
-      movB: [-1, 0, 0, 0],
-      place() {
-        // nadando NA lagoa
-        const a = rng() * tau,
-          r = 0.25 + rng() * 0.45;
-        return [
-          LG.x + Math.cos(a) * LG.rx * r,
-          LG.waterY + 0.34,
-          LG.z + Math.sin(a) * LG.rz * r,
-          1 + rng() * 0.3,
-        ];
-      },
-    },
+    // (sapo/patos migraram para fauna-rotina.js)
     {
       folha: "anim-tartaruga.png",
       n: 6,
       rate: 0.7,
       movB: [-1, 0, 0, 0],
+      aguaNivel: 1,
       place() {
         const a = rng() * tau,
           r = 0.55 + rng() * 0.3;
@@ -746,6 +715,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       n: 5,
       rate: 0.6,
       movB: [-1, 0, 0, 0],
+      aguaNivel: 1,
       place() {
         // na borda da lâmina, entre os juncos
         const a = rng() * tau,

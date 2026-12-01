@@ -14,6 +14,8 @@ import { scenery } from "./scenery.js";
 import { createLife } from "./life.js";
 import { createDoors } from "./doors.js";
 import { criarFauna } from "./anim.js";
+import { criarEcossistema, ECOS, COR_CHUVA } from "./ecossistema.js";
+import { criarRotina } from "./fauna-rotina.js";
 import { criarAmbiente } from "./ambiente.js";
 import { criarAudio } from "./audio.js";
 import { loadTreefortGLB } from "./treefort-glb.js";
@@ -79,6 +81,13 @@ export function createOooScene() {
   // movimento no shader), flutuação das vitórias-régias e respiração de luz
   // + silhuetas de marcos no horizonte (visíveis de cima).
   const ambiente = criarAmbiente(scene, water.uniforms, { hemi, sun, lirios: art.lirios, fogU });
+  // ECOSSISTEMA: clima regional com intensidade contínua, nível da lagoa do
+  // fort e chuva visual (Points com ciclo na GPU). ROTINA: coelhos/sapos/
+  // patos com habitat, sede e abrigo que reagem ao clima.
+  const ecossistema = criarEcossistema(scene, water.uniforms, fogU);
+  const rotina = criarRotina(scene, water.uniforms, fogU);
+  if (typeof window !== "undefined")
+    window.__ecossistema = ecossistema.api; // QA/debug no console do jogo
   // Som ambiente procedural (vento, água, pássaros) — WebAudio, criado no
   // primeiro gesto do jogador; nada por frame além de dois .value lerp.
   const audio = criarAudio();
@@ -112,6 +121,9 @@ export function createOooScene() {
       brooks.uniforms.uTime.value = reduced ? 0 : time;
       magma.uniforms.uTime.value = reduced ? 0 : time;
       life.update(time, reduced, c);
+      // O clima anda no mesmo relógio da água (uTime compartilhado).
+      ecossistema.update(c, time, reduced, dt, treefort ? treefort.lagoa : null);
+      rotina.update(c, dt, time);
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
       // Ambiente vivo (partículas, lírios, luz) — movimento no shader.
@@ -130,7 +142,7 @@ export function createOooScene() {
         // Clima por bioma: cor e alcance da névoa, horizonte do céu e do mar.
         const air = life.frame(camera, below, renderer);
         scene.background = below ? under : skyColor;
-        skyColor.copy(life.fogColor);
+        skyColor.copy(life.fogColor).lerp(COR_CHUVA, ECOS.cinza);
         // Clima também na luz e no zênite: breu na Floresta Negra, calor no
         // Fogo, frio no Gelado. Intensidade limitada (0,7–1,05) sem estourar.
         sky.material.uniforms.zen.value.copy(life.skyTone);
@@ -155,11 +167,12 @@ export function createOooScene() {
           ),
           nf = PARAMS_NEOUA.chaoNear + (PARAMS_NEOUA.altoNear - PARAMS_NEOUA.chaoNear) * alto,
           ff = PARAMS_NEOUA.chaoFar + (PARAMS_NEOUA.altoFar - PARAMS_NEOUA.chaoFar) * alto;
-        scene.fog.near = air.near * nf;
-        scene.fog.far = air.far * ff;
+        // Chuva fecha a névoa e cinza o céu/luz (ECOS.nevoaMul/cinza).
+        scene.fog.near = air.near * nf * ECOS.nevoaMul;
+        scene.fog.far = air.far * ff * ECOS.nevoaMul;
         fogU.uFogNear.value = scene.fog.near;
         fogU.uFogFar.value = scene.fog.far;
-        water.uniforms.mist.value.copy(life.fogColor);
+        water.uniforms.mist.value.copy(life.fogColor).lerp(COR_CHUVA, ECOS.cinza);
         sky.position.copy(camera.position);
         art.setCamera(camera.position);
         camera.updateMatrixWorld();

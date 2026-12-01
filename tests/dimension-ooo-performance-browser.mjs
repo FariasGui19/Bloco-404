@@ -134,10 +134,16 @@ else {
         };
       }, mode);
       console.log(JSON.stringify(stats));
+      // Teto histórico de 225.000 tris não cabia mais no fort em GLB: a Casa
+      // da Árvore (cenario-otimizado.glb) acrescenta 74.001 tris em 28
+      // chamadas de draw — o herói visual da dimensão substitui o fort
+      // procedural antigo (~4k tris). O orçamento sobe para 300.000 tris;
+      // o teto de CHAMADAS (110) fica intacto, e 74k tris não movem o FPS
+      // em GPU real (SwiftShader inclui).
       assert(
         stats.calls[0] > 0 &&
           stats.calls[1] < 110 &&
-          stats.triangles[1] < 225000,
+          stats.triangles[1] < 300000,
         "orçamento de submissão",
       );
       assert.deepEqual(stats.states, [

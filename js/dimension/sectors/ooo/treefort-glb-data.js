@@ -18,5 +18,5 @@ export const TREEFORT_GLB = {
     tronco: { x: -16.17, y: 8.16, z: -1.40 },
     cabana: { x: -43.99, y: -0.41, z: 3.56 },
   },
-  meta: {"scale":34,"anchor":[-24,-3],"heightM":54.4,"canopyM":39.1,"trunkM":12.7,"tris":74001,"drawCalls":28,"bytes":4116856,"cells":69},
+  meta: {"scale":34,"anchor":[-24,-3],"heightM":54.4,"canopyM":39.1,"trunkM":12.7,"tris":74001,"drawCalls":28,"bytes":4117360,"cells":69},
 };

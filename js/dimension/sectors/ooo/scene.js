@@ -12,6 +12,7 @@ import { model } from "./space.js";
 import { scenery } from "./scenery.js";
 import { createLife } from "./life.js";
 import { createDoors } from "./doors.js";
+import { loadTreefortGLB } from "./treefort-glb.js";
 export function createOooScene() {
   const scene = new T.Scene(),
     skyColor = new T.Color("#c6e3da"),
@@ -81,6 +82,15 @@ export function createOooScene() {
   const art = scenery(scene, chunks, model);
   const life = createLife(scene);
   const doors = createDoors(scene, model.entrances);
+  // Fort da Árvore em GLB: load assíncrono uma única vez; falha é logada e
+  // não derruba a dimensão (a colisão/acessos já estão no modelo estático).
+  let treefort = null;
+  loadTreefortGLB().then((r) => {
+    if (r) {
+      scene.add(r.group);
+      treefort = r;
+    }
+  });
   for (const ch of chunks) ch.bounds = new T.Box3().setFromObject(ch.group);
   const frustum = new T.Frustum(),
     vp = new T.Matrix4();
@@ -159,6 +169,11 @@ export function createOooScene() {
         art.dispose();
         life.dispose();
         doors.dispose();
+        if (treefort) {
+          scene.remove(treefort.group);
+          treefort.dispose();
+          treefort = null;
+        }
       },
     },
   };

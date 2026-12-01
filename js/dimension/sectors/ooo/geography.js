@@ -15,7 +15,9 @@ export const HALF = 576,
 // externas incluem também suas águas costeiras, até os extremos da grade.
 export const CUT_X = [0, 162, 270, GRID],
   CUT_Z = [0, 168, 264, GRID];
-export const SPAWN = Object.freeze({ x: 5 * PLAN, z: 40 * PLAN, yaw: Math.PI });
+// Spawn defronte ao fort em GLB (gerado pelo otimizador): clareira a leste,
+// olhando para a porta do tronco.
+export const SPAWN = Object.freeze({ x: -11.01, z: -0.26, yaw: -1.7881 });
 export const CLOUD = Object.freeze({
   x: -62 * PLAN,
   z: -27 * PLAN,
@@ -388,7 +390,7 @@ const trails = [
     "casa",
     "walk",
     [
-      [5, 40],
+      [-3.67, -0.08666666666666667],
       [3, 25],
       [-4, 18],
       [-5, 9],

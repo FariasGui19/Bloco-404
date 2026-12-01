@@ -20,6 +20,7 @@ import {
   routeDistance,
   terrainHeight as H,
 } from "./geography.js";
+import { TREEFORT_GLB } from "./treefort-glb-data.js";
 export function makeModel() {
   const pieces = [],
     solids = [],
@@ -304,412 +305,44 @@ export function makeModel() {
   function treehouse() {
     const [x, z] = P(-8, -1),
       y = H(x, z);
-    treehouseCore(x, y, z);
+    // Visual e colisão do fort vêm do GLB esculpido (cenario-otimizado.glb):
+    // tronco, copa, cabanas, varanda, torre e rampa já estão no modelo. O
+    // quintal (píer, poço, faróis, plantio) continua procedural.
+    treehouseGLB(x, y, z);
     treehouseYard(x, y, z);
   }
-  // Fort da Árvore monumental: tronco colossal em casca, raízes que viram
-  // escada, copa alta com chaminé e fumaça, varanda com toldo, cabanas nos
-  // galhos, torre secundária e ponte pênsil. Tudo em metros de pessoa.
-  // Fort da Árvore — fiel à cartela oficial do desenho: tronco torneado
-  // (perfil sinuoso que afina para o alto), raízes-butress que mergulham no
-  // gramado, copa em bulbo contínuo com borda caída e moitas de contorno,
-  // chaminé curva emergindo da coroa, escada frontal entre longarunas,
-  // varanda leste com toldo de telhas, cabana principal sobre a varanda,
-  // cabana alta no braço oeste, oficina de base sobre alicerce de pedra na
-  // margem da poça, torre-mirante a sudeste e duas pontes pênseis. Tudo
-  // encaixado: nenhum volume nasce solto.
-  function treehouseCore(x, y, z) {
-    shadow(x, z, 22, 19);
-    // Tronco torneado: perfil sinuoso que afina para o alto, escalado para
-    // ~15 m na base — porta, janelas e escada ficam NA casca (a casca passa
-    // a ~5,9 m do eixo nas janelas e ~6,7 m na soleira) e o colisor
-    // acompanha o visual: nada de atravessar a árvore.
-    const tcx = x + 1.1,
-      tcz = z + 0.9;
-    add("trunk", tcx, y + 15.5, tcz, 10.6, 31, 9.8, "#fff2cd", 0, 0, 0.035);
-    body(tcx, y - 0.6, tcz, 12.0, 32, 11.2, "ellipse");
-    // Janelas na face sul, seguindo a flauta do perfil.
-    windowPane(tcx - 2.4, y + 6.4, tcz + 5.75, 1.0, 1.3);
-    windowPane(tcx + 2.6, y + 10.8, tcz + 5.85, 1.0, 1.3);
-    windowPane(tcx + 0.4, y + 16.6, tcz + 5.8, 0.9, 1.2);
-    // Colarinho: caudas curtas de casca na base ligam o tronco às raízes.
-    for (let i = 0; i < 4; i++) {
-      const a = (i * tau) / 4 + 0.45;
-      pole(
-        [tcx + Math.cos(a) * 5.0, y + 3.8, tcz + Math.sin(a) * 5.0],
-        [tcx + Math.cos(a) * 7.8, y + 0.8, tcz + Math.sin(a) * 7.8],
-        3.2,
-        "#96673e",
-        "bark",
-      );
+  // Colisão + acessos do fort em GLB (visual é carregado por treefort-glb.js).
+  // O otimizador rasterizou a rampa e as raízes-escada em células de 1,1 m;
+  // cada célula é um degrau com topo real do modelo — a subida usa ESCALADA
+  // (E), igual às escadas do fort antigo.
+  function treehouseGLB(x, y, z) {
+    const d = TREEFORT_GLB;
+    shadow(d.trunk.x, d.trunk.z, 30, 28);
+    // Tronco: cilindro-casca de 12,7 m de diâmetro até a copa (34,3 m).
+    body(d.trunk.x, y - 0.6, d.trunk.z, d.trunk.w, d.trunk.top - y + 0.6, d.trunk.d, "ellipse");
+    for (let i = 0; i < d.rampCells.length; i += 3) {
+      const cx = d.rampCells[i],
+        top = d.rampCells[i + 1],
+        cz = d.rampCells[i + 2];
+      // Laje-degrau de 1,2 m: células altas ficam suspensas (a rampa passa
+      // por cima e o chão por baixo continua livre).
+      body(cx, top - 1.2, cz, d.rampCellSize, 1.2, d.rampCellSize);
     }
-    // Raízes-butress: dois segmentos grossos que mergulham no gramado —
-    // emergem da casca a ~6,5 m do eixo e somem NO chão a 13,8 m.
-    for (let i = 0; i < 8; i++) {
-      const a = (i * tau) / 8 + 0.18;
-      if (Math.abs(a - pi / 2) < 0.5) continue; // sul fica para a escada
-      const ux = Math.cos(a),
-        uz = Math.sin(a),
-        ex = tcx + ux * 13.8,
-        ez = tcz + uz * 13.8;
-      pole(
-        [tcx + ux * 5.4, y + 3.4, tcz + uz * 5.4],
-        [tcx + ux * 9.8, y + 1.6, tcz + uz * 9.8],
-        3.1,
-        "#a06c40",
-        "bark",
-      );
-      pole(
-        [tcx + ux * 9.8, y + 1.6, tcz + uz * 9.8],
-        [ex, H(ex, ez) - 1.0, ez],
-        2.0,
-        "#96673e",
-        "bark",
-      );
-    }
-    // Escada frontal: 11 degraus entre duas longarunas de casca, da clareira
-    // até a soleira da porta do tronco.
-    const sill = y + 1.65; // = topo do último degrau: soleira contínua
-    for (let i = 0; i < 11; i++) {
-      const Z = z + 12.2 - i * 0.5,
-        top = y + 0.15 * (i + 1);
-      add(
-        "plank",
-        x + 1.2,
-        top - 0.3,
-        Z,
-        3.1,
-        1.2,
-        0.46,
-        i % 2 ? "#d3a76e" : "#c99a63",
-      );
-      body(
-        x + 1.2,
-        H(x + 1.2, Z) - 0.4,
-        Z,
-        3.1,
-        top - H(x + 1.2, Z) + 0.4,
-        0.46,
-      );
-    }
-    for (const sx of [x - 0.15, x + 2.55])
-      pole([sx, y + 0.4, z + 12.6], [sx, y + 1.95, z + 6.4], 0.15, "#8a6238");
-    // Braços grossos saem do tronco alto e mergulham nos domos; moitas de
-    // folha cobrem o vão visível para não ler como tora atravessada.
-    const arms = [
-      [
-        [tcx - 4.4, y + 13.8, tcz + 0.2],
-        [tcx - 10.9, y + 17.7, tcz + 1.2],
-        2.2,
-      ],
-      [
-        [tcx + 4.4, y + 14.4, tcz + 1.5],
-        [tcx + 10.8, y + 18.3, tcz + 2.3],
-        2.1,
-      ],
-      [[tcx - 2.6, y + 12.8, tcz - 3.4], [tcx - 5.6, y + 16.5, tcz - 7.6], 1.8],
-      [[tcx + 2.8, y + 13.2, tcz - 3.2], [tcx + 6.2, y + 16.7, tcz - 7.4], 1.8],
-    ];
-    for (const [a, b, r] of arms) {
-      pole(a, b, r, "#d29b65", "bark");
-      // uma bola de folha por braço basta: as moitas-recorte cobrem o resto
-      add(
-        "leaf",
-        (a[0] + b[0]) / 2,
-        (a[1] + b[1]) / 2 + 0.9,
-        (a[2] + b[2]) / 2,
-        3.2 + r * 0.5,
-        2.2,
-        3.0 + r * 0.4,
-        "#5f9b3c",
-      );
-    }
-    // Copa em bulbo: domo principal + três lobos fundidos, ~2,3× a largura
-    // do tronco como na cartela; perfis fechados em cima e embaixo — o céu
-    // não vaza nem por baixo (sem cumbuca oca).
-    add("canopy", tcx, y + 24.0, tcz, 22, 14, 19, "#5f9b3c", 0, 0, -0.05);
-    add(
-      "canopy",
-      tcx - 11.7,
-      y + 20.6,
-      tcz + 0.6,
-      13,
-      9.5,
-      12,
-      "#5f9b3c",
-      0,
-      0.22,
-      0.1,
-    );
-    add(
-      "canopy",
-      tcx + 11.6,
-      y + 22.4,
-      tcz + 1.9,
-      12.5,
-      9,
-      11.5,
-      "#578f36",
-      0,
-      -0.18,
-      -0.08,
-    );
-    add(
-      "canopy",
-      tcx + 1.4,
-      y + 21.6,
-      tcz - 8.8,
-      11,
-      8.5,
-      10.5,
-      "#549336",
-      0,
-      0.1,
-      0.12,
-    );
-    // Borda orgânica: moitas-recorte (planos com alfa) pingando do lábio dos
-    // domos + bolas de folha intercaladas completam o volume cheio.
-    const clump = (cx, cy, cz, w, h, ry) =>
-      add("clump", cx, cy, cz, w, h, 0.2, "#ffffff", 0, ry, 0);
-    for (let i = 0; i < 8; i++) {
-      const a = (i * tau) / 8 + 0.18,
-        r = 14.2 + (i % 3) * 0.9;
-      clump(
-        tcx + Math.cos(a) * r,
-        y + 21.8 - (i % 3) * 0.75,
-        tcz + Math.sin(a) * r * 0.86,
-        3.4 + (i % 2) * 0.8,
-        2.7 + (i % 3) * 0.5,
-        a,
-      );
-      if (i % 4 === 1)
-        add(
-          "leaf",
-          tcx + Math.cos(a + 0.35) * 13.2,
-          y + 23.4,
-          tcz + Math.sin(a + 0.35) * 13.2 * 0.86,
-          3.6,
-          2.8,
-          3.4,
-          "#69a944",
-        );
-    }
-    for (let i = 0; i < 5; i++) {
-      const a = (i * tau) / 5 + 0.51;
-      clump(
-        tcx + Math.cos(a) * 11.4,
-        y + 20.1,
-        tcz + Math.sin(a) * 11.4 * 0.86,
-        3.0,
-        2.3,
-        a,
-      );
-    }
-    for (let i = 0; i < 4; i++) {
-      const a = (i * tau) / 4 + 0.5;
-      clump(
-        tcx - 11.7 + Math.cos(a) * 7.4,
-        y + 17.9 - (i % 2) * 0.5,
-        tcz + 0.6 + Math.sin(a) * 7.4 * 0.83,
-        2.8,
-        2.2,
-        a,
-      );
-    }
-    for (let i = 0; i < 3; i++) {
-      const a = (i * tau) / 3 + 0.3;
-      clump(
-        tcx + 11.6 + Math.cos(a) * 6.9,
-        y + 18.6,
-        tcz + 1.9 + Math.sin(a) * 6.9 * 0.83,
-        2.6,
-        2.0,
-        a,
-      );
-      const b = (i * tau) / 3 + 0.85;
-      clump(
-        tcx + 1.4 + Math.cos(b) * 6.3,
-        y + 19.0,
-        tcz - 8.8 + Math.sin(b) * 6.3 * 0.83,
-        2.5,
-        1.9,
-        b,
-      );
-    }
-    // Coroa e gorro fecham o alto; chaminé curva emerge de dentro da coroa.
-    add("leaf", tcx + 0.3, y + 30.2, tcz - 0.3, 9.6, 6.2, 8.8, "#69a944");
-    add("leaf", tcx + 1.0, y + 32.0, tcz - 0.6, 5.0, 3.4, 4.6, "#72b24b");
-    const cyy = y + 34.8;
-    pole(
-      [tcx + 1.6, cyy - 2.6, tcz - 1.4],
-      [tcx + 3.0, cyy - 0.6, tcz - 0.9],
-      0.66,
-      "#5d4a41",
-      "bark",
-    );
-    cyl(tcx + 3.0, cyy, tcz - 0.9, 0.95, 0.4, 0.95, "#4a3a35");
-    ball(tcx + 3.15, cyy + 0.55, tcz - 0.85, 0.34, 0.3, 0.34, "#ffd36e");
-    pennant(tcx - 1.8, y + 35.6, tcz + 0.4, 2.4, "#f28c42");
-    // Varanda leste embutida no tronco: piso, postes verticais + viga, toldo
-    // (a copa passa por cima do toldo — folhagem sobre o canto é natural).
-    const deckY = y + 14.2,
-      yaw = -0.1,
-      c0 = Math.cos(yaw),
-      s0 = Math.sin(yaw),
-      deckC = [x + 10.05, z + 4.05];
-    add(
-      "plank",
-      deckC[0],
-      deckY - 0.24,
-      deckC[1],
-      6.9,
-      0.48,
-      5.7,
-      "#d3a76e",
-      0,
-      yaw,
-    );
-    body(deckC[0], deckY - 0.5, deckC[1], 6.9, 0.52, 5.7, "box", yaw);
-    for (let i = 0; i < 3; i++) {
-      const t = (i + 0.5) / 3;
-      cyl(
-        deckC[0] + c0 * (-3 + 6 * t) + s0 * 2.6,
-        deckY + 0.32,
-        deckC[1] - s0 * (-3 + 6 * t) + c0 * 2.6,
-        0.13,
-        1.0,
-        0.13,
-        "#8a6238",
-      );
-    }
-    pole(
-      [
-        deckC[0] - c0 * 3 + s0 * 2.9,
-        deckY + 1.25,
-        deckC[1] + s0 * 3 + c0 * 2.9,
-      ],
-      [
-        deckC[0] + c0 * 3 + s0 * 2.9,
-        deckY + 1.25,
-        deckC[1] - s0 * 3 + c0 * 2.9,
-      ],
-      0.15,
-      "#a8764a",
-    );
-    for (const t of [0.06, 0.94])
-      pole(
-        [
-          deckC[0] + c0 * (-3.2 + 6.4 * t),
-          deckY + 0.1,
-          deckC[1] - s0 * (-3.2 + 6.4 * t),
-        ],
-        [
-          deckC[0] + c0 * (-3.2 + 6.4 * t),
-          deckY + 3.5,
-          deckC[1] - s0 * (-3.2 + 6.4 * t),
-        ],
-        0.17,
-        "#8a6238",
-      );
-    pole(
-      [deckC[0] - c0 * 3.2, deckY + 3.5, deckC[1] + s0 * 3.2],
-      [deckC[0] + c0 * 3.2, deckY + 3.5, deckC[1] - s0 * 3.2],
-      0.13,
-      "#8a6238",
-    );
-    add(
-      "shingle",
-      deckC[0],
-      deckY + 3.95,
-      deckC[1] - 0.55,
-      7.1,
-      0.32,
-      5.9,
-      "#bd5936",
-      -0.2,
-      yaw,
-    );
-    // Cabana principal sob o toldo, recuada na metade oeste da varanda.
-    hut(x + 8.3, deckY - 0.02, z + 2.5, 3.5, 2.9, 3.1, "#e7b76e", "#bd5936");
-    // Cabana alta no braço oeste, apoiada no galho (pilar contínuo).
-    pole(
-      [tcx - 3.4, y + 11.4, tcz - 0.9],
-      [x - 10.4, y + 14.1, z - 1.6],
-      1.3,
-      "#d29b65",
-      "bark",
-    );
-    add("plank", x - 10.4, y + 14.35, z - 1.4, 3.4, 0.44, 3.2, "#d3a76e");
-    body(x - 10.4, y + 14.1, z - 1.4, 3.4, 0.46, 3.2);
-    hut(x - 10.4, y + 14.56, z - 1.6, 2.5, 2.1, 2.3, "#edc68a", "#c5653f");
-    for (let i = 0; i < 3; i++)
-      cyl(x - 11.5 + i * 1.05, y + 15.3, z - 0.05, 0.11, 0.8, 0.11, "#8a6238");
-    // Cabana de base (oficina) na margem sudoeste da poça, com alicerce;
-    // `wy` fica no escopo da função porque a entrada da oficina o usa.
-    const wy =
-      Math.max(
-        H(x - 16, z + 2.6),
-        H(x - 18.6, z + 2.6),
-        H(x - 13.4, z + 2.6),
-        H(x - 16, z + 4.7),
-        H(x - 16, z + 0.5),
-      ) + 0.15;
-    {
-      body(x - 16, wy - 1.55, z + 2.6, 5.9, 3.2, 4.9);
-      hut(x - 16, wy - 0.02, z + 2.6, 5.2, 3.3, 4.2, "#dfb077", "#b25f4e");
-      add("plank", x - 13.3, wy + 0.4, z + 2.6, 1.5, 0.24, 2.0, "#d3a76e");
-      body(x - 13.0, wy - 0.78, z + 2.6, 1.5, 0.5, 1.7);
-      body(x - 12.7, wy - 1.28, z + 2.6, 1.5, 0.5, 1.7);
-    }
-    // Torre-mirante a sudeste: fuste mais fino, coroa proporcionada.
-    const sx = x + 20.6,
-      sz = z - 8.6,
-      sy = H(sx, sz);
-    add("trunk", sx, sy + 6.6, sz, 3.9, 13.5, 3.6, "#fff2cd");
-    body(sx, sy - 0.5, sz, 4.6, 14.3, 4.2, "ellipse");
-    pole([tcx, y + 12.0, tcz], [sx, sy + 6.8, sz], 1.1, "#d29b65", "bark");
-    add("canopy", sx, sy + 11.3, sz, 6.6, 5.4, 6.2, "#5f9b3c");
-    add("plank", sx - 1.5, sy + 8.15, sz + 0.75, 2.9, 0.42, 2.5, "#d3a76e");
-    body(sx - 1.5, sy + 7.9, sz + 0.75, 2.9, 0.44, 2.5);
-    for (let i = 0; i < 3; i++)
-      cyl(sx - 2.6 + i * 0.92, sy + 8.75, sz + 1.75, 0.1, 0.75, 0.1, "#8a6238");
-    pennant(sx + 0.9, sy + 14.2, sz + 0.2, 2.2, "#f28c42");
-    // Pontes pênseis: varanda → torre e varanda → cabana alta.
-    const b0 = [deckC[0] + c0 * 4.6, deckY + 0.1, deckC[1] - s0 * 4.6 + 1.2],
-      b1 = [sx - 1.9, sy + 8.35, sz + 0.8];
-    bridge(b0, b1, 9);
-    bridge(
-      [deckC[0] - c0 * 3.6, deckY + 0.1, deckC[1] + s0 * 3.6],
-      [x - 8.9, y + 14.6, z - 1.3],
-      6,
-    );
-    // Varal de lanternas pendurado na barriga da copa, ao sul do tronco;
-    // cada lanterna pende de um cipoá que desce da folhagem.
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5,
-        gx = x - 10.5 + t * 22,
-        gz = z + 8.6 - Math.sin(t * pi) * 0.9,
-        gy = y + 20.6 - Math.sin(t * pi) * 0.5;
-      pole([gx, gy + 2.0, gz], [gx, gy + 0.25, gz], 0.05, "#6b454b");
-      ball(
-        gx,
-        gy,
-        gz,
-        0.36,
-        0.46,
-        0.36,
-        i % 3 === 0 ? "#ffcf62" : i % 3 === 1 ? "#ff9c7a" : "#a8e6ff",
-      );
-    }
-    // Acessos registrados (os mesmos seis de sempre).
+    // Acessos (os mesmos cinco de sempre, refitados à anatomia do GLB):
+    // porta do tronco no chão (leste), escada com elevador até o alto da
+    // rampa, mirante na copa, descida de volta ao quintal e a casinha de
+    // ferramentas a oeste (o "cabana" do export).
+    // Porta ao pé do tronco, 1,3 m a leste da célula mais baixa (o degrau
+    // não pode engolir o vão da porta).
+    const t = d.entrances.tronco;
     entrance(
       "casa.tronco",
       "Porta do tronco",
       "porta",
-      x + 1.2,
-      sill,
-      z + 7.2,
-      0,
+      t.x + 1.3,
+      H(t.x + 1.3, t.z) + 0.12,
+      t.z,
+      Math.PI / 2,
       1.7,
       2.6,
       {
@@ -722,48 +355,67 @@ export function makeModel() {
     );
     entrance(
       "casa.escada",
-      "Escada da varanda",
+      "Escada da rampa",
       "escada",
-      x + 3.6,
-      y,
-      z + 10.4,
-      0,
+      t.x + 2.9,
+      H(t.x + 2.9, t.z) + 0.12,
+      t.z,
+      Math.PI / 2,
       1.3,
       0,
       {
         out: 0.6,
         color: "#ffe9a8",
-        lift: { x: deckC[0] - 1.5, y: deckY + 0.05, z: deckC[1] },
-        note: "subida até a varanda",
+        lift: { x: d.rampTop.x, y: d.rampTop.y + 0.05, z: d.rampTop.z },
+        note: "subida pela rampa espiral",
       },
     );
     entrance(
-      "casa.cabana",
-      "Porta da cabana",
+      "casa.copa",
+      "Mirante da copa",
       "porta",
-      x + 8.3,
-      deckY - 0.02,
-      z + 4.12,
+      d.rampTop.x,
+      d.rampTop.y,
+      d.rampTop.z,
       0,
       1.0,
       2.05,
       {
         leaf: "#a8693f",
         frame: "#654247",
-        out: 0.8,
-        standY: deckY,
+        out: 0,
+        standY: d.rampTop.y,
         color: "#ffcf62",
-        note: "a cabana guarda o mapa do tesouro — interior em preparo",
+        note: "o mirante olha o mar dos dois lados da ilha",
       },
     );
+    entrance(
+      "casa.descida",
+      "Descer a rampa",
+      "escada",
+      d.rampTop.x + 1.1,
+      d.rampTop.y,
+      d.rampTop.z + 1.1,
+      0,
+      1,
+      0,
+      {
+        out: 0,
+        standY: d.rampTop.y,
+        color: "#ffe9a8",
+        lift: { x: d.spawn.x, y: 0, z: d.spawn.z, ground: true },
+        note: "de volta ao quintal",
+      },
+    );
+    const o = d.entrances.cabana;
     entrance(
       "casa.oficina",
       "Oficina da base",
       "porta",
-      x - 13.3,
-      wy - 0.02,
-      z + 2.6,
-      pi / 2,
+      o.x,
+      o.y,
+      o.z,
+      Math.PI / 2,
       1.1,
       2.2,
       {
@@ -772,24 +424,6 @@ export function makeModel() {
         out: 0.9,
         color: "#ffd36e",
         note: "martelos, tintas e um fogão de lenha — interior em preparo",
-      },
-    );
-    entrance(
-      "casa.descida",
-      "Descer a escada",
-      "escada",
-      x + 9.3,
-      deckY,
-      z + 5.9,
-      0,
-      1,
-      0,
-      {
-        out: 0,
-        standY: deckY,
-        color: "#ffe9a8",
-        lift: { x: x + 3.6, y: 0, z: z + 12.6, ground: true },
-        note: "de volta ao quintal",
       },
     );
   }

@@ -65,6 +65,28 @@ Dentro dos tetos do teste (**< 110 chamadas, < 225 mil triângulos**) com o mund
 
 O que segue é o registro da entrega original, na planta 1× (multiplique distâncias e coordenadas por 1,5 para o mundo atual), com o perfil de fluidez atualizado abaixo.
 
+## Casa da Árvore esculpida: o fort em GLB
+
+O fort monumental passou do procedural para o **modelo 3D exportado pelo artista** (`assets/models/cenario.glb`, diorama Sketchfab de 92 MB com 177,8 mil tris em 691 primitivas). O otimizador `tools/otimizar-cenario-glb.mjs` converte o diorama em geometria de jogo:
+
+- **Diagnóstico e escala.** O export usa nós com escala 0,01 do Sketchfab e mede ~1,6 u de altura por ~1,15 u de folhagem; com **1 unidade = 34 m** (`SCALE = 34`) o fort crava as metas acordadas: **altura total 54,4 m** (faixa 45–60), **copa 39,1 m** (30–40) e **tronco na base ~12,7 m** (10–15). A base jogável é conformada ao terreno real via `terrainHeight()` (disco de grama a +12 cm do chão, raízes mergulham na duna) — nada afunda ou flutua.
+- **Otimização.** 177,8 mil → **74.001 tris** (simplificação meshopt por classe de material, alvos maiores para tronco/rampa/copa), **691 → 28 buckets de desenho** (uma chamada por material texturizado + bucket de vertex colors), **21 texturas** reempacotadas (`.qa/glb-tex/`), GLB final **3,93 MB**. Superfícies-fio quebradas do export são descartadas; meshes 16-bit são promovidos a Uint32 antes do simplificador; imagens embutidas carregam `mimeType` explícito (sem ele o GLTFLoader assume PNG e JPEGs não decodificam).
+- **Colisão e acessos.** Só estruturas sólidas: casca do tronco (elipse de 12,7 m até a copa), **69 células-degrau de 1,1 m** rasterizando a rampa espiral (subida com **E**, degraus ≤ 2 m) e a casinha de ferramentas. Folhagem e props não têm corpos. Acessos `E` refitados ao GLB: **porta do tronco** no chão (leste), **escada da rampa** (teleporta ao alto, 32,7 m), **mirante da copa**, **descida** de volta ao quintal e **oficina** a oeste — 16 acessos no continente, teste garante ≥ 15 livres e acionáveis.
+- **Carga e descarte.** `treefort-glb.js` carrega o GLB **assíncrono com cache de Promise** (reentrada sem re-parse), `matrixAutoUpdate=false` em todas as sub-meshes, anisotropia 4 contra cintilação, falha logada no console **sem derrubar a dimensão** (jogo segue sem o visual) e `dispose` completo (geometrias, materiais, texturas) ao sair. Nenhuma alocação por frame; a URL do modelo resolve por `import.meta.url`, então páginas na raiz e em `/docs/` carregam o mesmo arquivo.
+- **Spawn e trilha.** A chegada da expedição agora é a **clareira a leste do fort** (−11,01; −0,26, olhando para a árvore inteira), e a trilha “casa” parte do próprio spawn até a porta do tronco.
+- **Custo.** O fort em GLB acrescenta 74 mil tris e 28 chamadas ao quadro mais pesado: o teto de submissão do perfil sobe de 225 mil para **300 mil tris**, com o teto de **chamadas (110) intacto** (amostrado em 102). O antigo fort procedural submetia ~4 mil tris; o herói visual da dimensão agora é o modelo do artista, custo incompressível sem esvaziar o fort. Em GPU física o acréscimo não move o FPS; os números abaixo continuam do protocolo SwiftShader.
+
+### Checklist de verificação no navegador
+
+1. **Chegada:** embarcar na Expedição: Terra de Ooo — o operador nasce na clareira a leste do fort, com a árvore inteira em quadra (54 m; câmera `far` cobre o topo) e a porta do tronco sinalizada pelo farol.
+2. **Escala ao lado do player:** encostar no tronco — a casca passa de 12,7 m de diâmetro; o operador (1,75–1,80 m) fica do tamanho das raízes-butress.
+3. **Subida:** andar até a rampa espiral e subir com **E** (ou escada, que teleporta ao alto, 32,7 m) — degraus de 1,1 m sem espremer nem atravessar; do alto, o mirante da copa olha o mar dos dois lados.
+4. **Portas:** abrir a porta do tronco e a oficina (folhas deslizam para fora do vão); faróis bobam perto.
+5. **Câmera:** orbitar em volta do fort — a câmera não atravessa tronco, rampa nem cabanas (`cameraSolids` do GLB).
+6. **Luz:** sombra da copa não gera breu — hemisfério + sol mantêm o gramado legível sob a copa.
+7. **Console:** sem erros de carregamento (modelo e 21 texturas); ao sair da dimensão, tudo descartado (sem vazamento em reentrada).
+8. **FPS:** com o fort em quadra, `dimension-ooo-performance-browser` mantém chamadas ≤ 110 (102) e tris ≤ 300 mil (295 mil) na pior amostra.
+
 ## Entrada, controles e retorno
 
 **Visita livre:** na tela inicial ou na seleção de assinaturas, escolha **Expedição: Terra de Ooo**. A rota abre a mesma clareira com um operador Domínio civil em memória. Não é um quinto arquivo: a maleta e os selos são da visita e são descartados ao voltar. A demonstração do atlas usa esse mesmo porto.

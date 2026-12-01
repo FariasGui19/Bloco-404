@@ -3468,8 +3468,12 @@ var Texture = class extends ExtensibleProperty {
 		return this.get("image");
 	}
 	/** Sets the raw image data for this texture. */
-	setImage(image) {
-		return this.set("image", BufferUtils.assertView(image));
+	setImage(image, mimeType) {
+		this.set("image", BufferUtils.assertView(image));
+		// glTF 2.0: imagens embutidas sem URI exigem mimeType explícito —
+		// sem ele o GLTFLoader assume 'image/png' e JPEGs não decodificam.
+		if (mimeType) this.set("mimeType", mimeType);
+		return this;
 	}
 	/** Returns the size, in pixels, of this texture. */
 	getSize() {

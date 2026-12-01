@@ -1,3 +1,4 @@
+import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import {
   terrainHeight as H,
   habitatAt,
@@ -309,6 +310,15 @@ export function populate(m) {
     const kind = habitatAt(x, z);
     if (!["grass", "fruit", "candy", "mire", "thieves"].includes(kind))
       continue;
+    // Sobre a lâmina da lagoa do fort não há grama: o platô mantém o chão
+    // acima de 1,2 m embaixo d'água, enganando a porta de altitude.
+    {
+      const LG = TREEFORT_GLB.lagoon,
+        ldx = (x - LG.x) / (LG.rx + 1),
+        ldz = (z - LG.z) / (LG.rz + 1);
+      if (ldx * ldx + ldz * ldz < 1 && Math.abs(y - LG.waterY) < 0.5)
+        continue;
+    }
     for (let j = 0; j < 1; j++) {
       const X = x + (rng() - 0.5) * 0.9,
         Z = z + (rng() - 0.5) * 0.9,

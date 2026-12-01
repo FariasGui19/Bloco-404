@@ -166,10 +166,12 @@ function materialPontos(vs, fs, uniforms, tex, fogU) {
 // distantes, sem colisão, sem update. Do chão a névoa encobre; do mirante
 // (névoa recua) aparecem como promessa de jornada.
 export const PARAMS_HORIZONTE = [
-  { nome: "castelo-gelo", d: 600, ang: 2.2, alt: 62, cor: 0xe8f2f8 },
-  { nome: "castelo-doce", d: 640, ang: 0.6, alt: 54, cor: 0xf2b7c6 },
-  { nome: "vulcao-fogo", d: 580, ang: -0.9, alt: 58, cor: 0x8a4a3a },
-  { nome: "balcao-norte", d: 620, ang: -2.6, alt: 70, cor: 0xb9c2c8 },
+  // com o mundo ampliado, as promessas ficam ATRÁS dos reinos reais
+  // (Doce 287 m, Gelo 562 m, Templo 954 m, Vapor 1080 m)
+  { nome: "castelo-gelo", d: 900, ang: 2.2, alt: 92, cor: 0xe8f2f8 },
+  { nome: "castelo-doce", d: 940, ang: 0.6, alt: 80, cor: 0xf2b7c6 },
+  { nome: "vulcao-fogo", d: 880, ang: -0.9, alt: 86, cor: 0x8a4a3a },
+  { nome: "balcao-norte", d: 920, ang: -2.6, alt: 104, cor: 0xb9c2c8 },
 ];
 
 function criarHorizontes(scene, TK) {

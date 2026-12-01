@@ -202,9 +202,9 @@ test("corrida sustentada e salto na clareira; acesso de corpo inteiro sob o teto
 test("mar: cais → canal navegável → arco submerso → superfície; sem mudar de arquétipo", () => {
   const s = state(),
     p = structuredClone(s.progress),
-    [dx, dz] = P(-146, 4),
+    [dx, dz] = P(-145, 4),
     c = ctrl({ x: dx, z: dz }, s);
-  toward(c, P(-149, 4));
+  toward(c, P(-145.5, 4));
   tick(c, 90, []);
   assert.equal(c.mode, "NADO");
   const route = ROUTES.find((r) => r.mode === "water");
@@ -220,7 +220,7 @@ test("mar: cais → canal navegável → arco submerso → superfície; sem muda
   assert.equal(c.mode, "NADO");
   assert(c.y > -0.7);
   for (const pt of route.points.slice(0, -1).reverse()) toward(c, pt);
-  toward(c, P(-148, 0));
+  toward(c, P(-145, 0));
   toward(c, P(-135, 0));
   tick(c, 70, []);
   assert.equal(c.mode, "TERRA");
@@ -232,11 +232,13 @@ test("voo: decolagem do ponto de entrada, navegação e pouso a 65 m; chão dist
   const s = state(),
     p = structuredClone(s.progress),
     c = ctrl(SPAWN, s);
-  tick(c, 570, ["Space"], ["KeyF"]);
+  // Voo de jornada: subida e travessia mais lentas (jornada épica) —
+  // mais ticks para decolar e cruzar até a plataforma da nuvem.
+  tick(c, 900, ["Space"], ["KeyF"]);
   assert(c.flying && c.y > CLOUD.y + 8);
   const mark = POIS.find((p) => p.id === "ooo.nuvem");
   toward(c, [mark.x, mark.z]);
-  tick(c, 270, ["ControlLeft"]);
+  tick(c, 420, ["ControlLeft"]);
   assert.equal(c.mode, "TERRA");
   assert(!c.flying && c.grounded);
   assert.equal(c.y, CLOUD.y);

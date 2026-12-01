@@ -1353,7 +1353,11 @@ export function makeModel() {
     }
   }
   function thieves() {
-    const [x, z] = P(73, 80);
+    // K = fator de escala do mundo (PLAN/3): os OFFSETS da vila crescem com
+    // o mundo (as CASAS ficam do mesmo tamanho) — a trilha threading continua
+    // idêntica ao traçado original.
+    const [x, z] = P(73, 80),
+      K = PLAN / 3;
     for (const [dx, dz, w, h, d, t] of [
       [-7, -9, 4, 3, 4, "#967071"],
       [4, -12, 5, 3.7, 4.1, "#a86853"],
@@ -1363,14 +1367,14 @@ export function makeModel() {
       [-13, -1, 4.2, 3.6, 3.6, "#7b6f8e"],
       [0, 13, 3.6, 3, 3.2, "#a65f5f"],
     ])
-      hut(x + dx, H(x + dx, z + dz), z + dz, w, h, d, "#d4ac85", t);
+      hut(x + dx * K, H(x + dx * K, z + dz * K), z + dz * K, w, h, d, "#d4ac85", t);
     for (let i = 0; i < 7; i++) {
-      const X = x - 3 + i * 0.97,
+      const X = x - 3 * K + i * 0.97,
         Y = H(x, z) + 3.6;
       box(
         X,
         Y + Math.sin(i * 0.55) * 0.43,
-        z - 1,
+        z - 1 * K,
         0.99,
         0.12,
         3.8,
@@ -1382,8 +1386,8 @@ export function makeModel() {
     }
     for (const dx of [-3, 3])
       pole(
-        [x + dx, H(x + dx, z - 1), z - 1],
-        [x + dx, H(x, z) + 4.1, z - 1],
+        [x + dx * K, H(x + dx * K, z - 1 * K), z - 1 * K],
+        [x + dx * K, H(x, z) + 4.1, z - 1 * K],
         0.21,
         "#725741",
       );
@@ -1393,8 +1397,8 @@ export function makeModel() {
       [5, 3, "#b5566a"],
       [-1, -6, "#d39b3c"],
     ]) {
-      const X = x + dx,
-        Z = z + dz,
+      const X = x + dx * K,
+        Z = z + dz * K,
         Y = H(X, Z);
       box(X, Y + 0.45, Z, 1.8, 0.9, 1, "#8d6448");
       box(X, Y + 2.1, Z, 2.2, 0.1, 1.5, tone, 0, 0, -0.18);
@@ -1599,7 +1603,7 @@ export function makeModel() {
     pennant(X, 6.8, Z, 1, "#e48a53");
     for (const [x, z] of [
       [-146, 5],
-      [-153, 54],
+      [-145.5, 54],
       [-138, 34],
       [129, 91],
       [150, 40],
@@ -1887,8 +1891,9 @@ export function makeModel() {
   function thievesDen() {
     // Cidade dos Ladrões: alçapão para o covil subterrâneo e arco da muralha.
     const [x, z] = P(73, 80),
-      cx = x - 2,
-      cz = z - 19,
+      K = PLAN / 3,
+      cx = x - 2 * K,
+      cz = z - 19 * K,
       cy = H(cx, cz);
     rock(cx, cy + 1.2, cz - 2.2, 8, 4, 4.4, "#7d6f6a", 0.05);
     entrance(
@@ -1910,7 +1915,7 @@ export function makeModel() {
         note: "a escadaria desce às catacumbas dos ladrões — em preparo",
       },
     );
-    const [gx, gz] = [x - 19, z - 8],
+    const [gx, gz] = [x - 19 * K, z - 8 * K],
       gy = H(gx, gz),
       face = -1.95;
     entrance(
@@ -2108,7 +2113,7 @@ export function makeModel() {
     }
   }
   function dock() {
-    const [x0, z] = P(-146, 4),
+    const [x0, z] = P(-145, 4),
       [x1] = P(-134, 4),
       n = Math.ceil((x1 - x0) / 0.56) + 1;
     for (let i = 0; i < n; i++) {

@@ -27,10 +27,11 @@ export function createOooScene() {
   // horizonte (só relevo/vegetação visíveis); do mirante da copa recua e
   // os marcos distantes aparecem. uniformes compartilhados com os shaders
   // da fauna/ambiente para a mesma leitura em billboards/Points.
-  scene.fog = new T.Fog(skyColor, 150, 520);
-  const fogU = { uFogNear: { value: 150 }, uFogFar: { value: 520 } };
+  scene.fog = new T.Fog(skyColor, 271, 940);
+  // névoa dos billboards acompanha o mundo ampliado (×PLAN/3)
+  const fogU = { uFogNear: { value: 271 }, uFogFar: { value: 940 } };
   const sky = new T.Mesh(
-    new T.SphereGeometry(800, 32, 17),
+    new T.SphereGeometry(1200, 32, 17),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
@@ -122,7 +123,7 @@ export function createOooScene() {
         if (submerged !== below) {
           submerged = below;
           sky.visible = !below;
-          camera.far = below ? 48 : 900;
+          camera.far = below ? 48 : 1300;
           camera.updateProjectionMatrix();
           water.uniforms.sub.value = below ? 1 : 0;
         }

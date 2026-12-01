@@ -38,7 +38,9 @@ export const PARAMS_ANIM = {
   nuvensJanela: 360, // largura da janela de deriva (m)
 };
 // Raio de submissão da vida (compartilhado com ambiente.js)
-export const RAIO_VIDA = 95;
+// Fauna visível num raio que acompanha o mundo ampliado (95 → 172 m,
+// ×PLAN/3): as aproximações longas mantêm os bichos vivos até mais perto.
+export const RAIO_VIDA = 172;
 
 const VS = `
 attribute vec3 aOffset;
@@ -47,14 +49,15 @@ attribute float aPhase;
 attribute float aRate;
 attribute float aSway;
 uniform float uTime;
+uniform float uQuadros;
 uniform vec4 uMovA; // orbita: cx, cz, raio, ecc | drift: span em w
 uniform vec4 uMovB; // orbita: y, omega | errante: amp em z, freq em w
 uniform vec4 uVento; // freq, _, rajadaFreq, rajadaWob
 varying vec2 vUv;
 varying float vDist;
 void main() {
-  float frame = floor(mod(uTime * aRate + aPhase * 4.0, 4.0));
-  vUv = vec2((uv.x + frame) * 0.25, uv.y);
+  float frame = floor(mod(uTime * aRate + aPhase * uQuadros, uQuadros));
+  vUv = vec2((uv.x + frame) / uQuadros, uv.y);
   vec3 base = aOffset;
   if (uMovB.y != 0.0) {
     // ÓRBITA (pássaros em voo): centro/r/ecc em uMovA, y/omega em uMovB
@@ -75,8 +78,9 @@ void main() {
       );
     }
     if (uMovA.w != 0.0) {
-      // DERIVA (nuvens): x percorre a janela e volta
-      base.x += mod(uTime * uMovB.z + aPhase * uMovA.w, uMovA.w) - uMovA.w * 0.5;
+      // DERIVA (nuvens): x percorre a janela e volta (span |w|, sinal marca esférico)
+      float span = abs(uMovA.w);
+      base.x += mod(uTime * uMovB.z + aPhase * span, span) - span * 0.5;
     }
   }
   vec2 q = position.xy * aScale;
@@ -88,8 +92,25 @@ void main() {
     q.x += sin(uTime * uVento.x + aPhase * 6.2832 + base.x * 0.37 + base.z * 0.29) *
       aSway * h * h * rajada * aScale;
   }
-  vec4 mv = modelViewMatrix * vec4(base, 1.0);
-  mv.xy += q;
+  // BILLBOARD CILÍNDRICO: o quadro gira só no eixo Y para encarar a câmera
+  // e fica DE PÉ no mundo — de cima (voo) os sprites ficam finos como
+  // plantas de verdade; andando no chão a arte continua de frente.
+  // Nuvens (uMovA.w<0) continuam billboards esféricos (céu não tem "pé").
+  vec4 mv;
+  if (uMovB.x < 0.0) {
+    // DEITADA (fauna aquática): quadro HORIZONTAL na lâmina — voando sobre
+    // a água a arte top-down lê como bicho nadando de verdade
+    vec3 mundo = base + vec3(q.x, 0.0, q.y);
+    mv = viewMatrix * vec4(mundo, 1.0);
+  } else if (uMovA.w < 0.0) {
+    mv = modelViewMatrix * vec4(base, 1.0);
+    mv.xy += q;
+  } else {
+    vec3 dir = cameraPosition - base;
+    vec3 right = normalize(vec3(dir.z, 0.0, -dir.x) + vec3(1e-5, 0.0, 0.0));
+    vec3 mundo = base + right * q.x + vec3(0.0, 1.0, 0.0) * (q.y + 0.5 * aScale);
+    mv = viewMatrix * vec4(mundo, 1.0);
+  }
   vDist = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -136,6 +157,7 @@ function bando(def, uniformsMar, rng, fogU) {
     phases = new Float32Array(def.n),
     rates = new Float32Array(def.n),
     sways = new Float32Array(def.n);
+  const quadros = def.quadros ?? 4;
   for (let i = 0; i < def.n; i++) {
     const [x, y, z, s] = def.place(i, rng);
     // raiz: a base do quadro (position.y = −0,5) assenta no chão
@@ -166,6 +188,7 @@ function bando(def, uniformsMar, rng, fogU) {
       mist: uniformsMar.mist,
       map: { value: tex },
       uAlpha: { value: def.alpha ?? 1 },
+      uQuadros: { value: quadros },
       uFogNear: fogU.uFogNear,
       uFogFar: fogU.uFogFar,
       uMovA: { value: new T.Vector4(...(def.movA ?? [0, 0, 0, 0])) },
@@ -318,6 +341,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-coelhos.png",
       n: 10,
       rate: 2.2,
+      quadros: 8,
       raiz: 1,
       sombra: 1,
       place() {
@@ -342,6 +366,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-peixes.png",
       n: 8,
       rate: 3.1,
+      movB: [-1, 0, 0, 0],
       place() {
         // saltando dentro da lâmina da lagoa (visível acima da água)
         const a = rng() * tau,
@@ -420,6 +445,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       n: 9,
       rate: 4.5,
       alpha: 0.85,
+      movB: [-1, 0, 0, 0],
       place() {
         const a = rng() * tau,
           r = 0.25 + rng() * 0.5;
@@ -435,6 +461,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-lirios-ondas.png",
       n: 12,
       rate: 1.5,
+      movB: [-1, 0, 0, 0],
       place() {
         const a = rng() * tau,
           r = 0.68 + rng() * 0.28;
@@ -489,6 +516,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-sapo.png",
       n: 10,
       rate: 1.7,
+      quadros: 8,
       raiz: 1,
       sombra: 1,
       place() {
@@ -502,6 +530,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-patos.png",
       n: 7,
       rate: 1,
+      movB: [-1, 0, 0, 0],
       place() {
         // nadando NA lagoa
         const a = rng() * tau,
@@ -518,6 +547,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-tartaruga.png",
       n: 6,
       rate: 0.7,
+      movB: [-1, 0, 0, 0],
       place() {
         const a = rng() * tau,
           r = 0.55 + rng() * 0.3;
@@ -572,6 +602,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-esquilo.png",
       n: 8,
       rate: 2.4,
+      quadros: 8,
       raiz: 1,
       sombra: 1,
       place() {
@@ -652,6 +683,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-porquinho.png",
       n: 6,
       rate: 1.5,
+      quadros: 8,
       sombra: 1,
       place() {
         // campo do desembarque (oeste da clareira)
@@ -713,6 +745,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-perereca.png",
       n: 5,
       rate: 0.6,
+      movB: [-1, 0, 0, 0],
       place() {
         // na borda da lâmina, entre os juncos
         const a = rng() * tau,
@@ -758,7 +791,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       rate: 0.12, // morfismo lentíssimo entre as 4 formas
       alpha: 0.92,
       renderOrder: 3,
-      movA: [0, 0, 0, P.nuvensJanela],
+      movA: [0, 0, 0, -P.nuvensJanela],
       movB: [0, 0, P.nuvensVel, 0],
       place() {
         // banda alta e escala contida: nuvem nunca cruza a frente do fort
@@ -775,6 +808,25 @@ export function criarFauna(scene, uniformsMar, fogU) {
     .map((d) => bando(d, uniformsMar, rng, fogU))
     .filter(Boolean);
   for (const b of bandos) scene.add(b.malha);
+  // Âncora de cada bando (centro das instâncias, 1× no load): a vida liga
+  // POR REGIÃO — patos acendem perto da poça, peixes perto da lagoa, os
+  // bichos do fort perto do gramado. Sem alocação dentro do loop de frames.
+  for (const b of bandos) {
+    const off = b.malha.geometry.getAttribute("aOffset");
+    let sx = 0,
+      sz = 0,
+      n = 0;
+    for (let i = 0; i < off.count; i++) {
+      const x = off.getX(i),
+        z = off.getZ(i);
+      if (x === 0 && z === 0) continue;
+      sx += x;
+      sz += z;
+      n++;
+    }
+    b.ax = n ? sx / n : FORT_PAD.x;
+    b.az = n ? sz / n : FORT_PAD.z;
+  }
 
   // Sombra-projeção de cada bicho terrestre: um disco escuro plano no chão
   // "planta" o billboard na grama (fim da leitura 2D flutuante). Todas as
@@ -827,9 +879,14 @@ export function criarFauna(scene, uniformsMar, fogU) {
     // do fort (câmera de longe no mapa não paga o bando). Sem alocação:
     // um loop de flags de visibilidade.
     update(c) {
-      const perto = Math.hypot(c.x - TK.x, c.z - TK.z) < RAIO_VIDA;
-      for (const b of bandos) b.malha.visible = perto;
-      if (sombraMesh) sombraMesh.visible = perto;
+      // Cada bando acende pela própria região (âncora calculada no load);
+      // as sombras projetadas são do gramado e seguem o fort.
+      for (const b of bandos)
+        b.malha.visible =
+          Math.hypot(c.x - b.ax, c.z - b.az) < RAIO_VIDA;
+      if (sombraMesh)
+        sombraMesh.visible =
+          Math.hypot(c.x - TK.x, c.z - TK.z) < RAIO_VIDA;
     },
     dispose() {
       for (const b of bandos) {

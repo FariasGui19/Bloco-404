@@ -71,8 +71,10 @@ transformed.z += sin(uTime * 0.93 + transformed.x * 0.12) * 0.27 * ventoH * raja
 // na borda → |dep − 0.46| < 0.26 liga a espuma do shader junto à margem.
 function construirLagoa(uniformsMar) {
   const LG = TREEFORT_GLB.lagoon,
-    aneis = 5,
-    setores = 26,
+    // 16×40: a bathymetry interpolada fica contínua — as facetas triangulares
+    // que apareciam de cima (5 anéis = degraus de 73 m) desaparecem.
+    aneis = 16,
+    setores = 40,
     pos = [],
     bat = [],
     wet = [],
@@ -115,7 +117,7 @@ function construirLagoa(uniformsMar) {
       foam: { value: new T.Color("#eaf7ee") },
     },
     vertexShader: `attribute float wetland,bathymetry; varying float marsh,dep; varying vec2 loc; varying float dist; void main(){marsh=wetland;dep=bathymetry;loc=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);dist=-mv.z;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader: `uniform float uTime,sub;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t);float ripple=smoothstep(.93,.995,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57,0.,1.)*(1.-marsh*.85));float glint=smoothstep(.986,1.,sin(loc.x*6.9+loc.y*5.3+uTime*1.7)*sin(loc.x*4.3-loc.y*6.1-uTime*1.1))*(1.-smoothstep(18.,70.,dist));c+=foam*glint*.15*(1.-marsh);c=mix(c,mist,smoothstep(140.,500.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
+    fragmentShader: `uniform float uTime,sub;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t+sin(loc.x*2.1)*.9);float ripple=smoothstep(.94,.998,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+sin(loc.y*1.9)*1.3+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57,0.,1.)*(1.-marsh*.85));float glint=smoothstep(.986,1.,sin(loc.x*6.9+loc.y*5.3+uTime*1.7)*sin(loc.x*4.3-loc.y*6.1-uTime*1.1))*(1.-smoothstep(18.,70.,dist));c+=foam*glint*.15*(1.-marsh);c=mix(c,mist,smoothstep(140.,500.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
   });
   const malha = new T.Mesh(geo, mat);
   malha.name = "treefort-lagoa";

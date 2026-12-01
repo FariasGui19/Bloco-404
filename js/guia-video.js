@@ -67,15 +67,19 @@ function alternar() {
 
 export function initGuiaVideo() {
   // F9 é livre no jogo (sem binding conflitante); listener global passivo.
+  // CAPTURE no window: o runtime da dimensão também escuta keydown em
+  // capture e faz stopImmediatePropagation das teclas "dele" — registrando
+  // primeiro e em capture, a guia recebe F9 antes e nunca é engolida.
   window.addEventListener(
     "keydown",
     (e) => {
       if (e.code === "F9") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         alternar();
       }
     },
-    { passive: false },
+    { capture: true },
   );
   // Console/debug: window.__guia916.ligar() / .desligar() / .alternar() e
   // .params.linhas = 0.8 etc. (aplicação imediata ao re-render).

@@ -79,9 +79,10 @@ else {
         const [x, z, y, keys] = {
           // Pontos da planta original × 3 (PLAN) no mundo ampliado.
           terra: [15, 120, ground(15, 120), ["KeyW", "ShiftLeft"]],
-          nado: [-453, 24, -0.42, ["KeyA"]],
-          mergulho: [-450, 183, -10, ["KeyD"]],
-          voo: [-156, 87, 154, ["KeyW"]],
+          // pontos re-ancorados ao mundo ampliado (água a oeste, ×PLAN)
+          nado: [-788, 24, -0.42, ["KeyA"]],
+          mergulho: [-790, 60, -10, ["KeyD"]],
+          voo: [-282, 157, 154, ["KeyW"]],
           câmera: [-12, 21, ground(-12, 21), []],
         }[mode];
         Object.assign(c, {

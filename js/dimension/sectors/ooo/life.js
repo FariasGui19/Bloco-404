@@ -9,6 +9,7 @@
 import * as T from "../../../vendor/three.module.js";
 import {
   POIS,
+  PLAN,
   HABITATS,
   LAGOON,
   CLOUD,
@@ -390,7 +391,10 @@ function fauna(scene) {
         if (mode === "prop") continue;
         // Só anima o entorno do jogador; o resto espera parado e barato.
         const far = (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2;
-        if (far > (mode === "fly" ? 260 : 150) ** 2) continue;
+        if (
+          far >
+          (mode === "fly" ? 260 * (PLAN / 3) : 150 * (PLAN / 3)) ** 2
+        ) continue;
         const t = clock * 0.6 + c.phase,
           px = who.x - c.x,
           pz = who.z - c.z,
@@ -515,6 +519,8 @@ function fauna(scene) {
 // Regras de conforto: névoa nunca começa a menos de 28 m (fora d'água), cor
 // de névoa com luminância < 0,9 (sem estourar para branco) e opacidade das
 // partículas ≤ 0,8 — o clima se sente, mas não cega a câmera.
+// ESCALA ÉPICA: as distâncias de clima escalam com o mundo (×PLAN/3) —
+// a nevasca continua abraçando o operador na mesma proporção do mapa.
 const climate = (
   color,
   size,
@@ -536,8 +542,8 @@ const climate = (
   glow,
   alpha,
   fog,
-  near,
-  far,
+  near: near * (PLAN / 3),
+  far: far * (PLAN / 3),
   sky,
   light,
   lux,

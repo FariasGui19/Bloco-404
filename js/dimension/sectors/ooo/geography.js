@@ -5,19 +5,30 @@
 // real, enquanto portas, janelas e degraus continuam em escala de pessoa.
 // Etapa Casa na Árvore: 3× (888 × 768 m de continente) — as Terras Gramadas
 // sozinhas têm agora a área que antes cabia a vários reinos.
-export const PLAN = 3;
+// ESCALA ÉPICA: 1 unidade de planta = 5,42 m (era 3). O vizinho mais
+// próximo do fort (Ilha do Gelo, 102,7 unidades) fica a 557 m — a MESMA
+// distância que antes separava a casa do Templo. O grid do terreno
+// (±576 m) continua cobrindo o mundo inteiro, sem custo de malha.
+export const PLAN = 5.42;
 export const P = (x, z) => [x * PLAN, z * PLAN];
 const at = ([x, z, ...rest]) => [x * PLAN, z * PLAN, ...rest];
-export const HALF = 576,
+// HALF 841: o mundo ampliado (SHORE até ±808 m) continua dentro do grid,
+// com folga exigida pelo teste (extent > SHORE_max + 30). As 433 linhas são
+// mantidas — mesma contagem de vértices/triângulos; a célula só cresce de
+// 2,67 para 3,89 m, resolução ainda fina para o estilo flat/toon.
+export const HALF = 841,
   GRID = 432,
   CELL = (2 * HALF) / GRID;
 // Nove células do CONTINENTE (não do retângulo de oceano). As seis faixas
 // externas incluem também suas águas costeiras, até os extremos da grade.
-export const CUT_X = [0, 162, 270, GRID],
-  CUT_Z = [0, 168, 264, GRID];
+export const CUT_X = [0, 179, 253, GRID],
+  // corte z do "centro" entre o pântano (173 m) e a geleca (249 m)
+  CUT_Z = [0, 183, 267, GRID];
 // Spawn defronte ao fort em GLB (gerado pelo otimizador, sobre o platô):
 // clareira a oeste do tronco, defronte à porta e à escadaria da rampa.
-export const SPAWN = Object.freeze({ x: -37.29, z: -6.75, yaw: 1.3067 });
+// SPAWN = casa[0] da rede de trilhas ((-6.881,-1.2456)·PLAN) — MESMA
+// expressão para os floats baterem bit a bit (o grafo do teste 3 usa strings).
+export const SPAWN = Object.freeze({ x: -6.881 * PLAN, z: -1.2456 * PLAN, yaw: 1.3067 });
 export const CLOUD = Object.freeze({
   x: -62 * PLAN,
   z: -27 * PLAN,
@@ -196,7 +207,10 @@ const CANYON = [
 ].map(at);
 // Poça dos lírios: espelho pequeno e raso no quintal da Casa na Árvore.
 // Afastada da base do fort: margem gramada de 8–14 m entre a árvore e a água.
-export const POND = { x: -42, z: 9, rx: 10, rz: 6.6, depth: 2.2 };
+// Quintal SUDOESTE do fort (73 m do tronco): longe da cabana/galpão e do
+// pé da rampa (face oeste do pad) e a 17 m da trilha da casa — a poça em
+// (−42,9) colidia com essas estruturas e afundava suas bases no GLB.
+export const POND = { x: -90, z: 25, rx: 10, rz: 6.6, depth: 2.2 };
 const BASINS = [
   [LAGOON.x, LAGOON.z, LAGOON.rx, LAGOON.rz, 8],
   [POND.x, POND.z, POND.rx, POND.rz, POND.depth],
@@ -404,7 +418,7 @@ function relief(x, z) {
       Math.max(-20, peak * (1 - ((x - cx) / rx) ** 2 - ((z - cz) / rz) ** 2)),
     );
   // Plataforma do recife: o arco fica a ~12 m, ao alcance de um mergulho.
-  const reef = Math.hypot(x + 150 * PLAN, z - 54 * PLAN);
+  const reef = Math.hypot(x + 144.1 * PLAN, z - 54 * PLAN);
   if (reef < 26) h = Math.max(h, -13.4 - 3.6 * smooth(9, 26, reef));
   return h;
 }
@@ -413,7 +427,7 @@ const trails = [
     "casa",
     "walk",
     [
-      [-12.43, -2.25],
+      [-6.881, -1.2456],
       [-13.2, -1.5],
       [-13.5, 1.5],
       [-12.6, 4.5],
@@ -584,7 +598,7 @@ const trails = [
       [-117, -6],
       [-125, 2],
       [-134, 4],
-      [-146, 4],
+      [-145, 4],
     ],
   ],
   // Desembarque oeste: a faixa de areia onde a rota de água devolve o
@@ -595,9 +609,9 @@ const trails = [
     "desembarque",
     "walk",
     [
-      [-144.6, 0],
-      [-143, 0.1],
-      [-141.33, 0.5],
+      [-141.5, 0],
+      [-140, 0.1],
+      [-138.5, 0.5],
       [-138, 1.5],
       [-135.5, 2.5],
       [-134, 4],
@@ -607,13 +621,13 @@ const trails = [
     "ilhas",
     "water",
     [
-      [-148, 4],
+      [-145.3, 4],
       [-144, 17],
       [-139, 23],
       [-137, 31],
       [-141, 39],
       [-145, 45],
-      [-150, 54],
+      [-144.1, 54],
     ],
   ],
   [
@@ -682,8 +696,8 @@ export const PARAMS_NEOUA = Object.freeze({
   yMax: 28,
   chaoNear: 0.34,
   chaoFar: 0.47,
-  altoNear: 1.0,
-  altoFar: 1.2,
+  altoNear: 1.1,
+  altoFar: 1.75,
 });
 export const HEIGHTS = new Float32Array(ROW * ROW);
 for (let z = 0; z < ROW; z++)
@@ -717,6 +731,20 @@ for (let z = 0; z < ROW; z++)
     const dl = Math.hypot((wx - LG_FT.x) / LG_FT.rx, (wz - LG_FT.z) / LG_FT.rz);
     if (dl < 1.2)
       h -= (1 - smooth(0.3, 1.08, dl)) * 2.2;
+    // Poça dos lírios: o pad achatou a bacia escavada em relief() (a poça
+    // ficou DRY — só grama a 6,2). Re-escava DEPOIS do pad: prato de −2,2 m
+    // no centro subindo a +1,2 na borda (praia acima da lâmina global em 0),
+    // fundido de volta ao gramado do pad entre 1,0 e 1,35 do raio.
+    const dp = Math.hypot(
+      (wx - POND.x) / POND.rx,
+      (wz - POND.z) / POND.rz,
+    );
+    if (dp < 1.35) {
+      const prato = -2.2 + 3.4 * smooth(0, 1, dp),
+        tp = 1 - smooth(1, 1.35, dp);
+      h = h * (1 - tp) + prato * tp;
+    }
+    // Praia da poça: tom de areia úmida no vértice (lê a mesma distância).
     HEIGHTS[z * ROW + x] = h;
   }
 export function terrainHeight(x, z) {
@@ -906,7 +934,7 @@ const places = [
     "Arco do Recife",
     "Recife",
     "13",
-    -150,
+    -144.1,
     54,
     "#87e4ea",
     "Enseada das velas · selo submerso",
@@ -946,6 +974,8 @@ export function regionAt(x, y, z) {
   if (
     terrainHeight(x, z) < -0.7 &&
     Math.hypot(x - LAGOON.x, z - LAGOON.z) > 17 * PLAN &&
+    // a poça dos lírios é quintal, não mar
+    Math.hypot(x - POND.x, z - POND.z) > POND.rx + 8 &&
     habitatAt(x, z) !== "mire"
   )
     return y < -1.5 ? "Recifes de Ooo" : "Mar de Ooo";

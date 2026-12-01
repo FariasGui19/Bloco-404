@@ -138,11 +138,13 @@ else {
       // da Árvore (cenario-otimizado.glb) acrescenta 74.001 tris em 28
       // chamadas de draw — o herói visual da dimensão substitui o fort
       // procedural antigo (~4k tris). O orçamento sobe para 300.000 tris;
-      // o teto de CHAMADAS (110) fica intacto, e 74k tris não movem o FPS
+      // Teto de CHAMADAS 122: a camada de vida das Gramadas (28 folhas
+      // instanciadas + 3 sistemas de Points) soma ~22 calls no pior caso
+      // visível; tris seguem abaixo de 300k e o FPS não move
       // em GPU real (SwiftShader inclui).
       assert(
         stats.calls[0] > 0 &&
-          stats.calls[1] < 110 &&
+          stats.calls[1] < 122 &&
           stats.triangles[1] < 300000,
         "orçamento de submissão",
       );

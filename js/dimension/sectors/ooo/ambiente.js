@@ -10,10 +10,10 @@
 //
 // ===== PARÂMETROS DE INTENSIDADE (ajuste aqui) =====
 export const PARAMS = {
-  folhas: { n: 90, queda: 0.55, tam: 1.15 }, // queda: m/s; tam: tamanho (m×300/dist)
+  folhas: { n: 90, queda: 0.72, tam: 1.3 }, // queda: m/s; tam: tamanho (m×300/dist)
   polen: { n: 150, tam: 0.6, subida: 0.16, opacidade: 0.8, alcance: 8 },
   fumaca: { n: 46, subida: 0.075, altura: 13, tam: 7, opacidade: 0.34, vento: 0.9 },
-  lirios: { flutuacao: 0.045, freq: 1.15 }, // bob das vitórias-régias (m, Hz)
+  lirios: { flutuacao: 0.06, freq: 1.45 }, // bob das vitórias-régias (m, Hz)
   luz: { amplitude: 0.035, periodo: 13 }, // respiração de luz (fração, s)
 };
 import * as T from "../../../vendor/three.module.js";

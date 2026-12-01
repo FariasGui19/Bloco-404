@@ -53,9 +53,9 @@ function aplicarVentoCopa(grupo, uniformsMar) {
           "#include <begin_vertex>",
           `#include <begin_vertex>
 float ventoH = smoothstep(13.0, 36.0, (modelMatrix * vec4(transformed, 1.0)).y);
-float rajadaC = 0.55 + 0.45 * sin(uTime * 0.31 + sin(uTime * 0.13) * 1.7);
-transformed.x += sin(uTime * 1.15 + transformed.z * 0.14 + transformed.y * 0.11) * 0.22 * ventoH * rajadaC;
-transformed.z += sin(uTime * 0.93 + transformed.x * 0.12) * 0.16 * ventoH * rajadaC;`,
+float rajadaC = 0.3 + 0.7 * (0.5 + 0.5 * sin(uTime * 0.45 + sin(uTime * 0.2) * 1.7));
+transformed.x += sin(uTime * 1.15 + transformed.z * 0.14 + transformed.y * 0.11) * 0.38 * ventoH * rajadaC;
+transformed.z += sin(uTime * 0.93 + transformed.x * 0.12) * 0.27 * ventoH * rajadaC;`,
         );
     };
   });

@@ -10,6 +10,7 @@
 import * as T from "../../../vendor/three.module.js";
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import { FORT_PAD, terrainHeight as H } from "./geography.js";
+import { blocked } from "./space.js";
 
 // PRNG determinístico próprio: a distribuição da fauna não desloca o fluxo
 // global (seed do continente posiciona vilas/flora de rotas testáveis).
@@ -25,15 +26,15 @@ function mulberry32(a) {
 
 // ===== PARÂMETROS DE VENTO/MOVIMENTO (ajuste aqui) =====
 export const PARAMS_ANIM = {
-  ventoFreq: 1.35, // Hz do balanço dos tufos (quanto maior, mais nervoso)
-  rajadaFreq: 0.31, // lentidão da rajada global (respiração do vento)
-  rajadaWob: 0.13, // irregularidade da rajada
-  orbitaOmega: 0.2, // rad/s dos pássaros em órbita (~31 s por volta)
+  ventoFreq: 1.5, // Hz do balanço dos tufos (quanto maior, mais nervoso)
+  rajadaFreq: 0.45, // lentidão da rajada global (respiração do vento)
+  rajadaWob: 0.2, // irregularidade da rajada
+  orbitaOmega: 0.32, // rad/s dos pássaros em órbita (~20 s por volta)
   orbitaRaio: 34, // raio médio da órbita ao redor da copa (m)
   orbitaY: 34, // altura média da órbita (m)
-  vooErrante: 0.55, // freq do vagar das borboletas
-  vooAmp: 1.4, // amplitude do vagar (m)
-  nuvensVel: 1.6, // m/s do deslize das nuvens
+  vooErrante: 0.85, // freq do vagar das borboletas
+  vooAmp: 2.2, // amplitude do vagar (m)
+  nuvensVel: 2.6, // m/s do deslize das nuvens
   nuvensJanela: 360, // largura da janela de deriva (m)
 };
 // Raio de submissão da vida (compartilhado com ambiente.js)
@@ -83,7 +84,7 @@ void main() {
     // VENTO: dobra o topo do quadro (h² = raiz presa ao chão), com rajada
     float h = position.y + 0.5;
     float rajada =
-      0.55 + 0.45 * sin(uTime * uVento.z + sin(uTime * uVento.w) * 1.7);
+      0.3 + 0.7 * (0.5 + 0.5 * sin(uTime * uVento.z + sin(uTime * uVento.w) * 1.7));
     q.x += sin(uTime * uVento.x + aPhase * 6.2832 + base.x * 0.37 + base.z * 0.29) *
       aSway * h * h * rajada * aScale;
   }
@@ -136,7 +137,11 @@ function bando(def, uniformsMar, rng) {
     sways = new Float32Array(def.n);
   for (let i = 0; i < def.n; i++) {
     const [x, y, z, s] = def.place(i, rng);
-    offsets.set([x, y, z], i * 3);
+    // raiz: a base do quadro (position.y = −0,5) assenta no chão
+    offsets.set(
+      [x, def.raiz ? H(x, z) + 0.52 * s - 0.05 : y, z],
+      i * 3,
+    );
     scales[i] = s;
     phases[i] = rng();
     rates[i] = def.rate * (0.85 + rng() * 0.3);
@@ -194,6 +199,7 @@ export function criarFauna(scene, uniformsMar) {
       );
       if (dl < 1) continue;
       if (excl && excl(x, z)) continue;
+      if (!livre(x, z, 0.9)) continue;
       return [x, z];
     }
     return null;
@@ -209,12 +215,28 @@ export function criarFauna(scene, uniformsMar) {
     return false;
   };
   const chao = (x, z) => H(x, z) + 0.04;
+  // Livre de colisão (pedras, corpos, casas) e de encosta: se um dos 4
+  // pontos cardeais do raio do quadro difere > 0,8 m do centro, é beira
+  // de bacia/muro — o quadro ficaria flutuando apoiado numa aresta só.
+  const livre = (x, z, raio) => {
+    const gy = H(x, z);
+    if (gy < FORT_PAD.y - 1.2 || gy > FORT_PAD.y + 2.5) return false;
+    if (
+      Math.abs(H(x + raio, z) - gy) > 0.8 ||
+      Math.abs(H(x - raio, z) - gy) > 0.8 ||
+      Math.abs(H(x, z + raio) - gy) > 0.8 ||
+      Math.abs(H(x, z - raio) - gy) > 0.8
+    )
+      return false;
+    return !blocked(x, gy + 0.45, z, 0.3, 0.6);
+  };
   const defFolhas = [
     {
       folha: "anim-grama.png",
       n: 150,
       rate: 5.5,
-      vento: 0.3,
+      vento: 0.55,
+      raiz: 1,
       place() {
         const p = noPlato(0.12, 0.92, tronco);
         if (!p) return [0, -999, 0, 0.1];
@@ -225,7 +247,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-flores.png",
       n: 60,
       rate: 3.4,
-      vento: 0.2,
+      vento: 0.35,
+      raiz: 1,
       place() {
         const p = noPlato(0.18, 0.88, (x, z) => tronco(x, z) || naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -313,7 +336,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-grama2.png",
       n: 90,
       rate: 4.2,
-      vento: 0.42,
+      vento: 0.7,
+      raiz: 1,
       place() {
         const p = noPlato(0.12, 0.92, tronco);
         if (!p) return [0, -999, 0, 0.1];
@@ -324,7 +348,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-flores2.png",
       n: 44,
       rate: 3,
-      vento: 0.24,
+      vento: 0.4,
+      raiz: 1,
       place() {
         const p = noPlato(0.18, 0.88, (x, z) => tronco(x, z) || naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -335,7 +360,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-cogumelos.png",
       n: 20,
       rate: 1.8,
-      vento: 0.05,
+      vento: 0.12,
+      raiz: 1,
       place() {
         // na sombra da copa: anel em volta do tronco (fora da colisão)
         const a = rng() * tau,
@@ -403,9 +429,9 @@ export function criarFauna(scene, uniformsMar) {
     {
       folha: "anim-neblina.png",
       n: 12,
-      rate: 0.55,
+      rate: 0.9,
       alpha: 0.4,
-      vento: 0.1,
+      vento: 0.24,
       place() {
         // véu de névoa na franja do platô (banda de falloff)
         const a = rng() * tau,
@@ -423,6 +449,139 @@ export function criarFauna(scene, uniformsMar) {
         const p = noPlato(0.15, 0.85, (x, z) => naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
         return [p[0], chao(p[0], p[1]) + 0.24, p[1], 0.5 + rng() * 0.25];
+      },
+    },
+    // ---- lote 4: fauna viva do dia a dia das Gramadas ----
+    {
+      folha: "anim-sapo.png",
+      n: 10,
+      rate: 1.7,
+      place() {
+        // perto da água, mas fora dela
+        const p = noPlato(0.2, 0.8, (x, z) => naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], chao(p[0], p[1]) + 0.62, p[1], 0.85 + rng() * 0.3];
+      },
+    },
+    {
+      folha: "anim-patos.png",
+      n: 7,
+      rate: 1,
+      place() {
+        // nadando NA lagoa
+        const a = rng() * tau,
+          r = 0.25 + rng() * 0.45;
+        return [
+          LG.x + Math.cos(a) * LG.rx * r,
+          LG.waterY + 0.34,
+          LG.z + Math.sin(a) * LG.rz * r,
+          1 + rng() * 0.3,
+        ];
+      },
+    },
+    {
+      folha: "anim-tartaruga.png",
+      n: 6,
+      rate: 0.7,
+      place() {
+        const a = rng() * tau,
+          r = 0.55 + rng() * 0.3;
+        return [
+          LG.x + Math.cos(a) * LG.rx * r,
+          LG.waterY + 0.22,
+          LG.z + Math.sin(a) * LG.rz * r,
+          0.9 + rng() * 0.3,
+        ];
+      },
+    },
+    {
+      folha: "anim-libelula.png",
+      n: 14,
+      rate: 11,
+      movB: [0, 0, 1.2, 1.5],
+      place() {
+        // voando rente à água
+        const a = rng() * tau,
+          r = 0.15 + rng() * 0.65;
+        return [
+          LG.x + Math.cos(a) * LG.rx * r,
+          LG.waterY + 0.35 + rng() * 0.8,
+          LG.z + Math.sin(a) * LG.rz * r,
+          0.7 + rng() * 0.25,
+        ];
+      },
+    },
+    {
+      folha: "anim-beija-flor.png",
+      n: 10,
+      rate: 14,
+      movB: [0, 0, 1.1, 1.3],
+      place() {
+        const p = noPlato(0.15, 0.8, (x, z) => tronco(x, z) || naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], chao(p[0], p[1]) + 1.4 + rng() * 1.4, p[1], 0.75 + rng() * 0.25];
+      },
+    },
+    {
+      folha: "anim-abelha.png",
+      n: 16,
+      rate: 16,
+      movB: [0, 0, 0.7, 1.8],
+      place() {
+        const p = noPlato(0.15, 0.85, (x, z) => tronco(x, z) || naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], chao(p[0], p[1]) + 0.8 + rng() * 1.2, p[1], 0.6 + rng() * 0.2];
+      },
+    },
+    {
+      folha: "anim-esquilo.png",
+      n: 8,
+      rate: 2.4,
+      place() {
+        // na sombra do tronco, correndo entre as raízes
+        const a = rng() * tau,
+          r = 10 + rng() * 4;
+        const x = TK.x + Math.cos(a) * r,
+          z = TK.z + Math.sin(a) * r * 0.95;
+        return [x, chao(x, z) + 0.55, z, 0.9 + rng() * 0.25];
+      },
+    },
+    {
+      folha: "anim-capim-alto.png",
+      n: 70,
+      rate: 4.6,
+      vento: 0.85,
+      raiz: 1,
+      place() {
+        const p = noPlato(0.14, 0.92, tronco);
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], 0, p[1], 1.7 + rng() * 1];
+      },
+    },
+    {
+      folha: "anim-arbusto.png",
+      n: 34,
+      rate: 3.2,
+      vento: 0.35,
+      raiz: 1,
+      place() {
+        const p = noPlato(0.22, 0.9, (x, z) => tronco(x, z) || naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], 0, p[1], 2 + rng() * 1.2];
+      },
+    },
+    {
+      folha: "anim-bandeirinha.png",
+      n: 9,
+      rate: 5,
+      vento: 0.55,
+      place() {
+        // nos corrimãos da rampa (sempre numedos pelo vento da colina)
+        const k = Math.floor(rng() * (TREEFORT_GLB.rampCells.length / 3)) * 3;
+        const x = TREEFORT_GLB.rampCells[k],
+          y = TREEFORT_GLB.rampCells[k + 1],
+          z = TREEFORT_GLB.rampCells[k + 2];
+        return [x + 0.4, y + 0.9, z, 1.15 + rng() * 0.25];
       },
     },
     // ---- nuvens: deslizam devagar sobre as Terras Gramadas ----

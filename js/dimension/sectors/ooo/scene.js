@@ -14,6 +14,7 @@ import { createLife } from "./life.js";
 import { createDoors } from "./doors.js";
 import { criarFauna } from "./anim.js";
 import { criarAmbiente } from "./ambiente.js";
+import { criarAudio } from "./audio.js";
 import { loadTreefortGLB } from "./treefort-glb.js";
 export function createOooScene() {
   const scene = new T.Scene(),
@@ -70,6 +71,9 @@ export function createOooScene() {
   // Ambiente vivo das Terras Gramadas: folhas/pólen/fumaça (Points com
   // movimento no shader), flutuação das vitórias-régias e respiração de luz.
   const ambiente = criarAmbiente(scene, water.uniforms, { hemi, sun, lirios: art.lirios });
+  // Som ambiente procedural (vento, água, pássaros) — WebAudio, criado no
+  // primeiro gesto do jogador; nada por frame além de dois .value lerp.
+  const audio = criarAudio();
   // Fort da Árvore em GLB: load assíncrono uma única vez; falha é logada e
   // não derruba a dimensão (a colisão/acessos já estão no modelo estático).
   let treefort = null;
@@ -93,7 +97,10 @@ export function createOooScene() {
     update(c, time, reduced, dt) {
       doors.update(c, time, reduced, dt);
       fauna.update(c);
-      water.uniforms.uTime.value = reduced ? 0 : time;
+      // O MUNDO VIVO nunca congela: reduced-motion abafa transições/câmera
+      // (runtime), mas o vento, a água e a fauna seguem — atmosfera é parte
+      // do lugar, não um efeito de interface.
+      water.uniforms.uTime.value = time;
       brooks.uniforms.uTime.value = reduced ? 0 : time;
       magma.uniforms.uTime.value = reduced ? 0 : time;
       life.update(time, reduced, c);
@@ -101,6 +108,7 @@ export function createOooScene() {
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
       // Ambiente vivo (partículas, lírios, luz) — movimento no shader.
       ambiente.update(c, time, reduced);
+      audio.update(c);
     },
     environment: {
       setCamera(camera, below, _y, renderer) {
@@ -158,6 +166,7 @@ export function createOooScene() {
         doors.dispose();
         fauna.dispose();
         ambiente.dispose();
+        audio.dispose();
         if (treefort) {
           scene.remove(treefort.group);
           treefort.dispose();

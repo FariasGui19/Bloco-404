@@ -450,22 +450,23 @@ export function makeModel() {
         Y = H(X, Z);
       cone(X, Y + 0.2, Z, 0.85, 0.7, 0.75, i % 2 ? "#4f8c33" : "#5f9b3c");
     }
-    // Caminhos de pedras redondas: chegada (sul) → escada de raiz; ramal
-    // oeste → oficina; ramal sudoeste → poça (com pedras de passo).
-    // (Pontos e consumo do rng compartilhado intactos do HEAD: o fluxo de
-    // seed única posiciona vilas e flora de rotas testáveis — mudar a
-    // contagem de sorteios aqui deslocaria o continente inteiro.)
+    // Caminhos de pedras redondas: do spawn (clareira leste) até a porta do
+    // tronco CONTORNANDO a lagoa; ramais ao poço e à oficina. RNG LOCAL
+    // (semente própria): a quantidade de pedras muda sem deslocar o fluxo
+    // global de seed única, que posiciona vilas e flora de rotas testáveis.
+    const rngPedra = random(404042),
+      tonsPedra = ["#b8b2a3", "#a8a294", "#c4beae", "#9d9889"];
     const stone = (X, Z, r) =>
       cyl(
-        X + (rng() - 0.5) * 0.24,
+        X + (rngPedra() - 0.5) * 0.24,
         H(X, Z) + 0.05,
-        Z + (rng() - 0.5) * 0.24,
+        Z + (rngPedra() - 0.5) * 0.24,
         r,
         0.15,
         r * 0.85,
-        pick(["#b8b2a3", "#a8a294", "#c4beae", "#9d9889"]),
+        tonsPedra[Math.floor(rngPedra() * tonsPedra.length)],
         0,
-        rng() * tau,
+        rngPedra() * tau,
       );
     const walk = (points, r0, r1) => {
       for (let i = 1; i < points.length; i++) {
@@ -483,10 +484,13 @@ export function makeModel() {
     // Chegada/spawn → porta do tronco (leste); ramais ao poço e à oficina.
     walk(
       [
-        [x + 1.2, z + 21],
-        [x + 1.6, z + 16],
-        [x + 2.6, z + 12.2],
-        [x + 3.2, z + 9.4],
+        [x + 10.6, z - 1.2], // spawn (P(−11.96) relativo: x=−24+12.04)
+        [x + 11.2, z + 1.6],
+        [x + 9.6, z + 5.4],
+        [x + 5.2, z + 6.8],
+        [x + 2.2, z + 4.8],
+        [x + 1.4, z + 1.6],
+        [x - 0.6, z - 0.6],
       ],
       0.95,
       0.72,
@@ -494,9 +498,8 @@ export function makeModel() {
     walk(
       [
         [x - 1.8, z + 6.4],
-        [x - 7.8, z + 3.2],
-        [x - 11.6, z + 1.2],
-        [x - 12.4, z + 2.2],
+        [x - 4.5, z + 7.8],
+        [x - 6.6, z + 8.8],
       ],
       0.68,
       0.68,
@@ -504,10 +507,9 @@ export function makeModel() {
     walk(
       [
         [x - 2.8, z + 5.6],
-        [x - 9.6, z + 3.2],
-        [x - 16.2, z + 2.2],
-        [x - 22.6, z + 4.4],
-        [x - 27.4, z + 6.4],
+        [x - 9.6, z + 4.2],
+        [x - 15.4, z + 5.4],
+        [x - 19.4, z + 6.4],
       ],
       0.7,
       0.6,

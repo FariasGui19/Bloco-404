@@ -12,6 +12,7 @@ import { model } from "./space.js";
 import { scenery } from "./scenery.js";
 import { createLife } from "./life.js";
 import { createDoors } from "./doors.js";
+import { criarFauna } from "./anim.js";
 import { loadTreefortGLB } from "./treefort-glb.js";
 export function createOooScene() {
   const scene = new T.Scene(),
@@ -83,6 +84,9 @@ export function createOooScene() {
   const art = scenery(scene, chunks, model);
   const life = createLife(scene);
   const doors = createDoors(scene, model.entrances);
+  // Fauna animada das Terras Gramadas: 10 folhas instanciadas (um draw por
+  // folha, quadros no shader — nada por frame na CPU).
+  const fauna = criarFauna(scene, water.uniforms);
   // Fort da Árvore em GLB: load assíncrono uma única vez; falha é logada e
   // não derruba a dimensão (a colisão/acessos já estão no modelo estático).
   let treefort = null;
@@ -105,6 +109,7 @@ export function createOooScene() {
     entrances: doors,
     update(c, time, reduced, dt) {
       doors.update(c, time, reduced, dt);
+      fauna.update(c);
       water.uniforms.uTime.value = reduced ? 0 : time;
       brooks.uniforms.uTime.value = reduced ? 0 : time;
       magma.uniforms.uTime.value = reduced ? 0 : time;
@@ -170,6 +175,7 @@ export function createOooScene() {
         art.dispose();
         life.dispose();
         doors.dispose();
+        fauna.dispose();
         if (treefort) {
           scene.remove(treefort.group);
           treefort.dispose();

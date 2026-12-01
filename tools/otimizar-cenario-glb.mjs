@@ -34,6 +34,9 @@ const SRC = "assets/models/cenario.glb";
 // longe do diorama — invisíveis de perto, sujam a AABB e o frustum culling).
 const DROP_MESHES = new Set([
   "extrudedSurface1_blinn16_0", // "cachoeira" esticada (jogo tem streams)
+  "pCone1_blinn16_0", // chaminé antiga do diorama: flutua sobre a copa
+  "pCylinder93_blinn16_0", // (corpo) — órfã da cachoeira dropada
+  "pCylinder94_blinn16_0", // (aro) — idem
   "pCube227_blinn41_0",
   "pCube237_blinn25_0",
   "pCylinder245_BLACK_0",

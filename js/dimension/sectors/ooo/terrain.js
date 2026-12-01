@@ -312,6 +312,13 @@ export function paths() {
   const bags = Array.from({ length: 9 }, () => ({ pos: [], col: [], idx: [] })),
     slot = (x, z) =>
       3 * (z < -96 ? 0 : z < 96 ? 1 : 2) + (x < -108 ? 0 : x < 108 ? 1 : 2);
+  // Interior do platô das Terras Gramadas: as estradas de terra do mapa
+  // NÃO entram — o disco do GLB já tem os próprios caminhos (pedras) e a
+  // faixa cortava a Casa na Árvore e a lagoa. A rota continua caminhável
+  // (lógica/testes); só a pintura desce do gramado.
+  const foraDoPlato = (x, z) =>
+    Math.hypot((x - FORT_PAD.x) / FORT_PAD.rx, (z - FORT_PAD.z) / FORT_PAD.rz) >=
+    0.94;
   function strip(points, width, color, rim, offset = 0) {
     const samples = [];
     for (let i = 1; i < points.length; i++) {
@@ -329,8 +336,15 @@ export function paths() {
       fill = C(color),
       tmp = C(color);
     for (let i = 0; i < samples.length; i++) {
-      const [x, z] = samples[i],
-        [ax, az] = samples[Math.max(0, i - 1)],
+      const [x, z] = samples[i];
+      // Rompe a cadeia dentro do platô: sem vértices, sem triângulos — a
+      // faixa retoma exatamente onde o platô termina.
+      if (!foraDoPlato(x, z)) {
+        last = null;
+        prev = samples[i];
+        continue;
+      }
+      const [ax, az] = samples[Math.max(0, i - 1)],
         [bx, bz] = samples[Math.min(i + 1, samples.length - 1)],
         d = Math.hypot(bx - ax, bz - az) || 1;
       const dx = (bz - az) / d,

@@ -48,5 +48,5 @@ export const TREEFORT_GLB = {
     rz: 7.60,
     waterY: 6.37,
   },
-  meta: {"scale":34,"anchor":[-24,-3],"heightM":54.4,"canopyM":39.1,"trunkM":12.7,"tris":74003,"drawCalls":28,"bytes":4117500,"cells":80},
+  meta: {"scale":34,"anchor":[-24,-3],"heightM":54.4,"canopyM":39.1,"trunkM":12.7,"tris":73845,"drawCalls":28,"bytes":4107948,"cells":80},
 };

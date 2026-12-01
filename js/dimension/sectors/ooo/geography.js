@@ -629,13 +629,14 @@ const ROW = GRID + 1;
 export const FORT_PAD = Object.freeze({
   x: -22,
   z: -1,
-  // Terras Gramadas generosas: no desenho, Finn e Jake não enxergam outros
-  // reinos da clareira — o horizonte é todo grama. Elipse de 64 m + falloff
-  // de 28 m mantém Reino Doce (z −159), lagoa do jogo (81, 36), bioma rocha
-  // (−126, 51) e o deserto (x ≥ 240) fora do platô.
-  rx: 64,
-  rz: 64,
-  band: 28, // largura da transição para o relevo natural (m)
+  // Terras Gramadas BEM generosas: no desenho, Finn e Jake não enxergam
+  // outros reinos da clareira — o horizonte é todo grama. Elipse de 96 m +
+  // falloff de 36 m (~260 m de clareira): Reino Doce (159 m → 1,66 da
+  // elipse), lagoa do jogo (186 m) e o deserto continuam fora; o bioma
+  // rocha (−126, 51 → 1,31) fica só na franja do falloff, sem achatar.
+  rx: 96,
+  rz: 96,
+  band: 36, // largura da transição para o relevo natural (m)
   y: 6.2, // mediana do relevo na pegada do fort (6,15) arredondada
 });
 export const HEIGHTS = new Float32Array(ROW * ROW);
@@ -649,12 +650,19 @@ for (let z = 0; z < ROW; z++)
           (wz - FORT_PAD.z) / FORT_PAD.rz,
         ),
       // 1 dentro da elipse, 0 além da banda — smoothstep sem degrau.
-      k =
+      k0 =
         d <= 1
           ? 1
-          : d >= 1 + FORT_PAD.band / FORT_PAD.rx
+          : d >= 1 + FORT_PAD.band / FORT_PAD.rz
             ? 0
-            : 1 - smooth(1, 1 + FORT_PAD.band / FORT_PAD.rx, d);
+            : 1 - smooth(1, 1 + FORT_PAD.band / FORT_PAD.rz, d),
+      // A lagoa do jogo (LAGOON) fica na franja do platô: o pad desliga
+      // ali para a bacia e a praia manterem a batimetria original.
+      kl = Math.hypot(
+        (wx - LAGOON.x) / LAGOON.rx,
+        (wz - LAGOON.z) / LAGOON.rz,
+      ),
+      k = k0 * smooth(1.0, 1.22, kl);
     HEIGHTS[z * ROW + x] = relief(wx, wz) * (1 - k) + FORT_PAD.y * k;
   }
 export function terrainHeight(x, z) {

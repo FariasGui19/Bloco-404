@@ -118,8 +118,10 @@ test("atlas de vida: uma folha, onze espécies com quadros válidos e orçamento
       name,
     );
   }
-  // 4 imagens herdadas + atlas + 7 folhas do fort e das Gramadas.
+  // 4 imagens herdadas + atlas + 7 folhas do fort e das Gramadas + o
+  // diretório anim/ (10 folhas de fauna animada das Terras Gramadas).
   assert.deepEqual(readdirSync(ART).sort(), [
+    "anim",
     "carta-de-chegada.jpg",
     "casca-da-casa.png",
     "flores-da-trilha.png",

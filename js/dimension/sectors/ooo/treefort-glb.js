@@ -33,12 +33,13 @@ function despejar(objeto) {
 }
 
 // Lagoa nativa: o plano azul do export (bucket "fort-tex16") é escondido e
-// substituído por um disco com o MESMO shader do oceano (terrain.js/ocean) —
-// ondulação, tom raso→fundo e espuma de margem de graça. O uniform uTime é
-// COMPARTILHADO com o mar (um único update por frame em scene.js); nada é
+// substituído por um disco com o shader do oceano (terrain.js/ocean) —
+// ondulação e espuma de margem de graça, com PALETA PRÓPRIA mais funda:
+// uTime/mist/sub são COMPARTILHADOS por referência com o mar (um único
+// update por frame em scene.js); shallow/deep/foam são da lagoa. Nada é
 // alocado por frame e o disco entra no dispose do grupo.
-// bathymetry ≈ 0,28 na borda → |dep − 0.46| < 0.26 liga a espuma do shader
-// exatamente junto à margem; centro ~1,8 m dá o tom profundo.
+// bathymetry ~4,6 no centro → tom azul-profundo e lâmina quase opaca; ~0,28
+// na borda → |dep − 0.46| < 0.26 liga a espuma do shader junto à margem.
 function construirLagoa(uniformsMar) {
   const LG = TREEFORT_GLB.lagoon,
     aneis = 5,
@@ -54,7 +55,7 @@ function construirLagoa(uniformsMar) {
     for (let s = 0; s <= setores; s++) {
       const a = (s / setores) * Math.PI * 2;
       pos.push(LG.x + Math.cos(a) * LG.rx * rr, LG.waterY, LG.z + Math.sin(a) * LG.rz * rr);
-      bat.push(1.8 - 1.5 * rn); // 1.8 no centro → 0.3 na borda
+      bat.push(4.6 - 4.3 * rn); // 4.6 no centro → 0.3 na borda
       wet.push(0);
     }
   }
@@ -73,9 +74,16 @@ function construirLagoa(uniformsMar) {
     side: T.DoubleSide,
     transparent: true,
     depthWrite: false,
-    // Uniforms compartilhados com o oceano por referência: uTime anima sem
-    // custo extra; mist/sub acompanham o clima e o mergulho do jogador.
-    uniforms: uniformsMar,
+    // uTime/mist/sub: as MESMAS referências do oceano (animação e clima sem
+    // custo extra). Paleta da lagoa: mais saturada e funda que o mar raso.
+    uniforms: {
+      uTime: uniformsMar.uTime,
+      sub: uniformsMar.sub,
+      mist: uniformsMar.mist,
+      shallow: { value: new T.Color("#3fa8c9") },
+      deep: { value: new T.Color("#155d87") },
+      foam: { value: new T.Color("#eaf7ee") },
+    },
     vertexShader: `attribute float wetland,bathymetry; varying float marsh,dep; varying vec2 loc; varying float dist; void main(){marsh=wetland;dep=bathymetry;loc=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);dist=-mv.z;gl_Position=projectionMatrix*mv;}`,
     fragmentShader: `uniform float uTime,sub;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t);float ripple=smoothstep(.93,.995,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57,0.,1.)*(1.-marsh*.85));c=mix(c,mist,smoothstep(140.,500.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
   });

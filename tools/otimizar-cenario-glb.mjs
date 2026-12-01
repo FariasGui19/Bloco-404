@@ -276,7 +276,10 @@ for (const p of prims.filter((p) => p.mat === 14 || p.mat === 2)) {
 //    viraria um pedestal de 13 m);
 //  - sob a lâmina do mar o terreno se achata a −0,35 m (a água cobre).
 const SEA_FLOOR = -0.35;
-const SKIRT = 1.5;
+// Saia/raízes mergulham 2,2× sob o gramado: no platô do fort (FORT_PAD em
+// geography.js) a base fica uniformemente enterrada — sem fresta sob a copa
+// nem raiz flutuando na transição do relevo.
+const SKIRT = 2.2;
 const groundAt = (x, z, yOrig) => {
       const h = Math.max(terrainHeight(x, z), SEA_FLOOR) + LIFT;
       return h + (yOrig >= slabTop ? (yOrig - slabTop) * SCALE : (yOrig - slabTop) * SKIRT);
@@ -296,6 +299,7 @@ const targetTris = (p) => Math.max(24, Math.round(p.tris * matRatio[p.mat]));
 
 let outTris = 0;
 const perMat = {};
+const lagoon = { min: [1e9, 1e9], max: [-1e9, -1e9] }; // AABB em mundo do espelho d'água (mat 16)
 for (const p of prims) {
   // índices e posições locais da primitiva
   let idx = p.idx ? new Uint32Array(p.idx) : null;
@@ -340,7 +344,6 @@ for (const p of prims) {
     }
     return true;
   };
-  let dbgWyMin = 1e9, dbgWyMax = -1e9, dbgViBad = -1;
   for (const vi of idx) {
     if (fin.has(vi)) continue;
     const t3 = vi * 3,
@@ -348,11 +351,14 @@ for (const p of prims) {
     const wx = pos[t3] * p.mat4.elements[0] + pos[t3 + 1] * p.mat4.elements[4] + pos[t3 + 2] * p.mat4.elements[8] + p.mat4.elements[12];
     const wy0 = pos[t3] * p.mat4.elements[1] + pos[t3 + 1] * p.mat4.elements[5] + pos[t3 + 2] * p.mat4.elements[9] + p.mat4.elements[13];
     const wz = pos[t3] * p.mat4.elements[2] + pos[t3 + 1] * p.mat4.elements[6] + pos[t3 + 2] * p.mat4.elements[10] + p.mat4.elements[14];
-    if (b.key === "tex11") {
-      if (wy0 < dbgWyMin) { dbgWyMin = wy0; dbgViBad = vi; }
-      if (wy0 > dbgWyMax) dbgWyMax = wy0;
-      if (vi === 1003)
-        console.log(`    V1003 raw px ${pos[t3].toFixed(2)} py ${pos[t3 + 1].toFixed(2)} pz ${pos[t3 + 2].toFixed(2)} → wy0 ${wy0.toFixed(3)} | mat4 [${Array.from(p.mat4.elements).map((v) => +v.toFixed(4))}]`);
+    // Espelho do lago (pCylinder54/55, mat 16): AABB em mundo para o data —
+    // o jogo esconde este bucket e desenha água nativa (shader do oceano,
+    // espuma de margem) por cima do leito.
+    if (p.mat === 16) {
+      lagoon.min[0] = Math.min(lagoon.min[0], ANCHOR[0] + wx * SCALE);
+      lagoon.min[1] = Math.min(lagoon.min[1], ANCHOR[1] + wz * SCALE);
+      lagoon.max[0] = Math.max(lagoon.max[0], ANCHOR[0] + wx * SCALE);
+      lagoon.max[1] = Math.max(lagoon.max[1], ANCHOR[1] + wz * SCALE);
     }
     fin.set(vi, [
       ANCHOR[0] + wx * SCALE,
@@ -420,6 +426,10 @@ for (const [k, v] of Object.entries(perMat))
 console.log(`tris: ${Math.round(prims.reduce((a, p) => a + p.tris, 0))} → ${Math.round(outTris)} em ${buckets.size} buckets`);
 
 // ---- 6. Colisão: raster da rampa em células-degrau ----
+// Eixo do tronco em metros de jogo: o pé da rampa abraça o tronco —
+// prateleiras de raiz distantes (saia oeste, > 8 m do eixo) não são o pé.
+const axisW = [ANCHOR[0] + axis[0] * SCALE, ANCHOR[1] + axis[1] * SCALE];
+const fromAxis = (x, z) => Math.hypot(x - axisW[0], z - axisW[1]);
 const cells = new Map(); // "i,j" → {top, min}
 const cellKey = (x, z) => `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
 for (const p of rampPrims) {
@@ -459,6 +469,7 @@ const near = (x, z) => {
 const sorted = [...flat].sort((a, b) => a.top - b.top);
 let rampBase = null;
 for (const c of sorted) {
+  if (fromAxis(c.x, c.z) > 8) continue;
   const nb = near(c.x, c.z);
   if (nb.length >= 5 && nb.every((o) => o.top <= c.top + 0.15)) {
     rampBase = c;
@@ -473,7 +484,8 @@ for (const c of [...sorted].reverse()) {
     break;
   }
 }
-if (!rampBase) rampBase = sorted[0];
+if (!rampBase)
+  rampBase = [...sorted].sort((a, b) => fromAxis(a.x, a.z) - fromAxis(b.x, b.z))[0];
 if (!rampTop) rampTop = sorted[sorted.length - 1];
 console.log(`células de rampa: ${flat.length} | base y=${rampBase.top.toFixed(1)} | topo y=${rampTop.top.toFixed(1)}`);
 
@@ -612,6 +624,17 @@ export const TREEFORT_GLB = {
   entrances: {
     tronco: { x: ${troncoPos[0].toFixed(2)}, y: ${gy(troncoPos[0], troncoPos[1]).toFixed(2)}, z: ${troncoPos[1].toFixed(2)} },
     cabana: { x: ${cabanaPos[0].toFixed(2)}, y: ${gy(cabanaPos[0], cabanaPos[1]).toFixed(2)}, z: ${cabanaPos[1].toFixed(2)} },
+  },
+  // Lagoa do fort: espelho d'água nativo (shader do oceano) substitui o
+  // plano azul do export. O export NÃO tem buraco na base — o disco azul
+  // cobre o gramado — então a lâmina nativa fica 5 cm ACIMA do gramado
+  // (espelho raso; o fundo visível é a própria grama do disco).
+  lagoon: {
+    x: ${((lagoon.min[0] + lagoon.max[0]) / 2).toFixed(2)},
+    z: ${((lagoon.min[1] + lagoon.max[1]) / 2).toFixed(2)},
+    rx: ${((lagoon.max[0] - lagoon.min[0]) / 2 + 0.5).toFixed(2)},
+    rz: ${((lagoon.max[1] - lagoon.min[1]) / 2 + 0.5).toFixed(2)},
+    waterY: ${(terrainHeight((lagoon.min[0] + lagoon.max[0]) / 2, (lagoon.min[1] + lagoon.max[1]) / 2) + LIFT + 0.05).toFixed(2)},
   },
   meta: ${JSON.stringify(meta)},
 };

@@ -15,9 +15,9 @@ export const HALF = 576,
 // externas incluem também suas águas costeiras, até os extremos da grade.
 export const CUT_X = [0, 162, 270, GRID],
   CUT_Z = [0, 168, 264, GRID];
-// Spawn defronte ao fort em GLB (gerado pelo otimizador): clareira a leste,
-// olhando para a porta do tronco.
-export const SPAWN = Object.freeze({ x: -11.01, z: -0.26, yaw: -1.7881 });
+// Spawn defronte ao fort em GLB (gerado pelo otimizador, sobre o platô):
+// clareira a leste do pé da rampa, olhando para a porta do tronco.
+export const SPAWN = Object.freeze({ x: -11.96, z: -4.36, yaw: -1.4524 });
 export const CLOUD = Object.freeze({
   x: -62 * PLAN,
   z: -27 * PLAN,
@@ -390,7 +390,7 @@ const trails = [
     "casa",
     "walk",
     [
-      [-3.67, -0.08666666666666667],
+      [-3.9866666666666668, -1.4533333333333334],
       [3, 25],
       [-4, 18],
       [-5, 9],
@@ -555,6 +555,22 @@ const trails = [
       [-146, 4],
     ],
   ],
+  // Desembarque oeste: a faixa de areia onde a rota de água devolve o
+  // operador à terra (teste 6 caminha de volta ao gramado). Como trilha —
+  // ligada à rede pelo nó do cais —, as portas de flora (routeDistance)
+  // mantêm a areia livre de troncos para sempre.
+  [
+    "desembarque",
+    "walk",
+    [
+      [-144.6, 0],
+      [-143, 0.1],
+      [-141.33, 0.5],
+      [-138, 1.5],
+      [-135.5, 2.5],
+      [-134, 4],
+    ],
+  ],
   [
     "ilhas",
     "water",
@@ -599,10 +615,43 @@ export function routeDistance(x, z) {
   return Math.sqrt(best);
 }
 const ROW = GRID + 1;
+// Platô da Casa da Árvore: o fort em GLB (cenario-otimizado.glb) conforma a
+// própria base ao terreno, mas o relevo natural varia de −2,2 m (bacia seca
+// da poça procedural antiga) a +8,9 m dentro da pegada dele — o gramado
+// exportado vira uma folha enrugada que engole telhados e faz raízes
+// mergulharem. Um platô suave (elipse interna achatada + falloff de 16 m)
+// dá chão contínuo para o fort inteiro: base, raízes, rampa e lagoa
+// assentam num gramado plano que desce devagar para as dunas vizinhas.
+// Aplicado no HEIGHTS (fonte única): malha, colisão, ocean() e trilhas
+// enxergam o mesmo assentamento. O otimizador do GLB conforma a base a
+// este mesmo valor via terrainHeight().
+export const FORT_PAD = Object.freeze({
+  x: -22,
+  z: -1,
+  rx: 40,
+  rz: 40,
+  band: 16, // largura da transição para o relevo natural (m)
+  y: 6.2, // mediana do relevo na pegada do fort (6,15) arredondada
+});
 export const HEIGHTS = new Float32Array(ROW * ROW);
 for (let z = 0; z < ROW; z++)
-  for (let x = 0; x < ROW; x++)
-    HEIGHTS[z * ROW + x] = relief(x * CELL - HALF, z * CELL - HALF);
+  for (let x = 0; x < ROW; x++) {
+    const wx = x * CELL - HALF,
+      wz = z * CELL - HALF,
+      d =
+        Math.hypot(
+          (wx - FORT_PAD.x) / FORT_PAD.rx,
+          (wz - FORT_PAD.z) / FORT_PAD.rz,
+        ),
+      // 1 dentro da elipse, 0 além da banda — smoothstep sem degrau.
+      k =
+        d <= 1
+          ? 1
+          : d >= 1 + FORT_PAD.band / FORT_PAD.rx
+            ? 0
+            : 1 - smooth(1, 1 + FORT_PAD.band / FORT_PAD.rx, d);
+    HEIGHTS[z * ROW + x] = relief(wx, wz) * (1 - k) + FORT_PAD.y * k;
+  }
 export function terrainHeight(x, z) {
   const u = clamp((x + HALF) / CELL, 0, GRID - 1e-7),
     v = clamp((z + HALF) / CELL, 0, GRID - 1e-7);

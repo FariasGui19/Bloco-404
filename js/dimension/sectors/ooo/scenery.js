@@ -4,9 +4,9 @@ import {
   CELL,
   CUT_X,
   CUT_Z,
-  POND,
   terrainHeight as H_,
 } from "./geography.js";
+import { TREEFORT_GLB } from "./treefort-glb-data.js";
 const asset = (name) =>
   new URL("../../../../assets/sprites/terra-de-ooo/" + name, import.meta.url)
     .href;
@@ -436,22 +436,25 @@ export function scenery(scene, chunks, model) {
     cutMat("flores-da-trilha.png", "#7ab54e"),
   );
   scene.add(flowers);
-  // Poça dos lírios: pranchas DEITADAS na água (itens 1 e 2 da folha) e
-  // juncos verticais na margem (item 3). Uma chamada de desenho cada.
+  // Lagoa do fort em GLB (TREEFORT_GLB.lagoon): vitórias-régias DEITADAS na
+  // água (itens 1 e 2 da folha) e juncos verticais na margem (item 3) —
+  // uma chamada de desenho cada. A poça procedural antiga virou o espelho
+  // nativo da GLB; os lírios acompanham (a poça velha secou na escala 3×).
   const pondUV = (i) => {
     const v = i & 3;
     return [(v % 2) * 0.5, v > 1 ? 0 : 0.5, 0.5, 0.5];
   };
-  const lotus = [],
+  const LG = TREEFORT_GLB.lagoon,
+    lotus = [],
     reeds = [];
   for (let i = 0; i < 8; i++) {
     const a = (i * 2.399 + 0.7) % (Math.PI * 2),
       r = 0.3 + ((i * 29) % 10) / 16,
       w = 1.5 + ((i * 17) % 5) / 8;
     lotus.push([
-      POND.x + Math.cos(a) * POND.rx * r,
-      0.035,
-      POND.z + Math.sin(a) * POND.rz * r,
+      LG.x + Math.cos(a) * LG.rx * r * 0.92,
+      LG.waterY + 0.05,
+      LG.z + Math.sin(a) * LG.rz * r * 0.92,
       w,
       w * 0.88,
       a * 1.7,
@@ -460,11 +463,11 @@ export function scenery(scene, chunks, model) {
   }
   for (let i = 0; i < 6; i++) {
     const a = (i * 1.13 + 0.6) % (Math.PI * 2),
-      rx = POND.x + Math.cos(a) * POND.rx * 0.98,
-      rz = POND.z + Math.sin(a) * POND.rz * 0.98;
+      rx = LG.x + Math.cos(a) * LG.rx * 1.04,
+      rz = LG.z + Math.sin(a) * LG.rz * 1.04;
     reeds.push([
       rx,
-      H_(rx, rz) - 0.05,
+      H_(rx, rz) + 0.06,
       rz,
       1.5,
       1.9,

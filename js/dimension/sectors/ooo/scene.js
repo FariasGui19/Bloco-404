@@ -85,7 +85,7 @@ export function createOooScene() {
   // Fort da Árvore em GLB: load assíncrono uma única vez; falha é logada e
   // não derruba a dimensão (a colisão/acessos já estão no modelo estático).
   let treefort = null;
-  loadTreefortGLB().then((r) => {
+  loadTreefortGLB(water.uniforms).then((r) => {
     if (r) {
       scene.add(r.group);
       treefort = r;

@@ -1,8 +1,9 @@
 // Carregamento assíncrono do Fort da Árvore em GLB (assets/models/cenario-otimizado.glb).
 // A geometria já sai do otimizador em coordenadas de jogo (escala 34×, âncora
-// P(-8,-1), gramado conformado ao terreno) — nada de transform aqui: o grupo
-// entra na cena como veio. A colisão (tronco, rampa, raízes-escada) é estática
-// e vem de treefort-glb-data.js via landmarks.js; este módulo é só o visual.
+// P(-8,-1), gramado conformado ao platô FORT_PAD) — nada de transform aqui: o
+// grupo entra na cena como veio. A colisão (tronco, rampa, raízes-escada) é
+// estática e vem de treefort-glb-data.js via landmarks.js; este módulo é só o
+// visual — mais o espelho d'água nativo da lagoa do fort.
 //
 // Requisitos da tarefa cumpridos aqui:
 //  - load assíncrono com tratamento de erro e log claro (falha ⇒ cena sem o
@@ -31,7 +32,60 @@ function despejar(objeto) {
   });
 }
 
-export function loadTreefortGLB() {
+// Lagoa nativa: o plano azul do export (bucket "fort-tex16") é escondido e
+// substituído por um disco com o MESMO shader do oceano (terrain.js/ocean) —
+// ondulação, tom raso→fundo e espuma de margem de graça. O uniform uTime é
+// COMPARTILHADO com o mar (um único update por frame em scene.js); nada é
+// alocado por frame e o disco entra no dispose do grupo.
+// bathymetry ≈ 0,28 na borda → |dep − 0.46| < 0.26 liga a espuma do shader
+// exatamente junto à margem; centro ~1,8 m dá o tom profundo.
+function construirLagoa(uniformsMar) {
+  const LG = TREEFORT_GLB.lagoon,
+    aneis = 5,
+    setores = 26,
+    pos = [],
+    bat = [],
+    wet = [],
+    idx = [];
+  for (let r = 0; r <= aneis; r++) {
+    // raio normalizado com borda levemente além do espelho do export
+    const rn = r / aneis,
+      rr = 0.55 + 0.5 * rn; // 0.55 → 1.05 do (rx, rz)
+    for (let s = 0; s <= setores; s++) {
+      const a = (s / setores) * Math.PI * 2;
+      pos.push(LG.x + Math.cos(a) * LG.rx * rr, LG.waterY, LG.z + Math.sin(a) * LG.rz * rr);
+      bat.push(1.8 - 1.5 * rn); // 1.8 no centro → 0.3 na borda
+      wet.push(0);
+    }
+  }
+  const row = setores + 1;
+  for (let r = 0; r < aneis; r++)
+    for (let s = 0; s < setores; s++) {
+      const a = r * row + s;
+      idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+    }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("bathymetry", new T.Float32BufferAttribute(bat, 1));
+  geo.setAttribute("wetland", new T.Float32BufferAttribute(wet, 1));
+  geo.setIndex(idx);
+  const mat = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    // Uniforms compartilhados com o oceano por referência: uTime anima sem
+    // custo extra; mist/sub acompanham o clima e o mergulho do jogador.
+    uniforms: uniformsMar,
+    vertexShader: `attribute float wetland,bathymetry; varying float marsh,dep; varying vec2 loc; varying float dist; void main(){marsh=wetland;dep=bathymetry;loc=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);dist=-mv.z;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader: `uniform float uTime,sub;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t);float ripple=smoothstep(.93,.995,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57,0.,1.)*(1.-marsh*.85));c=mix(c,mist,smoothstep(140.,500.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
+  });
+  const malha = new T.Mesh(geo, mat);
+  malha.name = "treefort-lagoa";
+  malha.renderOrder = 1; // depois do gramado opaco, antes dos billboards
+  return malha;
+}
+
+export function loadTreefortGLB(uniformsMar = null) {
   if (cache) return cache;
   // URL resolvida a partir deste módulo (igual aos sprites em scenery.js):
   // páginas em /docs/ ou na raiz carregam o mesmo modelo sem 404.
@@ -53,6 +107,9 @@ export function loadTreefortGLB() {
           o.receiveShadow = false;
           o.matrixAutoUpdate = false; // estático: zero custo por frame
           o.updateMatrix();
+          // Plano azul do lago do export: substituído pela lagoa nativa
+          // (shader do oceano, espuma de margem). Escondê-lo mantém o leito.
+          if (o.name === "fort-tex16") o.visible = false;
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           for (const m of mats)
             if (m && m.map) {
@@ -60,6 +117,7 @@ export function loadTreefortGLB() {
               m.map.needsUpdate = true;
             }
         });
+        if (uniformsMar) group.add(construirLagoa(uniformsMar));
         console.log(
           `[treefort-glb] carregado: ${TREEFORT_GLB.meta.tris} tris, ` +
             `${TREEFORT_GLB.meta.drawCalls} draw calls, ` +

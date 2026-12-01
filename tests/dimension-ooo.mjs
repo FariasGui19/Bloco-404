@@ -172,6 +172,10 @@ test("doze trilhas terrestres percorridas nos dois sentidos com o controlador de
           y: space.groundAt(x, z, id === "cais" ? Infinity : H(x, z) + 0.8),
         });
       for (const pt of path.slice(1)) toward(c, pt);
+      // Assentar: o fim de trilha pode pegar o passo no ar numa encosta
+      // (beira de praia/duna) — a canário é a travessia completa em terra,
+      // não o instante exato de parada.
+      tick(c, 12, []);
       assert(!c.flying);
       assert(c.grounded);
     }

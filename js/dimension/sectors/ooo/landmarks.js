@@ -12,7 +12,6 @@ import {
   P,
   PEAKS,
   LAVA,
-  POND,
   RED_ROCK,
   STREAMS,
   ROUTES,
@@ -440,6 +439,9 @@ export function makeModel() {
     }
     // Caminhos de pedras redondas: chegada (sul) → escada de raiz; ramal
     // oeste → oficina; ramal sudoeste → poça (com pedras de passo).
+    // (Pontos e consumo do rng compartilhado intactos do HEAD: o fluxo de
+    // seed única posiciona vilas e flora de rotas testáveis — mudar a
+    // contagem de sorteios aqui deslocaria o continente inteiro.)
     const stone = (X, Z, r) =>
       cyl(
         X + (rng() - 0.5) * 0.24,
@@ -465,6 +467,7 @@ export function makeModel() {
           );
       }
     };
+    // Chegada/spawn → porta do tronco (leste); ramais ao poço e à oficina.
     walk(
       [
         [x + 1.2, z + 21],
@@ -566,46 +569,9 @@ export function makeModel() {
       cyl(X, Y + 1.7, Z, 0.3, 0.42, 0.3, "#7d5434");
       pole([X, Y + 2.45, Z], [X, Y + 1.9, Z], 0.05, "#d9c9a8");
     }
-    // Poça dos lírios (a 8–14 m da base, com margem própria): pedras de
-    // passo na borda leste, píer a nordeste, lírios dentro, juncos na margem.
-    {
-      const px = POND.x,
-        pz = POND.z,
-        erx = POND.rx,
-        erz = POND.rz;
-      for (const [dx, dz, r] of [
-        [erx * 0.98, -erz * 0.1, 0.78],
-        [erx * 0.7, erz * 0.52, 0.72],
-        [erx * 0.36, erz * 0.86, 0.8],
-      ]) {
-        const X = px + dx,
-          Z = pz + dz;
-        cyl(X, -0.2, Z, r, 0.46, r * 0.9, "#b0aa9b");
-        body(X, -0.6, Z, r * 1.9, 0.85, r * 1.75, "ellipse");
-      }
-      const dZ = pz - erz * 0.25;
-      for (let i = 0; i < 6; i++) {
-        const X = px + erx * 0.92 - i * 1.24;
-        add(
-          "plank",
-          X,
-          0.12,
-          dZ,
-          1.34,
-          0.2,
-          2.0,
-          i % 2 ? "#c99a63" : "#bd8f58",
-        );
-        body(X, -0.12, dZ, 1.34, 0.45, 2.0);
-        if (i % 2 === 0)
-          for (const dz of [-0.85, 0.85])
-            cyl(X, -0.35, dZ + dz, 0.11, 0.9, 0.11, "#8a6238");
-      }
-    }
-    // Canoa amarrada e caixotes: a margem do lago vira cais de casa.
-    const [bx, bz] = P(22, 22);
-    add("hull", bx, 0.32, bz, 1.4, 0.62, 3.8, "#b57b4b", 0, 0.6);
-    box(bx, 0.62, bz, 1, 0.12, 3, "#e0b17a", 0, 0.6);
+    // Caixotes junto à base (a canoa e o píer da poça procedural antiga
+    // foram removidos: ficavam em y absoluto ≈ 0, enterrados desde a escala
+    // 3× — o lago do fort agora é o espelho nativo da GLB).
     for (const [dx, dz] of [
       [3.2, 7.8],
       [4, 8.6],

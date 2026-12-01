@@ -8,6 +8,7 @@ import {
   lava,
   mapPalette,
 } from "./terrain.js";
+import { PARAMS_NEOUA } from "./geography.js";
 import { model } from "./space.js";
 import { scenery } from "./scenery.js";
 import { createLife } from "./life.js";
@@ -22,7 +23,12 @@ export function createOooScene() {
     under = new T.Color("#579b9b");
   scene.background = skyColor;
   // Mundo 1,5× maior: a névoa recua junto, e o clima do bioma a ajusta.
+  // ESCALA ÉPICA: a névoa é MÓDULADA PELA ALTURA — do chão ela fecha o
+  // horizonte (só relevo/vegetação visíveis); do mirante da copa recua e
+  // os marcos distantes aparecem. uniformes compartilhados com os shaders
+  // da fauna/ambiente para a mesma leitura em billboards/Points.
   scene.fog = new T.Fog(skyColor, 150, 520);
+  const fogU = { uFogNear: { value: 150 }, uFogFar: { value: 520 } };
   const sky = new T.Mesh(
     new T.SphereGeometry(800, 32, 17),
     new T.ShaderMaterial({
@@ -67,10 +73,11 @@ export function createOooScene() {
   const doors = createDoors(scene, model.entrances);
   // Fauna animada das Terras Gramadas: 10 folhas instanciadas (um draw por
   // folha, quadros no shader — nada por frame na CPU).
-  const fauna = criarFauna(scene, water.uniforms);
+  const fauna = criarFauna(scene, water.uniforms, fogU);
   // Ambiente vivo das Terras Gramadas: folhas/pólen/fumaça (Points com
-  // movimento no shader), flutuação das vitórias-régias e respiração de luz.
-  const ambiente = criarAmbiente(scene, water.uniforms, { hemi, sun, lirios: art.lirios });
+  // movimento no shader), flutuação das vitórias-régias e respiração de luz
+  // + silhuetas de marcos no horizonte (visíveis de cima).
+  const ambiente = criarAmbiente(scene, water.uniforms, { hemi, sun, lirios: art.lirios, fogU });
   // Som ambiente procedural (vento, água, pássaros) — WebAudio, criado no
   // primeiro gesto do jogador; nada por frame além de dois .value lerp.
   const audio = criarAudio();
@@ -134,8 +141,23 @@ export function createOooScene() {
         sun.intensity = 1.75 * life.current.lux;
         if (below) under.copy(life.fogColor);
         scene.fog.color.copy(life.fogColor);
-        scene.fog.near = air.near;
-        scene.fog.far = air.far;
+        // NÉVOA POR ALTURA: do chão o horizonte fecha (0,4×/0,55×), no alto
+        // recua (1,15×) e os marcos distantes despontam. lerp de números.
+        const yCam = camera.position.y,
+          alto = Math.min(
+            1,
+            Math.max(
+              0,
+              (yCam - PARAMS_NEOUA.yMin) /
+                (PARAMS_NEOUA.yMax - PARAMS_NEOUA.yMin),
+            ),
+          ),
+          nf = PARAMS_NEOUA.chaoNear + (PARAMS_NEOUA.altoNear - PARAMS_NEOUA.chaoNear) * alto,
+          ff = PARAMS_NEOUA.chaoFar + (PARAMS_NEOUA.altoFar - PARAMS_NEOUA.chaoFar) * alto;
+        scene.fog.near = air.near * nf;
+        scene.fog.far = air.far * ff;
+        fogU.uFogNear.value = scene.fog.near;
+        fogU.uFogFar.value = scene.fog.far;
         water.uniforms.mist.value.copy(life.fogColor);
         sky.position.copy(camera.position);
         art.setCamera(camera.position);

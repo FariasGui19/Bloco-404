@@ -298,6 +298,29 @@ function relief(x, z) {
     3.4 * hill(-8, -1, 7.5, 6) +
     1.6 * hill(-4, 12, 9, 7) +
     1.4 * hill(-16, 6, 8, 6);
+  // CORTINA DAS GRAMADAS: anel de morros (150–210 m do fort) que fecha o
+  // horizonte de chão — do mirante a névoa recua e o mundo aparece. Morros
+  // separados por vales (modulação angular), rotas atravessam por vales
+  // (keep da distância de rota) e NADA muda na costa nem nas bacias de água
+  // (smooth da costa: morros só no interior; BASINS cortam por cima).
+  {
+    const dxf = x - FORT_PAD.x,
+      dzf = z - FORT_PAD.z,
+      rC = Math.hypot(dxf, dzf),
+      anel = Math.exp(-(((rC - 180) / 30) ** 2));
+    if (anel > 0.02) {
+      const th = Math.atan2(dzf, dxf),
+        modul =
+          0.55 +
+          0.45 * Math.sin(th * 3 + 1.3) * Math.cos(th * 1.7 - 0.4);
+      land +=
+        12 *
+        anel *
+        modul *
+        smooth(24, 64, routeDistance(x, z)) *
+        smooth(20, 34, shoreDistance(x, z));
+    }
+  }
   // Bancos de arenito e um dorso serrilhado quebram a forma de colina única.
   land +=
     9 * hill(121, 14, 14, 40) +
@@ -651,6 +674,17 @@ export const FORT_PAD = Object.freeze({
 // vêm do otimizador via TREEFORT_GLB… mas geography não importa o data
 // (dependência circular com landmarks). Constante espelhada do GLB.
 const LG_FT = { x: -7.31, z: 9.69, rx: 9.43, rz: 7.6 };
+// Parâmetros da névoa por altura (usados em scene.js): do chão o horizonte
+// fecha (0,4× near / 0,55× far), no mirante recua (1,0× / 1,2×) e os marcos
+// distantes do ambiente.js despontam. yMin/yMax = faixa de transição (m).
+export const PARAMS_NEOUA = Object.freeze({
+  yMin: 11,
+  yMax: 28,
+  chaoNear: 0.34,
+  chaoFar: 0.47,
+  altoNear: 1.0,
+  altoFar: 1.2,
+});
 export const HEIGHTS = new Float32Array(ROW * ROW);
 for (let z = 0; z < ROW; z++)
   for (let x = 0; x < ROW; x++) {

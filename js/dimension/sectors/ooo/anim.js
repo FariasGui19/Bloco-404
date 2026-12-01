@@ -98,12 +98,13 @@ const FS = `
 uniform sampler2D map;
 uniform float uAlpha;
 uniform vec3 mist;
+uniform float uFogNear, uFogFar;
 varying vec2 vUv;
 varying float vDist;
 void main() {
   vec4 c = texture2D(map, vUv);
   if (c.a < 0.5) discard;
-  c = mix(c, vec4(mist, 1.0), smoothstep(140.0, 500.0, vDist) * 0.89);
+  c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
   gl_FragColor = vec4(c.rgb, c.a * uAlpha);
 #include <colorspace_fragment>
 }`;
@@ -112,7 +113,7 @@ const frame = new T.PlaneGeometry(1, 1);
 
 // Um bando por folha: N instâncias posicionadas por place(i, rng), animação
 // só no shader. Falha de textura ⇒ folha omitida sem derrubar a dimensão.
-function bando(def, uniformsMar, rng) {
+function bando(def, uniformsMar, rng, fogU) {
   const tex = new T.TextureLoader().load(
     new URL(
       "../../../../assets/sprites/terra-de-ooo/anim/" + def.folha,
@@ -165,6 +166,8 @@ function bando(def, uniformsMar, rng) {
       mist: uniformsMar.mist,
       map: { value: tex },
       uAlpha: { value: def.alpha ?? 1 },
+      uFogNear: fogU.uFogNear,
+      uFogFar: fogU.uFogFar,
       uMovA: { value: new T.Vector4(...(def.movA ?? [0, 0, 0, 0])) },
       uMovB: { value: new T.Vector4(...(def.movB ?? [0, 0, 0, 0])) },
       uVento: {
@@ -180,12 +183,18 @@ function bando(def, uniformsMar, rng) {
   return { malha, tex, def };
 }
 
-export function criarFauna(scene, uniformsMar) {
+export function criarFauna(scene, uniformsMar, fogU) {
   const LG = TREEFORT_GLB.lagoon,
     TK = TREEFORT_GLB.trunk,
     rng = mulberry32(404043),
     tau = Math.PI * 2,
     P = PARAMS_ANIM;
+  fogU =
+    fogU ??
+    (uniformsMar.uFogNear ?? {
+      uFogNear: { value: 140 },
+      uFogFar: { value: 500 },
+    });
   // ponto aleatório dentro da elipse do platô, com exclusões opcionais
   const noPlato = (rMin, rMax, excl) => {
     for (let tent = 0; tent < 40; tent++) {
@@ -215,6 +224,21 @@ export function criarFauna(scene, uniformsMar) {
     return false;
   };
   const chao = (x, z) => H(x, z) + 0.04;
+  // Setor em ângulos (rad, 0 = +x): fauna regional — porcos a oeste, etc.
+  const noSetor = (a0, a1, rMin, rMax, excl) => {
+    for (let tent = 0; tent < 40; tent++) {
+      const a = a0 + rng() * (a1 - a0),
+        r = rMin + Math.sqrt(rng()) * (rMax - rMin),
+        x = FORT_PAD.x + Math.cos(a) * FORT_PAD.rx * r,
+        z = FORT_PAD.z + Math.sin(a) * FORT_PAD.rz * r;
+      const dl = Math.hypot((x - LG.x) / (LG.rx + 1.6), (z - LG.z) / (LG.rz + 1.6));
+      if (dl < 1) continue;
+      if (excl && excl(x, z)) continue;
+      if (!livre(x, z, 0.9)) continue;
+      return [x, z];
+    }
+    return null;
+  };
   // Livre de colisão (pedras, corpos, casas) e de encosta: se um dos 4
   // pontos cardeais do raio do quadro difere > 0,8 m do centro, é beira
   // de bacia/muro — o quadro ficaria flutuando apoiado numa aresta só.
@@ -259,6 +283,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-passaros-parados.png",
       n: 16,
       rate: 1.6,
+      raiz: 1,
+      sombra: 1,
       place() {
         const p = noPlato(0.22, 0.85, (x, z) => tronco(x, z) || naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -292,6 +318,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-coelhos.png",
       n: 10,
       rate: 2.2,
+      raiz: 1,
+      sombra: 1,
       place() {
         const p = noPlato(0.3, 0.8, (x, z) => tronco(x, z) || naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -302,6 +330,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-caracois.png",
       n: 10,
       rate: 1.1,
+      raiz: 1,
+      sombra: 1,
       place() {
         const p = noPlato(0.25, 0.9, (x, z) => tronco(x, z) || naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -362,6 +392,7 @@ export function criarFauna(scene, uniformsMar) {
       rate: 1.8,
       vento: 0.12,
       raiz: 1,
+      sombra: 1,
       place() {
         // na sombra da copa: anel em volta do tronco (fora da colisão)
         const a = rng() * tau,
@@ -445,6 +476,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-joaninhas.png",
       n: 12,
       rate: 2.6,
+      raiz: 1,
+      sombra: 1,
       place() {
         const p = noPlato(0.15, 0.85, (x, z) => naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -456,6 +489,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-sapo.png",
       n: 10,
       rate: 1.7,
+      raiz: 1,
+      sombra: 1,
       place() {
         // perto da água, mas fora dela
         const p = noPlato(0.2, 0.8, (x, z) => naRampa(x, z));
@@ -537,6 +572,8 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-esquilo.png",
       n: 8,
       rate: 2.4,
+      raiz: 1,
+      sombra: 1,
       place() {
         // na sombra do tronco, correndo entre as raízes
         const a = rng() * tau,
@@ -584,6 +621,136 @@ export function criarFauna(scene, uniformsMar) {
         return [x + 0.4, y + 0.9, z, 1.15 + rng() * 0.25];
       },
     },
+    // ---- lote 5: fauna encaixada por zona (estilo AT, sem poluir) ----
+    {
+      folha: "anim-coruja.png",
+      n: 4,
+      rate: 0.32,
+      place() {
+        // dormindo no alto da copa (ramos em torno do tronco)
+        const a = rng() * tau,
+          r = 5.5 + rng() * 3;
+        const x = TK.x + Math.cos(a) * r,
+          z = TK.z + Math.sin(a) * r;
+        return [x, 23 + rng() * 5, z, 1 + rng() * 0.3];
+      },
+    },
+    {
+      folha: "anim-pica-pau.png",
+      n: 3,
+      rate: 5,
+      place() {
+        // martelando o tronco, meio da altura
+        const a = rng() * tau,
+          r = 4.6 + rng() * 0.6;
+        const x = TK.x + Math.cos(a) * r,
+          z = TK.z + Math.sin(a) * r;
+        return [x, 14 + rng() * 6, z, 0.95 + rng() * 0.2];
+      },
+    },
+    {
+      folha: "anim-porquinho.png",
+      n: 6,
+      rate: 1.5,
+      sombra: 1,
+      place() {
+        // campo do desembarque (oeste da clareira)
+        const p = noSetor(2.4, 4.1, 0.35, 0.78, (x, z) => naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], 0, p[1], 1.2 + rng() * 0.35];
+      },
+    },
+    {
+      folha: "anim-ovelha.png",
+      n: 7,
+      rate: 1.1,
+      sombra: 1,
+      place() {
+        // pastando ao sul (campos da chegada)
+        const p = noSetor(0.4, 2.3, 0.4, 0.85, (x, z) => naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], 0, p[1], 1.3 + rng() * 0.4];
+      },
+    },
+    {
+      folha: "anim-gatinho.png",
+      n: 3,
+      rate: 1.8,
+      sombra: 1,
+      place(i) {
+        // ao redor do prédio oeste (a cabana), posições fixas curtas
+        const dx = [-5, 4, -1][(i ?? 0) % 3],
+          dz = [3, 5, -6][(i ?? 0) % 3];
+        return [TREEFORT_GLB.entrances.cabana.x + dx, 0, TREEFORT_GLB.entrances.cabana.z + dz, 0.85 + rng() * 0.2];
+      },
+    },
+    {
+      folha: "anim-lagarto.png",
+      n: 2,
+      rate: 1.4,
+      sombra: 1,
+      place(i) {
+        // tomando sol nas pedras do quintal e no poço
+        const p = i === 0 ? [-25.4, -11] : [-34.2, -14.4];
+        return [p[0], 0, p[1], 0.9];
+      },
+    },
+    {
+      folha: "anim-caranguejo.png",
+      n: 6,
+      rate: 2.8,
+      sombra: 1,
+      place() {
+        // corre na margem arenosa da lagoa
+        const a = rng() * tau,
+          r = 1.01 + rng() * 0.1;
+        const x = LG.x + Math.cos(a) * LG.rx * r,
+          z = LG.z + Math.sin(a) * LG.rz * r;
+        return [x, H(x, z) + 0.34, z, 0.75 + rng() * 0.2];
+      },
+    },
+    {
+      folha: "anim-perereca.png",
+      n: 5,
+      rate: 0.6,
+      place() {
+        // na borda da lâmina, entre os juncos
+        const a = rng() * tau,
+          r = 0.98 + rng() * 0.07;
+        return [
+          LG.x + Math.cos(a) * LG.rx * r,
+          LG.waterY + 0.1,
+          LG.z + Math.sin(a) * LG.rz * r,
+          0.7 + rng() * 0.15,
+        ];
+      },
+    },
+    {
+      folha: "anim-girassol.png",
+      n: 8,
+      rate: 0.5,
+      vento: 0.18,
+      raiz: 1,
+      sombra: 1,
+      place() {
+        // gigantes do campo sul: marcos vivos da clareira
+        const p = noSetor(0.6, 2.2, 0.55, 0.85, (x, z) => naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], 0, p[1], 3 + rng() * 1];
+      },
+    },
+    {
+      folha: "anim-pedra-dormindo.png",
+      n: 3,
+      rate: 0.55,
+      raiz: 1,
+      sombra: 1,
+      place() {
+        const p = noPlato(0.35, 0.85, (x, z) => naRampa(x, z));
+        if (!p) return [0, -999, 0, 0.1];
+        return [p[0], 0, p[1], 1.7 + rng() * 0.5];
+      },
+    },
     // ---- nuvens: deslizam devagar sobre as Terras Gramadas ----
     {
       folha: "anim-nuvens.png",
@@ -605,9 +772,56 @@ export function criarFauna(scene, uniformsMar) {
     },
   ];
   const bandos = defFolhas
-    .map((d) => bando(d, uniformsMar, rng))
+    .map((d) => bando(d, uniformsMar, rng, fogU))
     .filter(Boolean);
   for (const b of bandos) scene.add(b.malha);
+
+  // Sombra-projeção de cada bicho terrestre: um disco escuro plano no chão
+  // "planta" o billboard na grama (fim da leitura 2D flutuante). Todas as
+  // sombras num ÚNICO InstancedMesh (1 draw call), criadas no load — nada
+  // por frame além do toggle de visibilidade da fauna.
+  const sombras = bandos.filter((b) => b.def.sombra);
+  let sombraMesh = null;
+  {
+    const total = sombras.reduce((a, b) => a + b.def.n, 0);
+    if (total) {
+      const geoS = new T.CircleGeometry(0.5, 10);
+      geoS.rotateX(-Math.PI / 2);
+      sombraMesh = new T.InstancedMesh(
+        geoS,
+        new T.MeshBasicMaterial({
+          color: 0x1e2814,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+        }),
+        total,
+      );
+      const m = new T.Matrix4();
+      let iS = 0;
+      for (const b of sombras)
+        for (let i = 0; i < b.def.n; i++) {
+          const x = b.malha.geometry.getAttribute("aOffset").getX(i),
+            z = b.malha.geometry.getAttribute("aOffset").getZ(i),
+            s = b.malha.geometry.getAttribute("aScale").getX(i);
+          if (x === 0 && z === 0) {
+            m.makeScale(0.01, 0.01, 0.01); // instância nula (recusa do place)
+            m.setPosition(0, -999, 0);
+          } else {
+            const e = 0.62 * s * (b.def.folha.includes("girassol") ? 0.5 : 1);
+            m.makeScale(e * 2, 1, e * 1.5);
+            m.setPosition(x, H(x, z) + 0.07, z);
+          }
+          sombraMesh.setMatrixAt(iS++, m);
+        }
+      sombraMesh.instanceMatrix.needsUpdate = true;
+      sombraMesh.frustumCulled = false;
+      sombraMesh.visible = false;
+      sombraMesh.renderOrder = 1;
+      sombraMesh.name = "anim-sombras";
+      scene.add(sombraMesh);
+    }
+  }
   return {
     // Fauna é das Terras Gramadas: só submete os draws com o operador perto
     // do fort (câmera de longe no mapa não paga o bando). Sem alocação:
@@ -615,6 +829,7 @@ export function criarFauna(scene, uniformsMar) {
     update(c) {
       const perto = Math.hypot(c.x - TK.x, c.z - TK.z) < RAIO_VIDA;
       for (const b of bandos) b.malha.visible = perto;
+      if (sombraMesh) sombraMesh.visible = perto;
     },
     dispose() {
       for (const b of bandos) {
@@ -622,6 +837,11 @@ export function criarFauna(scene, uniformsMar) {
         b.malha.geometry.dispose();
         b.malha.material.dispose();
         b.tex.dispose();
+      }
+      if (sombraMesh) {
+        scene.remove(sombraMesh);
+        sombraMesh.geometry.dispose();
+        sombraMesh.material.dispose();
       }
     },
   };

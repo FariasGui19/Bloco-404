@@ -67,6 +67,7 @@ void main() {
 const FS_FOLHAS = `
 uniform sampler2D map;
 uniform vec3 mist;
+uniform float uFogNear, uFogFar;
 varying float vQuad, vAng, vDist;
 void main() {
   float ca = cos(vAng), sa = sin(vAng);
@@ -74,7 +75,7 @@ void main() {
   vec2 uv = vec2(vQuad * 0.25 + (pc.x + 0.5) * 0.25, 0.5 - pc.y);
   vec4 c = texture2D(map, uv);
   if (c.a < 0.5) discard;
-  c = mix(c, vec4(mist, 1.0), smoothstep(140.0, 500.0, vDist) * 0.89);
+  c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
   gl_FragColor = vec4(c.rgb, 1.0);
 #include <colorspace_fragment>
 }`;
@@ -101,10 +102,11 @@ const FS_POLEN = `
 uniform sampler2D map;
 uniform float uOp;
 uniform vec3 mist;
+uniform float uFogNear, uFogFar;
 varying float vBrilho, vDist;
 void main() {
   vec4 c = texture2D(map, gl_PointCoord);
-  c = mix(c, vec4(mist, 1.0), smoothstep(140.0, 500.0, vDist) * 0.89);
+  c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
   gl_FragColor = vec4(c.rgb, c.a * uOp * vBrilho);
 #include <colorspace_fragment>
 }`;
@@ -134,28 +136,77 @@ const FS_FUMACA = `
 uniform sampler2D map;
 uniform float uOp;
 uniform vec3 mist;
+uniform float uFogNear, uFogFar;
 varying float vIdade, vDist;
 void main() {
   vec4 c = texture2D(map, gl_PointCoord);
-  c = mix(c, vec4(mist, 1.0), smoothstep(140.0, 500.0, vDist) * 0.89);
+  c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
   gl_FragColor = vec4(c.rgb, c.a * uOp * sin(vIdade * 3.1416));
 #include <colorspace_fragment>
 }`;
 
-function materialPontos(vs, fs, uniforms, tex) {
+function materialPontos(vs, fs, uniforms, tex, fogU) {
   return new T.ShaderMaterial({
     vertexShader: vs,
     fragmentShader: fs,
     transparent: true,
     depthWrite: false,
-    uniforms: { map: { value: tex }, ...uniforms },
+    uniforms: {
+      map: { value: tex },
+      uFogNear: fogU.uFogNear,
+      uFogFar: fogU.uFogFar,
+      ...uniforms,
+    },
   });
+}
+
+// ===== HORizontes distantes (ajuste aqui) =====
+// Silhuetas simples de marcos ALÉM do mar (550–660 m do fort): só material
+// Lambert (fog de graça do three) e cones/cilindros — sem malhas de regiões
+// distantes, sem colisão, sem update. Do chão a névoa encobre; do mirante
+// (névoa recua) aparecem como promessa de jornada.
+export const PARAMS_HORIZONTE = [
+  { nome: "castelo-gelo", d: 600, ang: 2.2, alt: 62, cor: 0xe8f2f8 },
+  { nome: "castelo-doce", d: 640, ang: 0.6, alt: 54, cor: 0xf2b7c6 },
+  { nome: "vulcao-fogo", d: 580, ang: -0.9, alt: 58, cor: 0x8a4a3a },
+  { nome: "balcao-norte", d: 620, ang: -2.6, alt: 70, cor: 0xb9c2c8 },
+];
+
+function criarHorizontes(scene, TK) {
+  const grupo = new T.Group();
+  grupo.name = "horizontes";
+  for (const h of PARAMS_HORIZONTE) {
+    const mat = new T.MeshLambertMaterial({ color: h.cor });
+    const g = new T.Group();
+    // corpo: cone alto; coroa secundária menor (silhueta composta)
+    const c1 = new T.Mesh(new T.ConeGeometry(22, h.alt, 7), mat);
+    c1.position.y = h.alt / 2 - 4;
+    const c2 = new T.Mesh(new T.ConeGeometry(12, h.alt * 0.6, 7), mat);
+    c2.position.set(16, h.alt * 0.42, -8);
+    g.add(c1, c2);
+    g.position.set(
+      TK.x + Math.cos(h.ang) * h.d,
+      0,
+      TK.z + Math.sin(h.ang) * h.d,
+    );
+    g.rotation.y = -h.ang;
+    grupo.add(g);
+  }
+  scene.add(grupo);
+  return grupo;
 }
 
 export function criarAmbiente(scene, uniformsMar, refs = {}) {
   const P = PARAMS,
     TK = TREEFORT_GLB.trunk,
     rngBase = 404047;
+  // Fog dinâmico compartilhado (near/far escritos por scene.js por altura).
+  const fogU = refs.fogU ?? {
+    uFogNear: { value: 140 },
+    uFogFar: { value: 500 },
+  };
+  // Silhuetas no horizonte: 4 grupos × 2 cones = 8 draws baratos, fog cobre.
+  const horizontes = criarHorizontes(scene, TK);
   const sistemas = [];
   const rng = (function (a) {
     return function () {
@@ -195,7 +246,7 @@ export function criarAmbiente(scene, uniformsMar, refs = {}) {
       uQueda: { value: P.folhas.queda },
       uSpan: { value: 15 },
       uTam: { value: P.folhas.tam },
-    }, tex);
+    }, tex, fogU);
     const pts = new T.Points(geo, mat);
     pts.frustumCulled = false;
     pts.visible = false;
@@ -232,7 +283,7 @@ export function criarAmbiente(scene, uniformsMar, refs = {}) {
       uSubida: { value: P.polen.subida },
       uAlcance: { value: P.polen.alcance },
       uOp: { value: P.polen.opacidade },
-    }, tex);
+    }, tex, fogU);
     const pts = new T.Points(geo, mat);
     pts.frustumCulled = false;
     pts.visible = false;
@@ -260,7 +311,7 @@ export function criarAmbiente(scene, uniformsMar, refs = {}) {
       uTam: { value: P.fumaca.tam },
       uVento: { value: P.fumaca.vento },
       uOp: { value: P.fumaca.opacidade },
-    }, tex);
+    }, tex, fogU);
     const pts = new T.Points(geo, mat);
     pts.frustumCulled = false;
     pts.visible = false;
@@ -308,6 +359,11 @@ export function criarAmbiente(scene, uniformsMar, refs = {}) {
         s.mat.dispose();
         s.tex.dispose();
       }
+      scene.remove(horizontes);
+      horizontes.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
     },
   };
 }

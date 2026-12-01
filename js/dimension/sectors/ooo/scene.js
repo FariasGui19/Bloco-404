@@ -1,5 +1,5 @@
 import * as T from "../../../vendor/three.module.js";
-import { POIS, ROUTES, P, terrainHeight } from "./geography.js";
+import { POIS, ROUTES } from "./geography.js";
 import {
   landscape,
   paths,
@@ -59,8 +59,9 @@ export function createOooScene() {
   scene.add(brooks.mesh);
   const magma = lava();
   scene.add(magma.mesh);
-  // Fumaça leve da chaminé do fort: um sprite recortado que balança devagar.
-  const [fx, fz] = P(-8, -1);
+  // Fumaça leve da chaminé do fort: um sprite recortado que balança devagar,
+  // ancorado no BOCAL real da chaminé do GLB (fort-tex22/25/26: topo medido
+  // em −36.0, 45.0, −9.8) — nunca solto no meio da copa.
   const smokeMat = new T.SpriteMaterial({ transparent: true, opacity: 0.9 });
   smokeMat.map = new T.TextureLoader().load(
     new URL(
@@ -75,7 +76,7 @@ export function createOooScene() {
   smokeMat.map.magFilter = T.NearestFilter;
   const smoke = new T.Sprite(smokeMat);
   smoke.scale.set(3.4, 3.4, 1);
-  smoke.position.set(fx + 4.1, terrainHeight(fx, fz) + 35.9, fz - 0.9);
+  smoke.position.set(-36.0, 46.6, -9.8);
   smoke.renderOrder = 5;
   scene.add(smoke);
   const smokeBaseY = smoke.position.y;

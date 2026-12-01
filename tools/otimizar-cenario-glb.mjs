@@ -300,6 +300,7 @@ const targetTris = (p) => Math.max(24, Math.round(p.tris * matRatio[p.mat]));
 let outTris = 0;
 const perMat = {};
 const lagoon = { min: [1e9, 1e9], max: [-1e9, -1e9] }; // AABB em mundo do espelho d'água (mat 16)
+const bucketBox = new Map(); // key → {min:[x,z], max:[x,z]} AABB em mundo (estruturas de chão)
 for (const p of prims) {
   // índices e posições locais da primitiva
   let idx = p.idx ? new Uint32Array(p.idx) : null;
@@ -328,6 +329,20 @@ for (const p of prims) {
     buckets.set(b.key, { ...b, positions: [], normals: [], uvs: [], colors: [], indices: [], tris: 0, base: 0 });
   const B = buckets.get(b.key);
   B.base = B.positions.length / 3;
+  {
+    const c0 = new V(p.decl[0][0], p.decl[0][1], p.decl[0][2]).applyMatrix4(p.mat4),
+      c1 = new V(p.decl[1][0], p.decl[1][1], p.decl[1][2]).applyMatrix4(p.mat4);
+    const bb = bucketBox.get(b.key) ?? { min: [1e9, 1e9], max: [-1e9, -1e9] };
+    for (const c of [c0, c1]) {
+      const wx = ANCHOR[0] + c.x * SCALE,
+        wz = ANCHOR[1] + c.z * SCALE;
+      bb.min[0] = Math.min(bb.min[0], wx);
+      bb.min[1] = Math.min(bb.min[1], wz);
+      bb.max[0] = Math.max(bb.max[0], wx);
+      bb.max[1] = Math.max(bb.max[1], wz);
+    }
+    bucketBox.set(b.key, bb);
+  }
   const m3 = new T.Matrix3().setFromMatrix4(p.mat4);
   const v = new V();
   // Somente os vértices realmente referenciados pelos índices (exports de
@@ -460,6 +475,43 @@ for (const p of rampPrims) {
 }
 // células planas o bastante para serem chão (descarta paredes verticais)
 const flat = [...cells.values()].filter((c) => c.top - c.min < 0.8);
+// Buracos da rampa: célula do enquadramento vazia cercada por células
+// (≥ 4 vizinhos em 8 direções). O export tem arestas faltando no anel da
+// rampa — o operador andaria no ar nesses vãos. Cada buraco vira um corpo
+// de "ponte" no jogo (landmarks.js), com topo = máx(mediana dos vizinhos,
+// mínimo − 0,5) para não criar degraus invertidos.
+{
+  const gx = (c) => Math.round(c.x / CELL),
+    gz = (c) => Math.round(c.z / CELL);
+  const xs = flat.map(gx),
+    zs = flat.map(gz),
+    ix0 = Math.min(...xs),
+    ix1 = Math.max(...xs),
+    iz0 = Math.min(...zs),
+    iz1 = Math.max(...zs);
+  const ocup = new Set(flat.map((c) => gx(c) + "," + gz(c)));
+  const viz = (i, j) => {
+    const t = [];
+    for (let di = -1; di <= 1; di++)
+      for (let dj = -1; dj <= 1; dj++) {
+        if (!di && !dj) continue;
+        const c = flat.find((c) => gx(c) === i + di && gz(c) === j + dj);
+        if (c) t.push(c.top);
+      }
+    return t;
+  };
+  var rampHoles = [];
+  for (let i = ix0; i <= ix1; i++)
+    for (let j = iz0; j <= iz1; j++) {
+      if (ocup.has(i + "," + j)) continue;
+      const t = viz(i, j);
+      if (t.length < 4) continue;
+      const med = t.slice().sort((a, b) => a - b)[Math.floor(t.length / 2)];
+      const top = Math.round(Math.max(med, Math.min(...t) - 0.5) * 20) / 20;
+      rampHoles.push({ x: i * CELL, top, z: j * CELL });
+    }
+  console.log(`buracos da rampa (vãos cercados): ${rampHoles.length}`);
+}
 // vizinhança: para as entradas, célula cujos vizinhos não sobem demais
 const near = (x, z) => {
   const i = Math.round(x / CELL),
@@ -618,12 +670,31 @@ export const TREEFORT_GLB = {
   trunk: { x: ${trunkAxisW[0].toFixed(2)}, z: ${trunkAxisW[1].toFixed(2)}, w: ${trunkW.toFixed(2)}, d: ${trunkW.toFixed(2)}, top: ${trunkTopW.toFixed(2)} },
   rampCells: [${flat.map((c) => `${c.x.toFixed(2)},${c.top.toFixed(2)},${c.z.toFixed(2)}`).join(",")}],
   rampCellSize: ${CELL},
+  rampHoles: [${rampHoles.map((c) => `${c.x.toFixed(2)},${c.top.toFixed(2)},${c.z.toFixed(2)}`).join(",")}],
   rampBase: { x: ${rampBase.x.toFixed(2)}, y: ${rampBase.top.toFixed(2)}, z: ${rampBase.z.toFixed(2)} },
   rampTop: { x: ${rampTop.x.toFixed(2)}, y: ${rampTop.top.toFixed(2)}, z: ${rampTop.z.toFixed(2)} },
   spawn: { x: ${spawnPos[0].toFixed(2)}, z: ${spawnPos[1].toFixed(2)}, yaw: ${yawToFort.toFixed(4)} },
   entrances: {
     tronco: { x: ${troncoPos[0].toFixed(2)}, y: ${gy(troncoPos[0], troncoPos[1]).toFixed(2)}, z: ${troncoPos[1].toFixed(2)} },
     cabana: { x: ${cabanaPos[0].toFixed(2)}, y: ${gy(cabanaPos[0], cabanaPos[1]).toFixed(2)}, z: ${cabanaPos[1].toFixed(2)} },
+  },
+  // Corpos de estruturas de chão (landmarks.js): máquina/caldeira a sudeste
+  // (bucket tex43) e galpão a oeste (prim "shed" da entrada cabana) —
+  // colisão de parede para o operador não atravessar. Larguras com folga
+  // de 0,4 m; topo = groundAt do centro.
+  machineBody: {
+    x: ${(((bucketBox.get("tex43").min[0] + bucketBox.get("tex43").max[0]) / 2)).toFixed(2)},
+    z: ${(((bucketBox.get("tex43").min[1] + bucketBox.get("tex43").max[1]) / 2)).toFixed(2)},
+    w: ${(bucketBox.get("tex43").max[0] - bucketBox.get("tex43").min[0] + 0.4).toFixed(2)},
+    d: ${(bucketBox.get("tex43").max[1] - bucketBox.get("tex43").min[1] + 0.4).toFixed(2)},
+    top: ${(terrainHeight((bucketBox.get("tex43").min[0] + bucketBox.get("tex43").max[0]) / 2, (bucketBox.get("tex43").min[1] + bucketBox.get("tex43").max[1]) / 2) + LIFT + 6.2).toFixed(2)},
+  },
+  shedBody: {
+    x: ${(ANCHOR[0] + (shed.aabb.mn.x + shed.aabb.mx.x) / 2 * SCALE).toFixed(2)},
+    z: ${(ANCHOR[1] + (shed.aabb.mn.z + shed.aabb.mx.z) / 2 * SCALE).toFixed(2)},
+    w: ${((shed.aabb.mx.x - shed.aabb.mn.x) * SCALE + 0.4).toFixed(2)},
+    d: ${((shed.aabb.mx.z - shed.aabb.mn.z) * SCALE + 0.4).toFixed(2)},
+    top: ${(groundAt(ANCHOR[0] + (shed.aabb.mn.x + shed.aabb.mx.x) / 2 * SCALE, ANCHOR[1] + (shed.aabb.mn.z + shed.aabb.mx.z) / 2 * SCALE, shed.aabb.mx.y)).toFixed(2)},
   },
   // Lagoa do fort: espelho d'água nativo (shader do oceano) substitui o
   // plano azul do export. O export NÃO tem buraco na base — o disco azul

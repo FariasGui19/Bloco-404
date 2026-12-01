@@ -18,8 +18,13 @@ import {
   smooth,
   routeDistance,
   terrainHeight as H,
+  FORT_PAD,
 } from "./geography.js";
 const C = (s) => new T.Color(s),
+  // Tom médio do gramado do disco em GLB (textura da base, medida do
+  // arquivo): a malha do jogo funde para ele dentro do platô — a borda do
+  // disco não contrasta com a grama vizinha (sem recorte circular de tons).
+  fortGrass = C("#839644"),
   low = C("#95be61"),
   high = C("#bfd574"),
   sand = C("#e8d69b"),
@@ -82,6 +87,21 @@ for (let j = 0; j <= GRID; j++)
     if (h < 2.1) hue.lerp(sand, 1 - smooth(0.6, 2.1, h));
     if (h < 0)
       hue.lerp(shelf, smooth(-0.1, 5, -h)).lerp(deep, smooth(4, 16, -h));
+    // Anel das Terras Gramadas: o terreno acompanha o tom do disco do fort
+    // (mesma elipse/falloff do HEIGHTS), desaparecendo no relevo natural.
+    {
+      const fd = Math.hypot(
+        (x - FORT_PAD.x) / FORT_PAD.rx,
+        (z - FORT_PAD.z) / FORT_PAD.rz,
+      );
+      const fk =
+        fd <= 1
+          ? 1
+          : fd >= 1 + FORT_PAD.band / FORT_PAD.rx
+            ? 0
+            : 1 - smooth(1, 1 + FORT_PAD.band / FORT_PAD.rx, fd);
+      if (fk > 0 && h > 2.1) hue.lerp(fortGrass, fk * 0.8);
+    }
     const gx = (H(x + 1, z) - H(x - 1, z)) * 0.5,
       gz = (H(x, z + 1) - H(x, z - 1)) * 0.5;
     hue.multiplyScalar(

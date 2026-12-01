@@ -327,6 +327,19 @@ export function makeModel() {
       // por cima e o chão por baixo continua livre).
       body(cx, top - 1.2, cz, d.rampCellSize, 1.2, d.rampCellSize);
     }
+    // Vãos da rampa: o export tem arestas faltando no anel (células vazias
+    // cercadas por CÉLULAS DE PISO no raster do otimizador) e o operador
+    // andaria no ar. Cada vão do data vira um corpo-ponte com o topo já
+    // calculado lá (máx(mediana dos vizinhos, mínimo − 0,5)). A cascata além
+    // destes vãos é proibida: células ausentes por inclinação/parede têm
+    // malha não-caminhável — ponte ali viria a ser piso invisível.
+    for (let i = 0; i < d.rampHoles.length; i += 3)
+      body(d.rampHoles[i], d.rampHoles[i + 1] - 1.2, d.rampHoles[i + 2], d.rampCellSize, 1.2, d.rampCellSize);
+    // Estruturas de chão sólidas (o export não entra no grid sozinho):
+    // máquina/caldeira a sudeste e galpão a oeste — o operador não atravessa
+    // paredes; bases afundam 0,4 m no platô como o tronco.
+    for (const e of [d.machineBody, d.shedBody])
+      body(e.x, 5.8, e.z, e.w, e.top - 5.8, e.d);
     // Acessos (os mesmos cinco de sempre, refitados à anatomia do GLB):
     // porta do tronco no chão (leste), escada com elevador até o alto da
     // rampa, mirante na copa, descida de volta ao quintal e a casinha de

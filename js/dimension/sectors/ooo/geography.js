@@ -394,7 +394,8 @@ const trails = [
       [3, 25],
       [-4, 18],
       [-5, 9],
-      [0, 1],
+      [-1.5, 8],
+      [1, 4.5],
       [5, -13],
       [14, -26],
       [22, -34],
@@ -628,9 +629,13 @@ const ROW = GRID + 1;
 export const FORT_PAD = Object.freeze({
   x: -22,
   z: -1,
-  rx: 40,
-  rz: 40,
-  band: 16, // largura da transição para o relevo natural (m)
+  // Terras Gramadas generosas: no desenho, Finn e Jake não enxergam outros
+  // reinos da clareira — o horizonte é todo grama. Elipse de 64 m + falloff
+  // de 28 m mantém Reino Doce (z −159), lagoa do jogo (81, 36), bioma rocha
+  // (−126, 51) e o deserto (x ≥ 240) fora do platô.
+  rx: 64,
+  rz: 64,
+  band: 28, // largura da transição para o relevo natural (m)
   y: 6.2, // mediana do relevo na pegada do fort (6,15) arredondada
 });
 export const HEIGHTS = new Float32Array(ROW * ROW);

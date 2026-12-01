@@ -475,7 +475,12 @@ export function scenery(scene, chunks, model) {
       [2 / 3, 0, 1 / 3, 1],
     ]);
   }
-  scene.add(new T.Mesh(flat(lotus), cutMat("lirios-da-poca.png", "#4a7f31")));
+  // Exposto para o ambiente.js balançar (flutuação das vitórias-régias).
+  const lirios = new T.Mesh(
+    flat(lotus),
+    cutMat("lirios-da-poca.png", "#4a7f31"),
+  );
+  scene.add(lirios);
   scene.add(
     new T.Mesh(crossed(reeds), cutMat("lirios-da-poca.png", "#5d7a35")),
   );
@@ -515,6 +520,7 @@ export function scenery(scene, chunks, model) {
     proxies.push(mesh);
   }
   return {
+    lirios,
     proxies,
     horizon: sky,
     setCamera(p) {

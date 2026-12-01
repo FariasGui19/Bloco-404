@@ -13,6 +13,7 @@ import { scenery } from "./scenery.js";
 import { createLife } from "./life.js";
 import { createDoors } from "./doors.js";
 import { criarFauna } from "./anim.js";
+import { criarAmbiente } from "./ambiente.js";
 import { loadTreefortGLB } from "./treefort-glb.js";
 export function createOooScene() {
   const scene = new T.Scene(),
@@ -60,33 +61,15 @@ export function createOooScene() {
   scene.add(brooks.mesh);
   const magma = lava();
   scene.add(magma.mesh);
-  // Fumaça leve da chaminé do fort: um sprite recortado que balança devagar,
-  // ancorado no BOCAL real da chaminé do GLB (fort-tex22/25/26: topo medido
-  // em −36.0, 45.0, −9.8) — nunca solto no meio da copa.
-  const smokeMat = new T.SpriteMaterial({ transparent: true, opacity: 0.9 });
-  smokeMat.map = new T.TextureLoader().load(
-    new URL(
-      "../../../../assets/sprites/terra-de-ooo/fumaca-da-chamine.png",
-      import.meta.url,
-    ).href,
-    undefined,
-    undefined,
-    () => smokeMat.map && (smokeMat.map = null),
-  );
-  smokeMat.map.colorSpace = T.SRGBColorSpace;
-  smokeMat.map.magFilter = T.NearestFilter;
-  const smoke = new T.Sprite(smokeMat);
-  smoke.scale.set(3.4, 3.4, 1);
-  smoke.position.set(-36.0, 46.6, -9.8);
-  smoke.renderOrder = 5;
-  scene.add(smoke);
-  const smokeBaseY = smoke.position.y;
   const art = scenery(scene, chunks, model);
   const life = createLife(scene);
   const doors = createDoors(scene, model.entrances);
   // Fauna animada das Terras Gramadas: 10 folhas instanciadas (um draw por
   // folha, quadros no shader — nada por frame na CPU).
   const fauna = criarFauna(scene, water.uniforms);
+  // Ambiente vivo das Terras Gramadas: folhas/pólen/fumaça (Points com
+  // movimento no shader), flutuação das vitórias-régias e respiração de luz.
+  const ambiente = criarAmbiente(scene, water.uniforms, { hemi, sun, lirios: art.lirios });
   // Fort da Árvore em GLB: load assíncrono uma única vez; falha é logada e
   // não derruba a dimensão (a colisão/acessos já estão no modelo estático).
   let treefort = null;
@@ -116,10 +99,8 @@ export function createOooScene() {
       life.update(time, reduced, c);
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
-      // A fumaça da chaminé sobe e balança; com movimento reduzido, parada.
-      smoke.position.y =
-        smokeBaseY + (reduced ? 0 : Math.sin(time * 0.8) * 0.45);
-      smokeMat.opacity = reduced ? 0.55 : 0.75 + 0.15 * Math.sin(time * 0.5);
+      // Ambiente vivo (partículas, lírios, luz) — movimento no shader.
+      ambiente.update(c, time, reduced);
     },
     environment: {
       setCamera(camera, below, _y, renderer) {
@@ -176,6 +157,7 @@ export function createOooScene() {
         life.dispose();
         doors.dispose();
         fauna.dispose();
+        ambiente.dispose();
         if (treefort) {
           scene.remove(treefort.group);
           treefort.dispose();

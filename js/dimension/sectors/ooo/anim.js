@@ -1,10 +1,12 @@
-// Fauna e vida animada das Terras Gramadas (10 folhas de sprite, 4 quadros):
-// grama e flores ao vento, pássaros pousados e em voo, borboletas, coelhos,
-// caracóis, peixes saltando na lagoa, folhas caindo sob a copa e vagalumes.
+// Fauna e vida animada das Terras Gramadas (18 folhas de sprite, 4 quadros) —
+// e a camada de VENTO: balanço dos tufos, órbita dos pássaros, vagar das
+// borboletas e deslize das nuvens, tudo calculado NO SHADER (uTime + fase por
+// instância). Billboards INSTANCIADOS: um draw call por folha, zero custo de
+// CPU por frame, zero alocação no loop, dispose completo ao sair.
 //
-// Tudo em billboards INSTANCIADOS: um draw call por folha; o quadro exibido
-// é calculado NO SHADER (uTime + fase por instância) — zero custo de CPU por
-// frame, zero alocação no loop, e dispose completo ao sair da dimensão.
+// Parâmetros de intensidade: veja PARAMS_ANIM abaixo (ajustáveis em runtime
+// — os uniforms refletem os valores na criação; mutate os uniforms para
+// mudança imediata).
 import * as T from "../../../vendor/three.module.js";
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import { FORT_PAD, terrainHeight as H } from "./geography.js";
@@ -21,19 +23,72 @@ function mulberry32(a) {
   };
 }
 
+// ===== PARÂMETROS DE VENTO/MOVIMENTO (ajuste aqui) =====
+export const PARAMS_ANIM = {
+  ventoFreq: 1.35, // Hz do balanço dos tufos (quanto maior, mais nervoso)
+  rajadaFreq: 0.31, // lentidão da rajada global (respiração do vento)
+  rajadaWob: 0.13, // irregularidade da rajada
+  orbitaOmega: 0.2, // rad/s dos pássaros em órbita (~31 s por volta)
+  orbitaRaio: 34, // raio médio da órbita ao redor da copa (m)
+  orbitaY: 34, // altura média da órbita (m)
+  vooErrante: 0.55, // freq do vagar das borboletas
+  vooAmp: 1.4, // amplitude do vagar (m)
+  nuvensVel: 1.6, // m/s do deslize das nuvens
+  nuvensJanela: 360, // largura da janela de deriva (m)
+};
+// Raio de submissão da vida (compartilhado com ambiente.js)
+export const RAIO_VIDA = 95;
+
 const VS = `
 attribute vec3 aOffset;
 attribute float aScale;
 attribute float aPhase;
 attribute float aRate;
+attribute float aSway;
 uniform float uTime;
+uniform vec4 uMovA; // orbita: cx, cz, raio, ecc | drift: span em w
+uniform vec4 uMovB; // orbita: y, omega | errante: amp em z, freq em w
+uniform vec4 uVento; // freq, _, rajadaFreq, rajadaWob
 varying vec2 vUv;
 varying float vDist;
 void main() {
   float frame = floor(mod(uTime * aRate + aPhase * 4.0, 4.0));
   vUv = vec2((uv.x + frame) * 0.25, uv.y);
-  vec4 mv = modelViewMatrix * vec4(aOffset, 1.0);
-  mv.xy += position.xy * aScale;
+  vec3 base = aOffset;
+  if (uMovB.y != 0.0) {
+    // ÓRBITA (pássaros em voo): centro/r/ecc em uMovA, y/omega em uMovB
+    float ang = aPhase * 6.2832 + uTime * uMovB.y;
+    float rr = uMovA.z * (0.7 + 0.6 * fract(aPhase * 13.7));
+    base = vec3(
+      uMovA.x + cos(ang) * rr,
+      uMovB.x + fract(aPhase * 7.3) * 7.0 + sin(uTime * 0.8 + aPhase * 23.0) * 1.3,
+      uMovA.y + sin(ang) * rr * uMovA.w
+    );
+  } else {
+    if (uMovB.w != 0.0) {
+      // VOO ERRANTE (borboletas): vagueia em torno da base
+      base += vec3(
+        sin(uTime * uMovB.w + aPhase * 31.0) * uMovB.z,
+        sin(uTime * uMovB.w * 1.7 + aPhase * 47.0) * 0.5,
+        cos(uTime * uMovB.w * 0.83 + aPhase * 53.0) * uMovB.z
+      );
+    }
+    if (uMovA.w != 0.0) {
+      // DERIVA (nuvens): x percorre a janela e volta
+      base.x += mod(uTime * uMovB.z + aPhase * uMovA.w, uMovA.w) - uMovA.w * 0.5;
+    }
+  }
+  vec2 q = position.xy * aScale;
+  if (aSway > 0.001) {
+    // VENTO: dobra o topo do quadro (h² = raiz presa ao chão), com rajada
+    float h = position.y + 0.5;
+    float rajada =
+      0.55 + 0.45 * sin(uTime * uVento.z + sin(uTime * uVento.w) * 1.7);
+    q.x += sin(uTime * uVento.x + aPhase * 6.2832 + base.x * 0.37 + base.z * 0.29) *
+      aSway * h * h * rajada * aScale;
+  }
+  vec4 mv = modelViewMatrix * vec4(base, 1.0);
+  mv.xy += q;
   vDist = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -77,20 +132,24 @@ function bando(def, uniformsMar, rng) {
   const offsets = new Float32Array(def.n * 3),
     scales = new Float32Array(def.n),
     phases = new Float32Array(def.n),
-    rates = new Float32Array(def.n);
+    rates = new Float32Array(def.n),
+    sways = new Float32Array(def.n);
   for (let i = 0; i < def.n; i++) {
     const [x, y, z, s] = def.place(i, rng);
     offsets.set([x, y, z], i * 3);
     scales[i] = s;
     phases[i] = rng();
     rates[i] = def.rate * (0.85 + rng() * 0.3);
+    sways[i] = (def.vento ?? 0) * (0.6 + rng() * 0.8);
   }
   geo.setAttribute("aOffset", new T.InstancedBufferAttribute(offsets, 3));
   geo.setAttribute("aScale", new T.InstancedBufferAttribute(scales, 1));
   geo.setAttribute("aPhase", new T.InstancedBufferAttribute(phases, 1));
   geo.setAttribute("aRate", new T.InstancedBufferAttribute(rates, 1));
+  geo.setAttribute("aSway", new T.InstancedBufferAttribute(sways, 1));
   geo.instanceCount = def.n;
   const suave = (def.alpha ?? 1) < 1;
+  const P = PARAMS_ANIM;
   const mat = new T.ShaderMaterial({
     vertexShader: VS,
     fragmentShader: FS,
@@ -101,12 +160,17 @@ function bando(def, uniformsMar, rng) {
       mist: uniformsMar.mist,
       map: { value: tex },
       uAlpha: { value: def.alpha ?? 1 },
+      uMovA: { value: new T.Vector4(...(def.movA ?? [0, 0, 0, 0])) },
+      uMovB: { value: new T.Vector4(...(def.movB ?? [0, 0, 0, 0])) },
+      uVento: {
+        value: new T.Vector4(P.ventoFreq, 0, P.rajadaFreq, P.rajadaWob),
+      },
     },
   });
   const malha = new T.Mesh(geo, mat);
   malha.frustumCulled = false; // instâncias espalhadas pelo platô
   malha.visible = false; // o update liga por proximidade do fort
-  malha.renderOrder = 2; // sobre o gramado, sob os billboards de vida
+  malha.renderOrder = def.renderOrder ?? 2; // sobre o gramado
   malha.name = "anim-" + def.folha;
   return { malha, tex, def };
 }
@@ -115,7 +179,8 @@ export function criarFauna(scene, uniformsMar) {
   const LG = TREEFORT_GLB.lagoon,
     TK = TREEFORT_GLB.trunk,
     rng = mulberry32(404043),
-    tau = Math.PI * 2;
+    tau = Math.PI * 2,
+    P = PARAMS_ANIM;
   // ponto aleatório dentro da elipse do platô, com exclusões opcionais
   const noPlato = (rMin, rMax, excl) => {
     for (let tent = 0; tent < 40; tent++) {
@@ -149,6 +214,7 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-grama.png",
       n: 150,
       rate: 5.5,
+      vento: 0.3,
       place() {
         const p = noPlato(0.12, 0.92, tronco);
         if (!p) return [0, -999, 0, 0.1];
@@ -159,6 +225,7 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-flores.png",
       n: 60,
       rate: 3.4,
+      vento: 0.2,
       place() {
         const p = noPlato(0.18, 0.88, (x, z) => tronco(x, z) || naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -179,22 +246,19 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-passaros-voo.png",
       n: 12,
       rate: 9,
+      // ÓRBITA AMPLA ao redor da copa: posição vem do shader (uMovA/uMovB)
+      movA: [TK.x, TK.z, P.orbitaRaio, 0.92],
+      movB: [P.orbitaY, P.orbitaOmega, 0, 0],
       place() {
-        // anel aéreo em volta do fort, entre a copa e o teto de pouso
-        const a = rng() * tau,
-          r = 22 + rng() * 20;
-        return [
-          -22 + Math.cos(a) * r,
-          11 + rng() * 7,
-          -1 + Math.sin(a) * r * 0.92,
-          1.3 + rng() * 0.5,
-        ];
+        return [0, -999, 0, 1.3 + rng() * 0.5];
       },
     },
     {
       folha: "anim-borboletas.png",
       n: 24,
       rate: 7.5,
+      // VOO ERRANTE em torno das flores/lago
+      movB: [0, 0, P.vooAmp, P.vooErrante],
       place() {
         const p = noPlato(0.15, 0.9, (x, z) => tronco(x, z) || naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -235,17 +299,6 @@ export function criarFauna(scene, uniformsMar) {
       },
     },
     {
-      folha: "anim-folhas.png",
-      n: 22,
-      rate: 2.8,
-      place() {
-        // caindo sob a copa, em volta do tronco
-        const a = rng() * tau,
-          r = 6 + rng() * 13;
-        return [TK.x + Math.cos(a) * r, 9 + rng() * 13, TK.z + Math.sin(a) * r * 0.95, 0.8 + rng() * 0.5];
-      },
-    },
-    {
       folha: "anim-vagalumes.png",
       n: 28,
       rate: 3.8,
@@ -260,6 +313,7 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-grama2.png",
       n: 90,
       rate: 4.2,
+      vento: 0.42,
       place() {
         const p = noPlato(0.12, 0.92, tronco);
         if (!p) return [0, -999, 0, 0.1];
@@ -270,6 +324,7 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-flores2.png",
       n: 44,
       rate: 3,
+      vento: 0.24,
       place() {
         const p = noPlato(0.18, 0.88, (x, z) => tronco(x, z) || naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -280,6 +335,7 @@ export function criarFauna(scene, uniformsMar) {
       folha: "anim-cogumelos.png",
       n: 20,
       rate: 1.8,
+      vento: 0.05,
       place() {
         // na sombra da copa: anel em volta do tronco (fora da colisão)
         const a = rng() * tau,
@@ -300,17 +356,6 @@ export function criarFauna(scene, uniformsMar) {
           y = TREEFORT_GLB.rampCells[k + 1],
           z = TREEFORT_GLB.rampCells[k + 2];
         return [x, y + 0.45, z, 1 + rng() * 0.25];
-      },
-    },
-    {
-      folha: "anim-fumaca.png",
-      n: 4,
-      rate: 1.1,
-      alpha: 0.7,
-      place(i) {
-        // chaminé REAL no chão: a chaminé da máquina/caldeira (SE)
-        const f = TREEFORT_GLB.machineBody;
-        return [f.x + 2.3, f.top + 2.6 + i * 1.15, f.z + 4.7, 1.5 + i * 0.28];
       },
     },
     {
@@ -360,6 +405,7 @@ export function criarFauna(scene, uniformsMar) {
       n: 12,
       rate: 0.55,
       alpha: 0.4,
+      vento: 0.1,
       place() {
         // véu de névoa na franja do platô (banda de falloff)
         const a = rng() * tau,
@@ -379,17 +425,36 @@ export function criarFauna(scene, uniformsMar) {
         return [p[0], chao(p[0], p[1]) + 0.24, p[1], 0.5 + rng() * 0.25];
       },
     },
+    // ---- nuvens: deslizam devagar sobre as Terras Gramadas ----
+    {
+      folha: "anim-nuvens.png",
+      n: 9,
+      rate: 0.12, // morfismo lentíssimo entre as 4 formas
+      alpha: 0.92,
+      renderOrder: 3,
+      movA: [0, 0, 0, P.nuvensJanela],
+      movB: [0, 0, P.nuvensVel, 0],
+      place() {
+        // banda alta e escala contida: nuvem nunca cruza a frente do fort
+        return [
+          FORT_PAD.x + (rng() - 0.5) * 50,
+          72 + rng() * 22,
+          FORT_PAD.z + (rng() - 0.5) * 220,
+          18 + rng() * 14,
+        ];
+      },
+    },
   ];
   const bandos = defFolhas
     .map((d) => bando(d, uniformsMar, rng))
     .filter(Boolean);
   for (const b of bandos) scene.add(b.malha);
   return {
-    // Fauna é das Terras Gramadas: só submete os 10 draws com o operador
-    // perto do fort (câmera de longe no mapa não paga o bando). Sem
-    // alocação: um loop de flags de visibilidade.
+    // Fauna é das Terras Gramadas: só submete os draws com o operador perto
+    // do fort (câmera de longe no mapa não paga o bando). Sem alocação:
+    // um loop de flags de visibilidade.
     update(c) {
-      const perto = Math.hypot(c.x - TK.x, c.z - TK.z) < 95;
+      const perto = Math.hypot(c.x - TK.x, c.z - TK.z) < RAIO_VIDA;
       for (const b of bandos) b.malha.visible = perto;
     },
     dispose() {

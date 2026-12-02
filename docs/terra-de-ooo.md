@@ -312,6 +312,42 @@ arte — não editar à mão sem re-medir); `PARAMS_TEMPO.lux` dirige
 `companheiro.js` (spawn, distâncias acorda/senta/corre, velocidades,
 paleta merle); água: `uAguaLuz = luzM²` no `scene.js` (piso noturno).
 
+### Rodada 13 — relógio em tempo real, casa realmente acesa, Bolt pixel art
+
+Três correções diretas do operador (mais as 10 artes do filhote):
+
+- **Relógio do dia em TEMPO REAL.** O `dt` do render é clampado a 50 ms
+  (runtime) — em fps baixo o ciclo andava em câmera lenta e "parava no
+  entardecer" após 7 min. O tempo do dia agora mede wall-clock (cap 2 s
+  para troca de aba): **+0,031 do ciclo em 15 s reais, medido no jogo**.
+  Ciclo reduzido para **480 s** (8 min em tempo real; noite ~5,4 min).
+  Gameplay segue o dt da simulação como antes.
+- **Casa realmente acesa.** O piso do "lar aceso" subiu de 0,45 → **0,74**
+  (o fort é o ponto MAIS claro da noite) e as PointLights subiram para
+  42/34 com raios 38/30 m — as janelas douradas e a luz quente agora leem
+  de longe (validado no jogo: fachada da cabana banhada de âmbar contra o
+  mundo índigo). Janela nova na fachada oeste da cabana (visível na volta
+  ao redor do tronco).
+- **BOLT em PIXEL ART, igual ao operador.** Folha nova
+  `bolt-filhote.png` (8 quadros 64×64, mesma convenção da fauna): trote
+  [0..3], sentado (rabo baixo/alto) [4,5], dormindo enrolado [6] e
+  latindo [7] — gerada das artes do filhote desta rodada (chroma-key do
+  magenta, fatia, normalização 64×64 **alinhada pelo pé**, base de
+  contato medida 0,984). Mesmo pipeline dos billboards (cilíndrico,
+  espelhamento pelo rumo relativo à câmera, `uDiaLuz` compartilhado, fog,
+  sombra-projeção). O cérebro é o mesmo: dorme → acorda a <8 m → segue
+  (5,4/8,6 m/s) → senta a <3 m → treme na tempestade → encara a anomalia
+  e late. Filhote compacto (escala 1,3 — ~0,75 m na arte).
+
+**Custo:** perf 130 calls de dia (teto 138 ✓); varredura viva 733
+instâncias, 0 violações; node 29/29 (noite/Bolt com faixas de sheet e
+espelhamento testados); browser completa OK (um flake do SwiftShader no
+segmento de nado — verde na re-rodada); trilhas 13/13.
+
+**Parâmetros (runtime-editáveis):** `PARAMS_TEMPO.ciclo` (480 s);
+`PARAMS_COMPANHEIRO` (spawn/velocidades/escala 1,3/rate 2,8/base 0,984);
+lar aceso: `lf` piso 0,74 e intensidades 42/34 no `scene.js`.
+
 ### Checklist de verificação no navegador
 
 1. **Chegada:** embarcar na Expedição: Terra de Ooo — o operador nasce na clareira a leste do fort, com a árvore inteira em quadra (54 m; câmera `far` cobre o topo) e a porta do tronco sinalizada pelo farol.

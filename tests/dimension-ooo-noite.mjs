@@ -55,6 +55,7 @@ const uniformsMar = {
   mist: { value: { r: 0.8, g: 0.9, b: 0.85, copy() {}, lerp() {} } },
   uChuva: { value: 0 },
   uVento: { value: 0.22 },
+  uDiaLuz: { value: 1 }, // o Bolt compartilha a luz do mundo por referência
 };
 
 test("noite: a luz do mundo desce (flat escurece junto) e a chuva ajuda", () => {
@@ -106,7 +107,7 @@ test("noite: a luz do mundo desce (flat escurece junto) e a chuva ajuda", () => 
 
 test("bolt: dorme, acorda com o operador, segue, senta e late na anomalia", () => {
   const scene = { add() {}, remove() {} };
-  const bolt = criarCompanheiro(scene);
+  const bolt = criarCompanheiro(scene, uniformsMar, fogU);
   const [sx, sz] = PARAMS_COMPANHEIRO.spawn;
   // operador longe: dorme
   const longe = { x: sx + 40, y: 8, z: sz + 30 };
@@ -150,21 +151,27 @@ test("bolt: dorme, acorda com o operador, segue, senta e late na anomalia", () =
   bolt.dispose();
 });
 
-test("bolt 3D: geometria mesclada em 1 draw + pernas + sombra", () => {
-  // add/remove registram: grupo bolt + sombra + (sub-meshes somam no grupo)
+test("bolt pixel art: sheet 8 quadros, faixas por estado e sombra", () => {
   const add = [];
   const scene = { add(o) { add.push(o); }, remove() {} };
-  const bolt = criarCompanheiro(scene);
-  const grupo = add.find((o) => o.name === "bolt");
+  const bolt = criarCompanheiro(scene, uniformsMar, fogU);
+  const malha = add.find((o) => o.name === "bolt");
   const sombra = add.find((o) => o.name === "bolt-sombra");
-  assert.ok(grupo && sombra, "grupo e sombra registrados na cena");
-  const corpo = grupo.children.find((m) => m.isMesh && m.geometry.index.count > 100);
-  assert.ok(corpo, "corpo mesclado presente");
-  assert.equal(corpo.material.vertexColors, true, "cores por vértice (Lambert responde à noite)");
-  // pernas animáveis separadas (4)
-  const pernas = grupo.children.filter(
-    (m) => m.isMesh && Math.abs(m.position.x) > 0.2 && m.position.y < 0.4,
-  );
-  assert.equal(pernas.length, 4, "4 pernas para o trote");
+  assert.ok(malha && sombra, "sprite e sombra registrados na cena");
+  const U = malha.material.uniforms;
+  assert.equal(U.uQuadros.value, 8, "8 quadros (trote/senta/dorme/late)");
+  assert.deepEqual(U.uFm.value.toArray(), [0, 4], "trote [0..4)");
+  assert.deepEqual(U.uFi.value.toArray(), [4, 6], "sentado [4..6)");
+  assert.deepEqual(U.uFb.value.toArray(), [6, 7], "dormindo [6..7)");
+  assert.deepEqual(U.uFl.value.toArray(), [7, 8], "latindo [7..8)");
+  assert.equal(U.uDiaLuz, uniformsMar.uDiaLuz, "luz do mundo compartilhada (escurece com a noite)");
+  const est = malha.geometry.getAttribute("aEstado");
+  assert.equal(est.getX(0), 2, "começa dormindo (estado 2)");
+  // follow: estado visual vira trote (0) quando o operador se aproxima
+  const perto = { x: PARAMS_COMPANHEIRO.spawn[0] + 6, y: 8, z: PARAMS_COMPANHEIRO.spawn[1] };
+  for (let i = 0; i < 90; i++) bolt.update(perto, 1 / 60, 1 + i / 60, false);
+  assert.ok([0, 3].includes(est.getX(0)), "andando = trote (ou latindo)");
+  // espelhamento existe (rumo vira a arte)
+  assert.ok(Math.abs(U.uVira.value) === 1, "uVira espelha o sprite pelo rumo");
   bolt.dispose();
 });

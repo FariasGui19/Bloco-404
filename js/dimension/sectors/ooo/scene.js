@@ -110,7 +110,7 @@ export function createOooScene() {
   const anomalia = criarAnomalia(scene);
   // BOLT: o companheiro (border collie blue merle) dorme na clareira; o
   // primeiro contato acorda o vínculo (Prioridade 5 — apresentação orgânica).
-  const bolt = criarCompanheiro(scene);
+  const bolt = criarCompanheiro(scene, water.uniforms, fogU);
   if (typeof window !== "undefined") {
     window.__tempo = tempo; // QA: forcarFase("noite"/"tarde"/"dia")
     window.__anomalia = anomalia; // QA: forcar(segundos)
@@ -149,6 +149,8 @@ export function createOooScene() {
     [TREEFORT_GLB.entrances.cabana.x - 0.2, 7.3, TREEFORT_GLB.entrances.cabana.z + 2.38, 0],
     // casa do tronco: fachada leste (voltada à clareira)
     [TREEFORT_GLB.trunk.x + 7.6, 13.3, TREEFORT_GLB.trunk.z + 1.5, Math.PI / 2],
+    // cabana: fachada oeste (visível na volta ao redor do tronco)
+    [TREEFORT_GLB.entrances.cabana.x - 2.44, 7.3, TREEFORT_GLB.entrances.cabana.z + 0.2, -Math.PI / 2],
   ].map(([x, y, z, ry]) => {
     const j = new T.Mesh(new T.PlaneGeometry(1.5, 1.05), matJanela());
     j.position.set(x, y, z);
@@ -157,14 +159,14 @@ export function createOooScene() {
     scene.add(j);
     return j;
   });
-  const luzCasa = new T.PointLight("#ffb45e", 0, 32, 2);
+  const luzCasa = new T.PointLight("#ffb45e", 0, 38, 2);
   luzCasa.position.set(
     TREEFORT_GLB.entrances.cabana.x + 1.6,
     7.3,
     TREEFORT_GLB.entrances.cabana.z + 0.8,
   );
   scene.add(luzCasa);
-  const luzFort = new T.PointLight("#ffc07a", 0, 26, 2);
+  const luzFort = new T.PointLight("#ffc07a", 0, 30, 2);
   luzFort.position.set(TREEFORT_GLB.trunk.x + 6.6, 13.2, TREEFORT_GLB.trunk.z + 1.5);
   scene.add(luzFort);
   // Som ambiente procedural (vento, água, pássaros) — WebAudio, criado no
@@ -220,7 +222,12 @@ export function createOooScene() {
   const frustum = new T.Frustum(),
     vp = new T.Matrix4();
   let submerged = null,
-    camRef = null;
+    camRef = null,
+    // RELÓGIO DO DIA em tempo real: o dt do render é clampado a 50 ms
+    // (runtime), então em fps baixo o ciclo andava em câmera lenta e
+    // "parava no entardecer". O tempo do dia mede wall-clock (cap 2 s
+    // para troca de aba) — gameplay segue o dt da simulação.
+    ultimoFrameReal = performance.now();
   return {
     scene,
     chunks,
@@ -247,7 +254,9 @@ export function createOooScene() {
       camRef = c;
       const sobAbrigo =
         Math.hypot(c.x - TREEFORT_GLB.trunk.x, c.z - TREEFORT_GLB.trunk.z) < 24;
-      tempo.update(dt);
+      const agoraReal = performance.now();
+      tempo.update(Math.min((agoraReal - ultimoFrameReal) / 1000, 2));
+      ultimoFrameReal = agoraReal;
       anomalia.update(time, dt, TEMPO);
       avisarAnomalia(anomalia.forca());
       aplicarClimaNoPlayer(c, dt, sobAbrigo, time);
@@ -268,7 +277,7 @@ export function createOooScene() {
         matsDia[i].color.setRGB(nr, ng, nb);
       // FORT: piso do "lar aceso" (0,45) — mais claro que o mundo escuro;
       // a luz quente das janelas desenha as poças por cima deste piso.
-      const lf = Math.max(0.45, luzM);
+      const lf = Math.max(0.74, luzM);
       for (const m of matsFort) m.color.setRGB(lf, lf, lf);
       const noit = TEMPO.noiteM;
       for (let i = 0; i < janelas.length; i++) {
@@ -277,8 +286,8 @@ export function createOooScene() {
         janelas[i].visible = noit > 0.02;
         janelas[i].material.opacity = noit * 0.92;
       }
-      luzCasa.intensity = noit * 6.5;
-      luzFort.intensity = noit * 5;
+      luzCasa.intensity = noit * 42;
+      luzFort.intensity = noit * 34;
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
       // Ambiente vivo (partículas, lírios, luz) — movimento no shader.

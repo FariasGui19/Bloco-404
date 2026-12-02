@@ -14,7 +14,7 @@
 //
 // ===== PARÂMETROS (ajuste aqui) =====
 export const PARAMS_TEMPO = {
-  ciclo: 600, // segundos por dia completo (10 min: ~3,4 min de noite)
+  ciclo: 480, // segundos por dia completo (8 min em TEMPO REAL: noite ~5,4 min após a chegada)
   inicio: 0.08, // frac inicial (manhã)
   diaFim: 0.5, // fim do dia / começo da tarde
   tardeFim: 0.68, // fim da tarde / começo da noite

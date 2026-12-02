@@ -1,18 +1,15 @@
-// BOLT — o companheiro do operador (Prioridade 5, primeiro contato).
-// Border collie blue merle (identidade do sprite 2D em
-// assets/sprites/companions/bolt.png — "o cachorro do criador"). Aqui ele
-// nasce 3D de verdade (estágio 3D da fauna, não billboard): corpo LOW-POLY
-// mesclado em UMA geometria (1 draw) com cores por vértice + 4 pernas
-// animadas + sombra-projeção. Comportamento sistêmico: dorme enrolado perto
-// do ponto de chegada; o operador se aproximando (<14 m) o acorda — ele
-// estica, abana o rabo e passa a SEGUIR; perto, SENTA esperando; na
-// tempestade treme (não abandona o operador); na ANOMALIA ele sente antes
-// de quase todo mundo: encara o quadro de glitch e LATe (áudio procedural).
+// BOLT — o companheiro do operador (Prioridade 5). PIXEL ART igual ao
+// operador (não mesh 3D): folha `bolt-filhote.png` (8 quadros 64×64
+// gerados da identidade do sprite 2D — border collie blue merle FILHOTE,
+// coleira teal). Quadros: [0..3] trote · [4,5] sentado · [6] dormindo ·
+// [7] latindo. Mesmo pipeline dos billboards da fauna (cilíndrico, pé
+// ancorado pela base de contato, uDiaLuz compartilhado, fog do mundo).
 //
-// Regras do projeto: zero alocação por frame, IA em tick 5 Hz, PRNG próprio,
-// grounding pelo relevo H(x,z), fog/atmosfera do mundo (Lambert + vertex
-// colors responde à luz — de noite ele escurece com o mundo, e a luz quente
-// da janela da cabana o banha, como tudo por perto).
+// Cérebro sistêmico: dorme enrolado perto da chegada; o operador a <8 m
+// acorda (estica, abana); SEGUE (passo/sprint); SENTA perto; TREME na
+// tempestade; na ANOMALIA encara o quadro de glitch e LATe (áudio).
+// Zero alocação por frame, IA em tick 5 Hz, PRNG não usado (comportamento
+// determinístico), chão re-amostrado por frame (auditoria anti-flutuante).
 import * as T from "../../../vendor/three.module.js";
 import { terrainHeight as H } from "./geography.js";
 import { ECOS } from "./ecossistema.js";
@@ -25,68 +22,54 @@ export const PARAMS_COMPANHEIRO = {
   distCorre: 10, // operador longe: pega no galope
   velAndar: 5.4, // acompanha o passo
   velCorrer: 8.6, // sprint de alcançar
+  escala: 1.3, // filhote (o operador ~1,8 m; Bolt ~0,75 m na arte)
+  rate: 2.8, // velocidade do trote no sheet
+  base: 0.984, // base de contato medida do sheet (pé da arte)
   tick: 0.2,
-  // paleta blue merle (do sprite 2D): manchas cinza-azuladas sobre branco
-  cores: {
-    merle: 0x8b97a8,
-    merleEscuro: 0x59637a,
-    branco: 0xf0f1ee,
-    nariz: 0x1d1d24,
-    coleira: 0x2ec4b6,
-  },
 };
 
-// Junta geometrias (position/normal/color/index) em UMA BufferGeometry —
-// o corpo inteiro é 1 draw call. Cores por vértice, material Lambert único.
-function juntar(partes) {
-  let nV = 0,
-    nI = 0;
-  for (const p of partes) {
-    nV += p.geo.attributes.position.count;
-    nI += p.geo.index.count;
-  }
-  const pos = new Float32Array(nV * 3),
-    nor = new Float32Array(nV * 3),
-    cor = new Float32Array(nV * 3),
-    idx = new Uint16Array(nI);
-  let v = 0,
-    i = 0;
-  const c = new T.Color();
-  for (const p of partes) {
-    const g = p.geo,
-      pa = g.attributes.position,
-      na = g.attributes.normal;
-    c.set(p.cor);
-    for (let k = 0; k < pa.count; k++) {
-      pos[(v + k) * 3] = pa.getX(k);
-      pos[(v + k) * 3 + 1] = pa.getY(k);
-      pos[(v + k) * 3 + 2] = pa.getZ(k);
-      nor[(v + k) * 3] = na.getX(k);
-      nor[(v + k) * 3 + 1] = na.getY(k);
-      nor[(v + k) * 3 + 2] = na.getZ(k);
-      cor[(v + k) * 3] = c.r;
-      cor[(v + k) * 3 + 1] = c.g;
-      cor[(v + k) * 3 + 2] = c.b;
-    }
-    const gi = g.index;
-    for (let k = 0; k < gi.count; k++) idx[i + k] = v + gi.getX(k);
-    v += pa.count;
-    i += gi.count;
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute("position", new T.BufferAttribute(pos, 3));
-  geo.setAttribute("normal", new T.BufferAttribute(nor, 3));
-  geo.setAttribute("color", new T.BufferAttribute(cor, 3));
-  geo.setIndex(new T.BufferAttribute(idx, 1));
-  return geo;
-}
+const VS = `
+attribute vec3 aOffset;
+attribute float aScale;
+attribute float aFase;
+attribute float aRate;
+attribute float aEstado; // 0 trote · 1 sentado · 2 dormindo · 3 latindo
+uniform float uTime, uQuadros;
+uniform vec2 uFm, uFi, uFb, uFl;
+uniform float uVira; // +1 olha +x · -1 espelhado
+varying vec2 vUv;
+varying float vDist;
+void main() {
+  vec2 faixa = aEstado < 0.5 ? uFm : aEstado < 1.5 ? uFi : aEstado < 2.5 ? uFb : uFl;
+  float len = max(faixa.y - faixa.x, 1.0);
+  float t = mod(uTime * aRate * (len / 4.0) + aFase * len, len);
+  float fr = faixa.x + floor(t);
+  vUv = vec2((uv.x + fr) / uQuadros, uv.y);
+  vec3 base = aOffset;
+  vec2 q = position.xy * aScale;
+  // billboard cilíndrico (de pé no mundo) com espelhamento horizontal
+  vec3 dir = cameraPosition - base;
+  vec3 right = normalize(vec3(dir.z, 0.0, -dir.x) + vec3(1e-5, 0.0, 0.0));
+  vec3 mundo = base + right * (q.x * uVira) + vec3(0.0, 1.0, 0.0) * (q.y + 0.5 * aScale);
+  vec4 mv = viewMatrix * vec4(mundo, 1.0);
+  vDist = -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
 
-function caixa(dx, dy, dz, x, y, z, cor, rotZ = 0) {
-  const g = new T.BoxGeometry(dx, dy, dz);
-  if (rotZ) g.rotateZ(rotZ);
-  g.translate(x, y, z);
-  return { geo: g, cor };
-}
+const FS = `
+uniform sampler2D map;
+uniform float uDiaLuz;
+uniform vec3 mist;
+uniform float uFogNear, uFogFar;
+varying vec2 vUv;
+varying float vDist;
+void main() {
+  vec4 c = texture2D(map, vUv);
+  if (c.a < 0.5) discard;
+  c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
+  gl_FragColor = vec4(c.rgb * uDiaLuz, c.a);
+#include <colorspace_fragment>
+}`;
 
 let pedeLatido = false;
 let anomaliaForca = 0; // escrito pelo scene.js (referência, não alocação)
@@ -94,56 +77,68 @@ export function avisarAnomalia(forca) {
   anomaliaForca = forca > 0.4 ? 1 : 0;
 }
 
-export function criarCompanheiro(scene) {
-  const P = PARAMS_COMPANHEIRO,
-    K = P.cores;
-  // CORPO: 1 geometria mesclada (tudo menos as pernas animadas)
-  const corpo = new T.Mesh(
-    juntar([
-      caixa(0.85, 0.34, 0.36, 0, 0.46, 0, K.merle), // tronco merlé
-      caixa(0.42, 0.12, 0.37, -0.12, 0.585, 0, K.merleEscuro), // mancha do dorso
-      caixa(0.3, 0.31, 0.35, 0.3, 0.44, 0, K.branco), // peito
-      caixa(0.3, 0.27, 0.3, 0.52, 0.66, 0, K.branco), // cabeça
-      caixa(0.42, 0.1, 0.28, 0.42, 0.77, 0, K.merleEscuro), // topo da cabeça
-      caixa(0.18, 0.13, 0.16, 0.7, 0.6, 0, K.branco), // focinho
-      caixa(0.06, 0.06, 0.09, 0.78, 0.62, 0, K.nariz), // nariz
-      caixa(0.3, 0.09, 0.09, -0.52, 0.54, 0.03, K.merle, 0.5), // cauda erguida
-      caixa(0.06, 0.05, 0.36, 0.38, 0.55, 0, K.coleira), // coleira
-    ]),
-    new T.MeshLambertMaterial({ vertexColors: true }),
+export function criarCompanheiro(scene, uniformsMar, fogU) {
+  const P = PARAMS_COMPANHEIRO;
+  // folha 512×64, 8 quadros — mesma pipeline dos billboards da fauna
+  const tex = new T.TextureLoader().load(
+    new URL(
+      "../../../../assets/sprites/terra-de-ooo/anim/bolt-filhote.png",
+      import.meta.url,
+    ).href,
+    undefined,
+    undefined,
+    () => {}, // falha: Bolt fica sem textura mas não derruba a dimensão
   );
-  // ORELHAS ERGUIDAS de collie: 2 triângulos (cones achatados) na cabeça
-  const orelhaGeo = new T.ConeGeometry(0.055, 0.18, 4);
-  const orelhaMat = new T.MeshLambertMaterial({ color: K.merleEscuro });
-  const orelhaL = new T.Mesh(orelhaGeo, orelhaMat),
-    orelhaR = new T.Mesh(orelhaGeo, orelhaMat);
-  orelhaL.position.set(0.48, 0.86, -0.11);
-  orelhaR.position.set(0.48, 0.86, 0.11);
-  orelhaL.rotation.x = -0.12;
-  orelhaR.rotation.x = 0.12;
-  // PERNAS: 4 sub-meshes (ciclo de trote diagonais no shader do código)
-  const pernaGeo = new T.BoxGeometry(0.09, 0.3, 0.09);
-  pernaGeo.translate(0, -0.15, 0); // pivô no quadril
-  const pernaMat = new T.MeshLambertMaterial({ color: K.branco });
-  const pernas = [
-    [-0.24, -0.13],
-    [-0.24, 0.13],
-    [0.3, -0.13],
-    [0.3, 0.13],
-  ].map(([x, z]) => {
-    const m = new T.Mesh(pernaGeo, pernaMat);
-    m.position.set(x, 0.3, z);
-    return m;
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.magFilter = T.NearestFilter;
+  tex.minFilter = T.NearestFilter;
+  tex.generateMipmaps = false;
+
+  const geo = new T.InstancedBufferGeometry();
+  geo.index = faixa.index;
+  geo.attributes.position = faixa.attributes.position;
+  geo.attributes.uv = faixa.attributes.uv;
+  geo.instanceCount = 1;
+  const off = new Float32Array([P.spawn[0], 0, P.spawn[1]]),
+    esc = new Float32Array([P.escala]),
+    fas = new Float32Array([0]),
+    rat = new Float32Array([P.rate]),
+    est = new Float32Array([2]); // dormindo
+  geo.setAttribute("aOffset", new T.InstancedBufferAttribute(off, 3));
+  geo.setAttribute("aScale", new T.InstancedBufferAttribute(esc, 1));
+  geo.setAttribute("aFase", new T.InstancedBufferAttribute(fas, 1));
+  geo.setAttribute("aRate", new T.InstancedBufferAttribute(rat, 1));
+  const aEst = new T.InstancedBufferAttribute(est, 1);
+  geo.setAttribute("aEstado", aEst);
+  const mat = new T.ShaderMaterial({
+    vertexShader: VS,
+    fragmentShader: FS,
+    transparent: false,
+    depthWrite: true,
+    uniforms: {
+      uTime: uniformsMar.uTime,
+      mist: uniformsMar.mist,
+      map: { value: tex },
+      uQuadros: { value: 8 },
+      uFm: { value: new T.Vector2(0, 4) }, // trote
+      uFi: { value: new T.Vector2(4, 6) }, // sentado
+      uFb: { value: new T.Vector2(6, 7) }, // dormindo
+      uFl: { value: new T.Vector2(7, 8) }, // latindo
+      uVira: { value: 1 },
+      uDiaLuz: uniformsMar.uDiaLuz ?? { value: 1 },
+      uFogNear: fogU.uFogNear,
+      uFogFar: fogU.uFogFar,
+    },
   });
-  const grupo = new T.Group();
-  grupo.add(corpo, orelhaL, orelhaR, ...pernas);
-  grupo.position.set(P.spawn[0], H(P.spawn[0], P.spawn[1]) + 0.02, P.spawn[1]);
-  grupo.name = "bolt";
-  scene.add(grupo);
-  // sombra-projeção (1 disco, mesmo estilo da fauna)
+  const malha = new T.Mesh(geo, mat);
+  malha.frustumCulled = false;
+  malha.renderOrder = 2;
+  malha.name = "bolt";
+  scene.add(malha);
+  // sombra-projeção (mesmo estilo da fauna)
   const sombra = new T.Mesh(
     (() => {
-      const g = new T.CircleGeometry(0.4, 10);
+      const g = new T.CircleGeometry(0.34, 10);
       g.rotateX(-Math.PI / 2);
       return g;
     })(),
@@ -157,31 +152,28 @@ export function criarCompanheiro(scene) {
   sombra.name = "bolt-sombra";
   scene.add(sombra);
 
-  // ESTADO: 0 dorme · 1 segue · 2 senta (SOA mínimo, zero objetos/frame)
+  // ESTADO: 0 dorme · 1 segue · 2 senta (SOA mínimo)
   const st = {
     acao: 0,
     x: P.spawn[0],
     z: P.spawn[1],
-    y: 0,
-    rumo: 0,
-    fase: 0, // fase do trote
+    rumoX: 1,
+    rumoZ: 0,
     vel: 0,
-    tremor: 0, // tempestade
-    latido: 0, // cooldown do latido na anomalia (s)
+    tremor: 0,
+    latido: 0,
+    latindo: 0, // janela de 0,4 s mostrando o quadro de latido
   };
+  let playerX = P.spawn[0] + 100,
+    playerZ = P.spawn[1],
+    acum = 0;
   function decide() {
     const dx = playerX - st.x,
       dz = playerZ - st.z,
       d = Math.hypot(dx, dz);
     if (st.acao === 0 && d < P.distAcorda) st.acao = 1;
-    else if (st.acao !== 0) {
-      if (d < P.distSenta) st.acao = 2;
-      else st.acao = 1;
-    }
+    else if (st.acao !== 0) st.acao = d < P.distSenta ? 2 : 1;
   }
-  let playerX = P.spawn[0] + 100, // longe: Bolt começa dormindo
-    playerZ = P.spawn[1],
-    acum = 0;
 
   return {
     update(c, dt, time, _sobAbrigo) {
@@ -192,72 +184,60 @@ export function criarCompanheiro(scene) {
         acum -= P.tick;
         decide();
         st.latido = Math.max(0, st.latido - P.tick);
+        if (st.latindo > 0) st.latindo -= P.tick;
       }
       const dx = playerX - st.x,
         dz = playerZ - st.z,
         d = Math.hypot(dx, dz) || 1e-6;
+      // latido na anomalia (sistema, não script): para, encara e late
+      if (anomaliaForca && st.acao !== 0) {
+        if (st.latido <= 0) {
+          st.latido = 2.4;
+          st.latindo = 0.4;
+          pedeLatido = true;
+        }
+        const fx = PARAMS_ANOMALIA.pos[0] - st.x,
+          fz = PARAMS_ANOMALIA.pos[2] - st.z,
+          fd = Math.hypot(fx, fz) || 1e-6;
+        st.rumoX = fx / fd;
+        st.rumoZ = fz / fd;
+      }
       // velocidade-alvo por estado (sprint se ficou para trás)
       let alvo = 0;
-      if (st.acao === 1) alvo = d > P.distCorre ? P.velCorrer : P.velAndar;
+      if (st.acao === 1 && st.latindo <= 0)
+        alvo = d > P.distCorre ? P.velCorrer : P.velAndar;
       if (st.acao === 1 && d < P.distSenta * 1.6) alvo *= 0.4; // chegada suave
       st.vel += (alvo - st.vel) * Math.min(1, dt * 6);
-      if (st.acao === 1 && d > 1.2) {
+      if (st.vel > 0.3 && d > 1.2) {
         const passo = Math.min(d - 0.8, st.vel * dt);
         st.x += (dx / d) * passo;
         st.z += (dz / d) * passo;
-        st.fase += passo * 3.4;
-        st.rumo = Math.atan2(-dz, dx); // +x local aponta o rumo
+        st.rumoX = dx / d;
+        st.rumoZ = dz / d;
       }
-      // pose por estado (blend por velocidade; sem alocação)
-      const andando = st.vel > 0.4 && st.acao === 1,
-        sentado = st.acao === 2 || st.acao === 0,
-        tremendo = ECOS.chuvaReg > 0.85 && sentado;
+      // tremor na tempestade (não abandona o operador)
+      const tremendo = ECOS.chuvaReg > 0.85 && st.acao !== 1;
       st.tremor += ((tremendo ? 1 : 0) - st.tremor) * Math.min(1, dt * 3);
-      const trem = st.tremor * 0.035;
-      grupo.rotation.y = st.rumo;
-      if (st.acao === 0) {
-        // DORME: enrolado — corpo baixo e girado sobre o próprio eixo
-        grupo.rotation.y = st.rumo + time * 0.0004;
-        grupo.position.y = H(st.x, st.z) + 0.02;
-        grupo.scale.y = 0.55;
-      } else {
-        grupo.scale.y += (1 - grupo.scale.y) * Math.min(1, dt * 5);
-        grupo.position.y =
-          H(st.x, st.z) +
-          0.02 -
-          (sentado ? 0.1 : 0) +
-          (andando ? Math.abs(Math.sin(st.fase * 2)) * 0.05 : 0);
-        if (andando) {
-          // trote diagonal: 0+3 em fase, 1+2 em contrafase
-          const a = Math.sin(st.fase) * 0.55,
-            b = Math.sin(st.fase + Math.PI) * 0.55;
-          pernas[0].rotation.x = a;
-          pernas[3].rotation.x = a;
-          pernas[1].rotation.x = b;
-          pernas[2].rotation.x = b;
-        } else {
-          const dobrada = sentado ? 1.25 : 0;
-          pernas[0].rotation.x = dobrada;
-          pernas[1].rotation.x = dobrada;
-          pernas[2].rotation.x *= 0.9;
-          pernas[3].rotation.x *= 0.9;
-        }
-        // rabo abana quando feliz (indo ao encontro) e o corpo treme na chuva
-        corpo.rotation.y = trem * Math.sin(time * 34);
-        orelhaL.rotation.z = trem * Math.sin(time * 31);
-        orelhaR.rotation.z = trem * Math.sin(time * 37);
-      }
-      // ANOMALIA: encara o quadro de glitch e late (sistema, não script)
-      if (anomaliaForca) {
-        const fx = PARAMS_ANOMALIA.pos[0] - st.x,
-          fz = PARAMS_ANOMALIA.pos[2] - st.z;
-        if (ECOS.predadorM === 0) st.rumo = Math.atan2(-fz, fx);
-        if (st.latido <= 0) {
-          st.latido = 2.4;
-          pedeLatido = true;
-        }
-      }
-      sombra.position.set(st.x, H(st.x, st.z) + 0.07, st.z);
+      // ESTADO VISUAL → faixa do sheet
+      let vis;
+      if (st.acao === 0) vis = 2; // dormindo
+      else if (st.latindo > 0) vis = 3; // latindo
+      else if (st.vel > 0.4) vis = 0; // trote
+      else vis = 1; // sentado/tremendo
+      aEst.setX(0, vis);
+      // rumo relativo à câmera: a arte olha para a esquerda por padrão;
+      // se o cão se move para a direita DA TELA, espelha.
+      const dirX = c.x - st.x,
+        dirZ = c.z - st.z,
+        dotTela = st.rumoX * dirZ - st.rumoZ * dirX;
+      mat.uniforms.uVira.value = dotTela > 0 ? -1 : 1;
+      // posição: pé da arte no chão (base de contato medida) + tremor
+      const gy = H(st.x, st.z),
+        trem = st.tremor * 0.04 * Math.sin(time * 34);
+      off[0] = st.x;
+      off[1] = gy - (1 - P.base) * P.escala + trem;
+      off[2] = st.z;
+      sombra.position.set(st.x, gy + 0.07, st.z);
       sombra.visible = st.acao !== 0;
     },
     // áudio: consome o latido pendente (flag única, sem alocação)
@@ -278,12 +258,15 @@ export function criarCompanheiro(scene) {
       };
     },
     dispose() {
-      scene.remove(grupo, sombra);
-      grupo.traverse((o) => {
-        o.geometry?.dispose?.();
-        o.material?.dispose?.();
-      });
+      scene.remove(malha, sombra);
+      geo.dispose();
+      mat.dispose();
+      tex.dispose();
+      sombra.geometry.dispose();
+      sombra.material.dispose();
     },
   };
 }
 
+// Plano 1×1 compartilhado (mesmo padrão do frame global de anim.js)
+const faixa = new T.PlaneGeometry(1, 1);

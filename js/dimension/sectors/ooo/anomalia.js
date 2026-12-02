@@ -144,6 +144,9 @@ export function criarAnomalia(scene) {
         }
       } else if (nexo) nexo.visible = false;
     },
+    forca() {
+      return st.forca; // leitura barata por frame (estado() só p/ QA)
+    },
     estado() {
       return {
         ativo: st.ativo,

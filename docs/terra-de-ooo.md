@@ -210,6 +210,54 @@ lama freando sem travar, e custo.
 0,34, `molhado` 0,55, `chuvaMin` 0,05. `PARAMS_AUDIO` — `chuva` 0,2,
 `chuvaFiltro`/`abrigoFiltro` (1500/460 Hz), `abrigoMul` 0,32.
 
+### Rodada 11 — cadeia alimentar, áudio posicional e auditoria anti-flutuante
+
+A fauna ganha **predador de verdade** e o mundo ganha **auditoria constante
+de ancoragem** (a flutuação que aparecia no gramado era rastreada até a
+causa-raiz e virou suíte permanente):
+
+- **Auditoria anti-flutuante (análise constante).** Dois varredores novos
+  rodam em toda rodada: `tests/dimension-ooo-flutuantes.mjs` compara cada
+  instância instanciada (732) com o terreno do relevo — âncora raiz
+  canônica (`H+0,52·s−0,05`), lâmina da lagoa, bandas de céu (órbitas/véus)
+  e faixa de recusa (`place` devolveu null) — e
+  `tests/dimension-ooo-flutuantes-browser.mjs` percorre as malhas renderizadas
+  no mundo vivo (`window.__oooScene`), incluindo as sombras-projeção e os
+  agentes da rotina. A primeira rodada **pegou 4 espécies afundadas de
+  verdade**: porquinho/ovelha/gatinho/lagarto devolviam `y=0` sem `raiz:1`
+  (6 m sob o gramado após o replane) — corrigidos com a âncora canônica. A
+  segunda **pegou sapos meio enterrados no ombro da poça**: o chão dos
+  agentes era re-amostrado só no tick de 5 Hz; agora é por frame (fim do
+  afundamento em encosta). Restaram 0 violações nas duas suítes.
+- **Coruja caçadora (cadeia alimentar nascendo).** De dia dorme no anel de
+  ramos (órbita quase parada na copa); à noite, com céu aberto, caça em
+  órbita baixa (~9 m) e **MERGULHA** a cada 40 s (5 s a 4,5 m do chão) — o
+  barramento `ECOS.predadorM/X/Z` acende e a rotina **espanta coelhos num
+  raio de 18 m para a copa** (predação interrompe a rotina normal). Na
+  tempestade a coruja volta ao galho (sistema, não script). Uniformes
+  `uMovA/uMovB` escritos por referência — 2 `.set` por frame, zero alocação.
+- **Áudio posicional da cadeia e da anomalia.** Três vozes novas no
+  `audio.js` procedural: pio duplo da coruja (só noite limpa), coaxada
+  tripla do sapo (perto da margem, noite ou chuva) e o **zumbido
+  desafinado** do quadro de glitch (duas serras 55/57,3 Hz filtradas, ganho
+  ×força da anomalia — o Operador Nulo agora se anuncia pelo ouvido antes
+  de ser visto).
+- **Fix de qualidade de vida:** `anomalia.forca()` expõe a força sem criar
+  objeto por frame; folhas com prefixo duplicado no `name`
+  (`anim-anim-*`) documentadas nos varredores (cosmético, sem custo).
+
+**Custo medido:** perf 129 draw calls / 258 mil triângulos no pior modo
+(teto 138/287k preservado); 6000 quadros de fauna+rotina+caçada <1200 ms
+no node; varredura completa do browser é um passeio `traverse` único (só
+em QA, nunca no jogo). Suítes: flutuantes 4/4 node + 1/1 browser,
+cadeia 3/3, regressão node 19/19, browser completa OK, trilhas 13/13.
+
+**Parâmetros (runtime-editáveis):** `PARAMS_ANIM` — bloco `coruja*`
+(dorme/caça/mergulho: raios 6,5/17/15 m, alturas 25/9/4,5 m, omegas,
+`corujaCiclo` 40 s, `corujaMergulhoS` 5 s, `corujaPavor` 18 m).
+`PARAMS_ROTINA.corujaPavor` (18 m, casado com anim.js). `PARAMS_AUDIO` —
+`coruja` 0,06, `sapo` 0,09, `anomalia` 0,12.
+
 ### Checklist de verificação no navegador
 
 1. **Chegada:** embarcar na Expedição: Terra de Ooo — o operador nasce na clareira a leste do fort, com a árvore inteira em quadra (54 m; câmera `far` cobre o topo) e a porta do tronco sinalizada pelo farol.

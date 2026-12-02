@@ -28,6 +28,8 @@ export function createOooScene() {
     skyColor = new T.Color("#c6e3da"),
     under = new T.Color("#579b9b");
   scene.background = skyColor;
+  if (typeof window !== "undefined")
+    window.__oooScene = scene; // QA: varredura anti-flutuante no browser
   // Mundo 1,5× maior: a névoa recua junto, e o clima do bioma a ajusta.
   // ESCALA ÉPICA: a névoa é MÓDULADA PELA ALTURA — do chão ela fecha o
   // horizonte (só relevo/vegetação visíveis); do mirante da copa recua e
@@ -162,7 +164,7 @@ export function createOooScene() {
       tempo.update(dt);
       anomalia.update(time, dt, TEMPO);
       aplicarClimaNoPlayer(c, dt, sobAbrigo, time);
-      audio.update(c, sobAbrigo, TEMPO.noiteM);
+      audio.update(c, sobAbrigo, TEMPO.noiteM, anomalia.forca());
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
       // Ambiente vivo (partículas, lírios, luz) — movimento no shader.

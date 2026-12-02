@@ -72,6 +72,11 @@ export const ECOS = {
   chuvaReg: 0, // intensidade regional atual (0..1.35)
   nevoaMul: 1, // multiplicador do alcance de névoa (scene.js)
   cinza: 0, // mistura do céu/fog para cinza de chuva (scene.js)
+  // CAÇADOR (cadeia alimentar): anim.js escreve quando a coruja mergulha;
+  // fauna-rotina lê para espantar coelhos próximos — 0 = caçador pousado.
+  predadorM: 0,
+  predadorX: 0,
+  predadorZ: 0,
   habitat: "grass",
 };
 

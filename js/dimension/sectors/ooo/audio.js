@@ -19,6 +19,9 @@ export const PARAMS_AUDIO = {
   chuvaFiltro: 1500, // corte do filtro da chuva ao ar livre
   abrigoFiltro: 460, // corte sob abrigo (copa filtra os pingos)
   abrigoMul: 0.32, // quanta chuva se ouve sob abrigo
+  coruja: 0.06, // pico do pio da coruja (noite limpa)
+  sapo: 0.09, // pico da coaxada (margem, noite/chuva)
+  anomalia: 0.12, // zumbido do quadro de glitch (×força)
 };
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import { RAIO_VIDA } from "./anim.js";
@@ -34,7 +37,11 @@ export function criarAudio() {
     aguaG = null,
     chuvaG = null,
     chuvaLp = null,
+    corujaG = null,
+    sapoG = null,
+    anomG = null,
     noite = 0,
+    pAguaN = 0, // proximidade da margem (cache p/ as frases dos sapos)
     voices = [],
     timer = null,
     started = false,
@@ -125,12 +132,77 @@ export function criarAudio() {
       o.start();
       voices.push({ o, g, f: o.frequency.value });
     }
+    // CORUJA: pio grave de duas notas (uma voz dedicada)
+    const ow = ctx.createOscillator();
+    ow.type = "sine";
+    ow.frequency.value = 392;
+    corujaG = ctx.createGain();
+    corujaG.gain.value = 0;
+    ow.connect(corujaG);
+    corujaG.connect(master);
+    ow.start();
+    // SAPO: coaxada grave (voz dedicada, triplo pulso na frase)
+    const sk = ctx.createOscillator();
+    sk.type = "triangle";
+    sk.frequency.value = 128;
+    sapoG = ctx.createGain();
+    sapoG.gain.value = 0;
+    sk.connect(sapoG);
+    sapoG.connect(master);
+    sk.start();
+    // ANOMALIA: zumbido desafinado de duas serras graves (quadro de glitch)
+    const a1 = ctx.createOscillator(),
+      a2 = ctx.createOscillator(),
+      aLp = ctx.createBiquadFilter();
+    a1.type = "sawtooth";
+    a1.frequency.value = 55;
+    a2.type = "sawtooth";
+    a2.frequency.value = 57.3;
+    aLp.type = "lowpass";
+    aLp.frequency.value = 240;
+    anomG = ctx.createGain();
+    anomG.gain.value = 0;
+    a1.connect(aLp);
+    a2.connect(aLp);
+    aLp.connect(anomG);
+    anomG.connect(master);
+    a1.start();
+    a2.start();
     timer = setInterval(frase, P.frasePeriodo);
   }
 
-  // Uma frase de pássaro: 2–4 notas com glissando, na voz mais livre.
+  // Uma frase: pássaros de dia; coruja de noite limpa; sapos na margem
+  // (noite ou chuva). Tudo no mesmo relógio de frases e pool — zero alocação.
   function frase() {
     if (!ctx || ctx.state !== "running") return;
+    const t0c = ctx.currentTime + 0.05;
+    // CORUJA: só de noite, céu aberto, com a caçada ativa — pio duplo
+    if (noite > 0.6 && ECOS.chuvaReg < 0.5) {
+      const g = P.coruja * nivel,
+        f = 380 + Math.random() * 30;
+      for (let k = 0; k < 2; k++) {
+        const t = t0c + k * 0.34;
+        corujaG.gain.setValueAtTime(0.0001, t);
+        corujaG.gain.exponentialRampToValueAtTime(g, t + 0.05);
+        corujaG.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+        corujaG.frequency.setValueAtTime(f, t);
+        corujaG.frequency.exponentialRampToValueAtTime(f * 0.82, t + 0.22);
+      }
+      return;
+    }
+    // SAPO: coaxada tripla perto da margem (noite ou chuva leve)
+    if (noite > 0.45 || ECOS.chuvaReg > 0.3) {
+      const g = P.sapo * pAguaN * (0.6 + 0.4 * Math.min(1, ECOS.chuvaReg * 2));
+      if (g > 0.005) {
+        for (let k = 0; k < 3; k++) {
+          const t = t0c + k * 0.11;
+          sapoG.gain.setValueAtTime(0.0001, t);
+          sapoG.gain.exponentialRampToValueAtTime(g, t + 0.02);
+          sapoG.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+        }
+        return;
+      }
+    }
     // Pássaros dormem à noite e se calam na tempestade (sistema, não aleatório).
     if (noite > 0.6 || ECOS.chuvaReg > 0.7) return;
     const v = voices[(Math.random() * voices.length) | 0],
@@ -158,7 +230,7 @@ export function criarAudio() {
   window.addEventListener("keydown", unlock, { passive: true });
 
   return {
-    update(c, sobAbrigo = false, noiteM = 0) {
+    update(c, sobAbrigo = false, noiteM = 0, forcaAnomalia = 0) {
       if (!ctx) return;
       noite = noiteM;
       const df = Math.hypot(c.x - TK.x, c.z - TK.z),
@@ -166,6 +238,7 @@ export function criarAudio() {
         dl = Math.hypot((c.x - LG.x) / LG.rx, (c.z - LG.z) / LG.rz),
         pAgua = Math.max(0, 1 - Math.max(0, dl - 0.6) / 1.6);
       nivel += (perto - nivel) * 0.03; // fade sem cliques
+      pAguaN = pAgua; // cache p/ as frases dos sapos
       master.gain.value = P.volume * nivel;
       // Vento ganha corpo com a chuva (ECOS), além da rajada de proximidade.
       ventoG.gain.value = P.vento + P.ventoVar * nivel + 0.09 * ECOS.chuvaReg;
@@ -176,6 +249,8 @@ export function criarAudio() {
       chuvaLp.frequency.value += (alvoF - chuvaLp.frequency.value) * 0.08;
       chuvaG.gain.value =
         P.chuva * ECOS.chuvaReg * (sobAbrigo ? P.abrigoMul : 1) * nivel;
+      // Zumbido da anomalia: cresce com a força do quadro de glitch.
+      anomG.gain.value += (P.anomalia * forcaAnomalia * nivel - anomG.gain.value) * 0.1;
     },
     dispose() {
       clearInterval(timer);

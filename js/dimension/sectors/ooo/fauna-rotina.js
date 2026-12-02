@@ -75,6 +75,7 @@ export const PARAMS_ROTINA = {
   tick: 0.2,
   chegada: 0.75,
   raioVida: 172,
+  corujaPavor: 18, // raio do susto da coruja (m) — casado com anim.js
 };
 
 function mulberry32(a) {
@@ -86,6 +87,8 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+PARAMS_ROTINA.corujaPavor2 = PARAMS_ROTINA.corujaPavor * PARAMS_ROTINA.corujaPavor;
 
 const VS = `
 attribute vec3 aOffset;
@@ -434,6 +437,19 @@ export function criarRotina(scene, uniformsMar, fogU) {
           const o = i * 12,
             d = e.d;
           d[o + 5] -= P.tick;
+          // CAÇADOR: coruja mergulhando no raio de pavor => fuga imediata
+          // para a copa (ação 2), mesmo com chuva — predar interrompe rotina.
+          if (ECOS.predadorM > 0.5 && e.nome === "coelho") {
+            const fx = d[o] - ECOS.predadorX,
+              fz = d[o + 1] - ECOS.predadorZ;
+            if (fx * fx + fz * fz < P.corujaPavor2 && d[o + 6] !== 2) {
+              d[o + 6] = 2;
+              d[o + 7] = 2;
+              d[o + 5] = 6 + rng() * 4;
+              escolherAlvo(e, i, 2);
+              d[o + 11] = 1;
+            }
+          }
           if (d[o + 5] <= 0) decidir(e, i);
           // chegou ao alvo? encerra a ação cedo
           const dx = d[o + 3] - d[o],
@@ -479,7 +495,11 @@ export function criarRotina(scene, uniformsMar, fogU) {
         }
         // quadro acompanha o gesto: viajando = passo; parado = idle/abrigo
         aEst.setX(i, anda ? 0 : d[o + 7]);
-        // y: chão + salto do passo (coelho/sapo) ou lâmina + bob (pato)
+        // chão POR FRAME (não só no tick): em encostas íngremes (ombro da
+        // poça/margem) o tick de 5 Hz deixava o agente meio enterrado entre
+        // amostras — é o afundador visível que a auditoria caça.
+        if (e.nome !== "pato") d[o + 10] = H(d[o], d[o + 1]);
+        // y: chão fresco + salto do passo (coelho/sapo) ou lâmina + bob (pato)
         if (e.nome === "pato") {
           d[o + 2] =
             TREEFORT_GLB.lagoon.waterY +
@@ -517,6 +537,22 @@ export function criarRotina(scene, uniformsMar, fogU) {
 
   return {
     update,
+    // AUDITORIA: amostra real dos agentes (posição/ação) para os testes
+    amostra() {
+      const list = [];
+      for (const e of esp)
+        for (let i = 0; i < e.n; i++) {
+          const o = i * 12;
+          list.push({
+            nome: e.nome,
+            x: e.d[o],
+            y: e.d[o + 2],
+            z: e.d[o + 1],
+            acao: e.d[o + 6],
+          });
+        }
+      return list;
+    },
     dispose() {
       for (const { malha } of malhas) {
         scene.remove(malha);

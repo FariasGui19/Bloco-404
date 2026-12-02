@@ -11,7 +11,8 @@ import * as T from "../../../vendor/three.module.js";
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import { FORT_PAD, terrainHeight as H } from "./geography.js";
 import { blocked } from "./space.js";
-import { NIVEL_AGUA } from "./ecossistema.js";
+import { NIVEL_AGUA, ECOS } from "./ecossistema.js";
+import { TEMPO } from "./tempo.js";
 
 // PRNG determinístico próprio: a distribuição da fauna não desloca o fluxo
 // global (seed do continente posiciona vilas/flora de rotas testáveis).
@@ -37,6 +38,13 @@ export const PARAMS_ANIM = {
   vooAmp: 2.2, // amplitude do vagar (m)
   nuvensVel: 2.6, // m/s do deslize das nuvens
   nuvensJanela: 360, // largura da janela de deriva (m)
+  // CAÇADA DA CORUJA (cadeia alimentar): de dia dorme no anel de ramos;
+  // à noite caça em órbita baixa sobre o gramado e MERGULHA no ciclo —
+  // o mergulho espanta coelhos próximos (fauna-rotina lê ECOS.predadorM).
+  corujaDormeRaio: 6.5, corujaDormeY: 25, corujaDormeOmega: 0.004,
+  corujaCacaRaio: 17, corujaCacaY: 9, corujaCacaOmega: 0.26,
+  corujaMergulhoRaio: 15, corujaMergulhoY: 4.5, corujaMergulhoOmega: 0.55,
+  corujaCiclo: 40, corujaMergulhoS: 5, corujaPavor: 18, // raio do susto (m)
 };
 // Raio de submissão da vida (compartilhado com ambiente.js)
 // Fauna visível num raio que acompanha o mundo ampliado (95 → 172 m,
@@ -626,8 +634,13 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-coruja.png",
       n: 4,
       rate: 0.32,
+      // ÓRBITA DINÂMICA: dorme no anel de ramos (raio pequeno, omega ~0) e
+      // caça em círculo baixo à noite — o update do criador escreve estes
+      // uniforms (2 Vector4 .set por frame, zero alocação).
+      movA: [TK.x, TK.z, P.corujaDormeRaio, 0.92],
+      movB: [P.corujaDormeY, P.corujaDormeOmega, 0, 0],
       place() {
-        // dormindo no alto da copa (ramos em torno do tronco)
+        // pontos de sono (usados só como âncora de região no load)
         const a = rng() * tau,
           r = 5.5 + rng() * 3;
         const x = TK.x + Math.cos(a) * r,
@@ -653,6 +666,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       n: 6,
       rate: 1.5,
       quadros: 8,
+      raiz: 1, // AUDITORIA r11: y=0 sem raiz afundava o bicho sob o gramado
       sombra: 1,
       place() {
         // campo do desembarque (oeste da clareira)
@@ -665,6 +679,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-ovelha.png",
       n: 7,
       rate: 1.1,
+      raiz: 1, // AUDITORIA r11: idem porquinho
       sombra: 1,
       place() {
         // pastando ao sul (campos da chegada)
@@ -677,6 +692,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-gatinho.png",
       n: 3,
       rate: 1.8,
+      raiz: 1, // AUDITORIA r11: idem porquinho
       sombra: 1,
       place(i) {
         // ao redor do prédio oeste (a cabana), posições fixas curtas
@@ -689,6 +705,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-lagarto.png",
       n: 2,
       rate: 1.4,
+      raiz: 1, // AUDITORIA r11: idem porquinho
       sombra: 1,
       place(i) {
         // tomando sol nas pedras do quintal e no poço
@@ -844,11 +861,40 @@ export function criarFauna(scene, uniformsMar, fogU) {
       scene.add(sombraMesh);
     }
   }
+  // Referência dos uniforms da coruja (caçada dinâmica) + estado do
+  // mergulho (diveK suaviza a descida; sem alocação por frame).
+  const corujaU = (bandos.find((b) => b.def.folha === "anim-coruja.png") ||
+    {}).malha?.material?.uniforms;
+  let diveK = 0;
+  const { corujaDormeRaio: rD, corujaDormeY: yD, corujaDormeOmega: wD,
+    corujaCacaRaio: rC, corujaCacaY: yC, corujaCacaOmega: wC,
+    corujaMergulhoRaio: rM, corujaMergulhoY: yM, corujaMergulhoOmega: wM,
+    corujaCiclo, corujaMergulhoS, corujaPavor } = P;
   return {
     // Fauna é das Terras Gramadas: só submete os draws com o operador perto
     // do fort (câmera de longe no mapa não paga o bando). Sem alocação:
     // um loop de flags de visibilidade.
     update(c) {
+      // CAÇADA DA CORUJA: noite + céu aberto => caça; tempestade => dorme.
+      // MERGULHO no ciclo (corujaCiclo s): espanta coelhos num raio de
+      // corujaPavor via ECOS.predadorM (fauna-rotina lê e foge p/ copa).
+      if (corujaU) {
+        const caca = TEMPO.noiteM * (1 - Math.min(1, ECOS.chuvaReg * 1.6));
+        const t = uniformsMar.uTime.value,
+          dive = caca > 0.6 && t % corujaCiclo < corujaMergulhoS;
+        diveK += ((dive ? 1 : 0) - diveK) * 0.12;
+        const b = caca * (1 - diveK) + diveK,
+          raio = rD + (rC - rD) * b + (rM - rC) * diveK,
+          y = yD + (yC - yD) * b + (yM - yC) * diveK,
+          omega = wD + (wC - wD) * b + (wM - wC) * diveK;
+        corujaU.uMovA.value.set(TK.x, TK.z, raio, 0.92);
+        corujaU.uMovB.value.set(y, omega, 0, 0);
+        const ang = t * omega,
+          pr = raio * 0.85;
+        ECOS.predadorM = dive ? 1 : 0;
+        ECOS.predadorX = TK.x + Math.cos(ang) * pr;
+        ECOS.predadorZ = TK.z + Math.sin(ang) * pr * 0.92;
+      }
       // Cada bando acende pela própria região (âncora calculada no load);
       // as sombras projetadas são do gramado e seguem o fort.
       for (const b of bandos)
@@ -857,6 +903,25 @@ export function criarFauna(scene, uniformsMar, fogU) {
       if (sombraMesh)
         sombraMesh.visible =
           Math.hypot(c.x - TK.x, c.z - TK.z) < RAIO_VIDA;
+    },
+    // AUDITORIA ANTI-FLUTUANTE: amostras reais (x,y,z,escala) de cada
+    // instância por folha — a suíte compara com o terreno do relevo.
+    qa() {
+      return bandos.map((b) => {
+        const off = b.malha.geometry.getAttribute("aOffset"),
+          esc = b.malha.geometry.getAttribute("aScale"),
+          pts = [];
+        for (let i = 0; i < off.count; i++)
+          pts.push([off.getX(i), off.getY(i), off.getZ(i), esc.getX(i)]);
+        return {
+          folha: b.def.folha,
+          raiz: !!b.def.raiz,
+          aguaNivel: !!b.def.aguaNivel,
+          mov: !!(b.def.movA || b.def.movB),
+          sombra: !!b.def.sombra,
+          pts,
+        };
+      });
     },
     dispose() {
       for (const b of bandos) {

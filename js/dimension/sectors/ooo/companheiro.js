@@ -104,11 +104,14 @@ export function criarCompanheiro(scene, uniformsMar, fogU) {
     fas = new Float32Array([0]),
     rat = new Float32Array([P.rate]),
     est = new Float32Array([2]); // dormindo
-  geo.setAttribute("aOffset", new T.InstancedBufferAttribute(off, 3));
+  const aOff = new T.InstancedBufferAttribute(off, 3);
+  aOff.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute("aOffset", aOff);
   geo.setAttribute("aScale", new T.InstancedBufferAttribute(esc, 1));
   geo.setAttribute("aFase", new T.InstancedBufferAttribute(fas, 1));
   geo.setAttribute("aRate", new T.InstancedBufferAttribute(rat, 1));
   const aEst = new T.InstancedBufferAttribute(est, 1);
+  aEst.setUsage(T.DynamicDrawUsage);
   geo.setAttribute("aEstado", aEst);
   const mat = new T.ShaderMaterial({
     vertexShader: VS,
@@ -218,25 +221,32 @@ export function criarCompanheiro(scene, uniformsMar, fogU) {
       // tremor na tempestade (não abandona o operador)
       const tremendo = ECOS.chuvaReg > 0.85 && st.acao !== 1;
       st.tremor += ((tremendo ? 1 : 0) - st.tremor) * Math.min(1, dt * 3);
-      // ESTADO VISUAL → faixa do sheet
+      // ESTADO VISUAL → faixa do sheet (buffer dinâmico SOBE por frame —
+      // sem isto o estado congelava no quadro inicial e ele "ficava deitado")
       let vis;
       if (st.acao === 0) vis = 2; // dormindo
       else if (st.latindo > 0) vis = 3; // latindo
       else if (st.vel > 0.4) vis = 0; // trote
       else vis = 1; // sentado/tremendo
       aEst.setX(0, vis);
-      // rumo relativo à câmera: a arte olha para a esquerda por padrão;
-      // se o cão se move para a direita DA TELA, espelha.
+      aEst.needsUpdate = true;
+      // espelhamento COM HISTERESE: flip só além de ±0,25 — sem ela, o
+      // rumo oscilando em torno da câmera espelhava todo frame (piscar)
       const dirX = c.x - st.x,
         dirZ = c.z - st.z,
-        dotTela = st.rumoX * dirZ - st.rumoZ * dirX;
-      mat.uniforms.uVira.value = dotTela > 0 ? -1 : 1;
-      // posição: pé da arte no chão (base de contato medida) + tremor
+        dotTela = st.rumoX * dirZ - st.rumoZ * dirX,
+        vira = mat.uniforms.uVira;
+      if (dotTela > 0.25) vira.value = -1;
+      else if (dotTela < -0.25) vira.value = 1;
+      // posição: pé da arte NO CHÃO EXATO (os quadros já vêm alinhados
+      // pelo pé da composição — afundar 2 cm bastava para o terreno
+      // ocultar o sprite conforme a câmera girava: "some e aparece")
       const gy = H(st.x, st.z),
         trem = st.tremor * 0.04 * Math.sin(time * 34);
       off[0] = st.x;
-      off[1] = gy - (1 - P.base) * P.escala + trem;
+      off[1] = gy + 0.03 + trem;
       off[2] = st.z;
+      aOff.needsUpdate = true;
       sombra.position.set(st.x, gy + 0.07, st.z);
       sombra.visible = st.acao !== 0;
     },

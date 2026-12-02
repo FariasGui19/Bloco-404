@@ -20,11 +20,8 @@ import { criarAmbiente } from "./ambiente.js";
 import { criarAudio } from "./audio.js";
 import { criarTempo, TEMPO } from "./tempo.js";
 import { U_DIA_LUZ } from "./ambiente.js";
-import {
-  criarCompanheiro,
-  avisarAnomalia,
-  PARAMS_COMPANHEIRO,
-} from "./companheiro.js";
+import { criarCompanheiro, avisarAnomalia } from "./companheiro.js";
+import { criarCoelhos3D } from "./coelhos3d.js";
 import { criarAnomalia } from "./anomalia.js";
 import { aplicarClimaNoPlayer } from "./clima-player.js";
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
@@ -111,10 +108,14 @@ export function createOooScene() {
   // BOLT: o companheiro (border collie blue merle) dorme na clareira; o
   // primeiro contato acorda o vínculo (Prioridade 5 — apresentação orgânica).
   const bolt = criarCompanheiro(scene, water.uniforms, fogU);
+  // FAUNA 3D (r14): coelhos com VOLUME real — primeiro lote da transição
+  // 2D→3D (sapo/pato seguem nas próximas rodadas, mesmo cérebro sistêmico).
+  const coelhos = criarCoelhos3D(scene);
   if (typeof window !== "undefined") {
     window.__tempo = tempo; // QA: forcarFase("noite"/"tarde"/"dia")
     window.__anomalia = anomalia; // QA: forcar(segundos)
     window.__bolt = bolt; // QA: estado()/late()
+    window.__coelhos3d = coelhos; // QA: amostra() das poses 3D
   }
   if (typeof window !== "undefined")
     window.__clima = () => {
@@ -159,15 +160,60 @@ export function createOooScene() {
     scene.add(j);
     return j;
   });
+  // LAMPÔES (r14 — "pontos que fazem sentido ter luz"): as PORTAS de
+  // verdade (entrances do GLB) ganham poste de ferro + lanterna de vidro
+  // quente. O vidro é EMISSIVO (Basic) com cor interpolada dia→noite; as
+  // DUAS PointLights reais da cena são ancoradas nas lanternas (7.7 m —
+  // poça de luz na porta e no caminho, não mais no meio da fachada).
+  const matLampFerro = new T.MeshLambertMaterial({ color: "#2b2e33" });
+  const matLampVidro = new T.MeshBasicMaterial({ color: "#9a9a92" });
+  const corVidroDia = new T.Color("#9a9a92"),
+    corVidroNoite = new T.Color("#ffd9a0");
+  const posteGeo = new T.CylinderGeometry(0.045, 0.06, 1.5, 6),
+    bracoGeo = new T.BoxGeometry(0.62, 0.055, 0.055),
+    lanternaGeo = new T.BoxGeometry(0.24, 0.32, 0.24);
+  // frente de cada porta (vetor saído do GLB: tronco abre p/ a clareira
+  // noroeste da rampa; cabana abre p/ o norte)
+  const FRENTE = {
+    tronco: [-0.866, 0.5],
+    cabana: [0, 1],
+  };
+  const lampioes = [],
+    lanternaPos = {};
+  for (const nome of ["tronco", "cabana"]) {
+    const porta = TREEFORT_GLB.entrances[nome],
+      [fx, fz] = FRENTE[nome],
+      g = new T.Group();
+    const poste = new T.Mesh(posteGeo, matLampFerro);
+    poste.position.set(fx * 0.86, 0.75, fz * 0.86);
+    const braco = new T.Mesh(bracoGeo, matLampFerro);
+    braco.position.set(fx * 0.55, 1.47, fz * 0.55);
+    braco.rotation.y = Math.atan2(-fz, fx);
+    const lanterna = new T.Mesh(lanternaGeo, matLampVidro);
+    lanterna.position.set(fx * 0.86, 1.28, fz * 0.86);
+    g.add(poste, braco, lanterna);
+    g.position.set(porta.x, porta.y - 0.14, porta.z);
+    scene.add(g);
+    lampioes.push(g);
+    lanternaPos[nome] = [
+      porta.x + fx * 0.86,
+      porta.y + 1.14,
+      porta.z + fz * 0.86,
+    ];
+  }
   const luzCasa = new T.PointLight("#ffb45e", 0, 38, 2);
   luzCasa.position.set(
-    TREEFORT_GLB.entrances.cabana.x + 1.6,
-    7.3,
-    TREEFORT_GLB.entrances.cabana.z + 0.8,
+    lanternaPos.cabana[0],
+    lanternaPos.cabana[1],
+    lanternaPos.cabana[2],
   );
   scene.add(luzCasa);
   const luzFort = new T.PointLight("#ffc07a", 0, 30, 2);
-  luzFort.position.set(TREEFORT_GLB.trunk.x + 6.6, 13.2, TREEFORT_GLB.trunk.z + 1.5);
+  luzFort.position.set(
+    lanternaPos.tronco[0],
+    lanternaPos.tronco[1],
+    lanternaPos.tronco[2],
+  );
   scene.add(luzFort);
   // Som ambiente procedural (vento, água, pássaros) — WebAudio, criado no
   // primeiro gesto do jogador; nada por frame além de dois .value lerp.
@@ -248,6 +294,7 @@ export function createOooScene() {
       // O clima anda no mesmo relógio da água (uTime compartilhado).
       ecossistema.update(c, time, reduced, dt, treefort ? treefort.lagoa : null);
       rotina.update(c, dt, time);
+      coelhos.update(c, dt, time);
       // TEMPO do dia + anomalia noturna + CLIMA NO PLAYER: vento/umidade são
       // injetados DEPOIS do step do controlador (camada do setor), então
       // trilhas/testes que rodam o controlador sozinho ficam idênticos.
@@ -288,6 +335,7 @@ export function createOooScene() {
       }
       luzCasa.intensity = noit * 42;
       luzFort.intensity = noit * 34;
+      matLampVidro.color.copy(corVidroDia).lerp(corVidroNoite, noit);
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
       // Ambiente vivo (partículas, lírios, luz) — movimento no shader.
@@ -381,11 +429,18 @@ export function createOooScene() {
         tempo.dispose();
         anomalia.dispose();
         bolt.dispose();
+        coelhos.dispose();
         for (const j of janelas) {
           scene.remove(j);
           j.geometry.dispose();
           j.material.dispose();
         }
+        for (const g of lampioes) scene.remove(g);
+        posteGeo.dispose();
+        bracoGeo.dispose();
+        lanternaGeo.dispose();
+        matLampFerro.dispose();
+        matLampVidro.dispose();
         scene.remove(luzCasa, luzFort);
         audio.dispose();
         if (treefort) {

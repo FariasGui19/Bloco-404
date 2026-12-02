@@ -21,24 +21,8 @@ import { BASE_FOLHA } from "./anim.js";
 export const PARAMS_ROTINA = {
   // faixas de quadros por estado dentro da folha 8-quadros (fim exclusivo)
   especies: {
-    coelho: {
-      folha: "anim-coelhos.png",
-      quadros: 8,
-      n: 9,
-      plano: 0, // billboard cilíndrico (de pé)
-      rate: 2.6,
-      faixas: { mover: [0, 4], idle: [4, 6], abrigo: [6, 8] },
-      // janela de impulso dentro do ciclo do passo (sincroniza com a arte)
-      janela: 2.4, salto: 0.34,
-      velocidade: 4.2,
-      // pesos por clima: [limpo/garoa, chuva, tempestade]
-      tabela: [
-        { forragear: 0.5, idle: 0.3, beber: 0.2 },
-        { abrigo: 0.55, idle: 0.25, forragear: 0.2 },
-        { abrigo: 1 },
-      ],
-      duracao: { forragear: [4, 9], idle: [2, 5], beber: [3, 6], abrigo: [9, 22] },
-    },
+    // coelho: brain+corpo migraram para coelhos3d.js (VOLUME real — r14)
+    // sapo/pato seguem em sprite (próximos lote 3D)
     sapo: {
       folha: "anim-sapo.png",
       quadros: 8,
@@ -445,19 +429,7 @@ export function criarRotina(scene, uniformsMar, fogU) {
           const o = i * 12,
             d = e.d;
           d[o + 5] -= P.tick;
-          // CAÇADOR: coruja mergulhando no raio de pavor => fuga imediata
-          // para a copa (ação 2), mesmo com chuva — predar interrompe rotina.
-          if (ECOS.predadorM > 0.5 && e.nome === "coelho") {
-            const fx = d[o] - ECOS.predadorX,
-              fz = d[o + 1] - ECOS.predadorZ;
-            if (fx * fx + fz * fz < P.corujaPavor2 && d[o + 6] !== 2) {
-              d[o + 6] = 2;
-              d[o + 7] = 2;
-              d[o + 5] = 6 + rng() * 4;
-              escolherAlvo(e, i, 2);
-              d[o + 11] = 1;
-            }
-          }
+          // (fuga da coruja vive em coelhos3d.js desde o lote 3D — r14)
           if (d[o + 5] <= 0) decidir(e, i);
           // chegou ao alvo? encerra a ação cedo
           const dx = d[o + 3] - d[o],

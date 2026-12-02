@@ -145,7 +145,10 @@ else {
       // em GPU real (SwiftShader inclui).
       assert(
         stats.calls[0] > 0 &&
-          stats.calls[1] < 138 &&
+          // r14: coelhos 3D instanciados (+6 chamadas sempre — corpo, 4
+          // pernas e sombras; frustumCulled=false de propósito) e lampiões
+          // nas portas (culled fora do quadro) — teto sobe para 148.
+          stats.calls[1] < 148 &&
           stats.triangles[1] < 300000,
         "orçamento de submissão",
       );

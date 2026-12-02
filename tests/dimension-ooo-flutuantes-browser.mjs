@@ -57,6 +57,26 @@ test("mundo vivo: nenhuma instância de fauna/flora afundada ou flutuando", asyn
     const AR = /voo|nuvens|coruja|pica-pau|vagalumes|borboletas|polen|neblina|beija-flor|abelha|bandeirinha|rampa/;
     const LAMINA = /peixes|splash|lirios|tartaruga|perereca|libelula/;
     scene.traverse((o) => {
+      // lote 3D (r14): coelhos com volume — InstancedMesh por matrizes,
+      // corpo/pernas no chão + salto; sombra rasante própria
+      if (o.isInstancedMesh && /coelhos3d-/.test(o.name)) {
+        const m = o.instanceMatrix.array;
+        for (let i = 0; i < o.count; i++) {
+          const x = m[i * 16 + 12],
+            y = m[i * 16 + 13],
+            z = m[i * 16 + 14];
+          if (x === 0 && y === 0 && z === 0) continue;
+          total++;
+          const gy = H(x, z),
+            gap = y - gy;
+          if (o.name === "coelhos3d-sombras") {
+            if (gap < -0.05 || gap > 0.25)
+              violas.push(`${o.name}[${i}] sombra gap ${gap.toFixed(2)}`);
+          } else if (gap < -0.02 || gap > 0.55)
+            violas.push(`${o.name}[${i}] gap ${gap.toFixed(2)}`);
+        }
+        return;
+      }
       if (!o.isInstancedMesh && !(o.isMesh && o.geometry.getAttribute?.("aOffset"))) return;
       const off = o.geometry.getAttribute("aOffset");
       const esc = o.geometry.getAttribute("aScale");

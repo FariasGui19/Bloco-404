@@ -130,6 +130,8 @@ test("rotina: nenhum agente afundado ou fora da lâmina em 30 min de simulação
   );
   const eco = criarEcossistema(cena(), uniformsMar, fogU);
   const rotina = criarRotina(cena(), uniformsMar, fogU);
+  const { criarCoelhos3D } = await import("../js/dimension/sectors/ooo/coelhos3d.js");
+  const coelhos = criarCoelhos3D(cena()); // lote 3D entra na MESMA auditoria
   const cam = { x: -37, y: 6.5, z: -7 };
   const l = TREEFORT_GLB.lagoon;
   let t = 0,
@@ -141,9 +143,10 @@ test("rotina: nenhum agente afundado ou fora da lâmina em 30 min de simulação
     if (fr === 900) eco.api.forcarClima(0);
     eco.update(cam, t, false, 1 / 60, null);
     rotina.update(cam, 0.2, time);
+    coelhos.update(cam, 0.2, time);
     t += 1 / 60;
     time += 0.2;
-    for (const a of rotina.amostra()) {
+    for (const a of rotina.amostra().concat(coelhos.amostra())) {
       const gy = H(a.x, a.z);
       if (a.nome === "pato") {
         const lamina = l.waterY + ECOS.nivelM;
@@ -163,6 +166,7 @@ test("rotina: nenhum agente afundado ou fora da lâmina em 30 min de simulação
   }
   assert.deepEqual(falhas.slice(0, 8), [], `${falhas.length} violações de agentes:\n  ${falhas.slice(0, 8).join("\n  ")}`);
   rotina.dispose();
+  coelhos.dispose();
 });
 
 test("custo: auditoria de qa() não vira custo por frame", () => {

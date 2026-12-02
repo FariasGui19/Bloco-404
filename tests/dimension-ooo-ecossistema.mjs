@@ -106,14 +106,20 @@ test("perfil regional: o mesmo clima não chove igual em cada bioma", async () =
   assert(int > 0.9, "fora do gelo a mesma frente chove");
 });
 
-test("rotina: coelhos correm para a copa na tempestade, sapos festejam na chuva", async () => {
+test("rotina+3D: coelhos correm para a copa na tempestade, sapos festejam na chuva", async () => {
   const r = criarRotina(cena(), uniformsMar, fogU);
+  // lote 3D (r14): o cérebro do coelho agora vive em coelhos3d.js
+  const { criarCoelhos3D } = await import("../js/dimension/sectors/ooo/coelhos3d.js");
+  const coelhos = criarCoelhos3D(cena());
   assert(r.qa.margens >= 4 && r.qa.abrigos >= 3 && r.qa.aguas >= 10, "POIs gerados");
-  const e = r.qa.esp.find((e) => e.nome === "coelho"),
+  const e = coelhos.qa.esp[0],
     sapo = r.qa.esp.find((e) => e.nome === "sapo"),
     pato = r.qa.esp.find((e) => e.nome === "pato");
   let tSim = 0;
-  const passo = (dt) => r.update(cam, dt, (tSim += dt)); // uTime avança de verdade
+  const passo = (dt) => {
+    r.update(cam, dt, (tSim += dt)); // uTime avança de verdade
+    coelhos.update(cam, dt, tSim);
+  };
   // tempestade: coelhos vão para abrigo (nascem a até 60 m da copa)
   ECOS.intensidade = 1;
   for (let i = 0; i < 45 * 60; i++) passo(1 / 60);
@@ -161,7 +167,7 @@ test("rotina: coelhos correm para a copa na tempestade, sapos festejam na chuva"
   for (let i = 0; i < nC; i++) fora.push(e.d[i * 12 + 6]);
   assert(fora.filter((s) => s === 2).length < nC - 2, "sol devolve o gramado aos coelhos");
   // saneamento: nenhum agente terrestre dentro d'água, nada NaN
-  for (const s of r.qa.esp) {
+  for (const s of r.qa.esp.concat(coelhos.qa.esp)) {
     if (s.nome === "pato") continue;
     for (let i = 0; i < s.n; i++) {
       const o = i * 12;

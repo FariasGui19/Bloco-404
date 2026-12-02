@@ -348,6 +348,65 @@ segmento de nado — verde na re-rodada); trilhas 13/13.
 `PARAMS_COMPANHEIRO` (spawn/velocidades/escala 1,3/rate 2,8/base 0,984);
 lar aceso: `lf` piso 0,74 e intensidades 42/34 no `scene.js`.
 
+### Rodada 14 — Bolt sólido, lampiões nas portas, primeiro lote 3D da fauna
+
+Três correções diretas do operador (mais as 10 artes da fauna 3D):
+
+- **Bolt NÃO pisca mais e NÃO fica eternamente deitado.** Causa raiz
+  encontrada em código: os `InstancedBufferAttribute` do sprite
+  (`aOffset`/`aEstado`) nunca recebiam `.needsUpdate = true` — o estado
+  visual e a posição congelavam no quadro inicial (ele NASCIA dormindo e
+  nunca mais subia para a GPU). Agora os buffers são
+  `DynamicDrawUsage` com upload **por frame**. O "some e aparece" era a
+  âncora enterrada 2 cm no terreno: o pé agora fica no chão exato
+  (+0,03 m). E o espelhamento (`uVira`) ganhou **histerese ±0,25** —
+  sem ela, o rumo oscilando em torno da câmera espelhava todo frame
+  (piscar). Validado NO JOGO: FSM completa 0 dorme → acorda → segue →
+  **senta (dist 2,4)** → late visual na anomalia (`aEstado` atinge 3);
+  histerese: 0 flips em caminhada reta E em oscilação fina de órbita
+  (antes: flip por frame).
+- **Lampiões de ferro nas PORTAS de verdade** (entrances do GLB:
+  tronco e cabana) — poste + braço + lanterna de vidro EMISSIVO (cinza
+  de dia, `#ffd9a0` à noite). As duas PointLights da cena foram
+  RE-ANCORADAS nas lanternas (y 7,46): poça de luz quente na porta e no
+  caminho, não mais no meio da fachada. As janelas douradas da r13
+  continuam. Validado no jogo: 2 vidros quentes + 2 luzes >25 à noite,
+  screenshot da entrada da cabana banhada de âmbar.
+- **PRIMEIRO LOTE 3D DA FAUNA: coelhos com VOLUME real**
+  (`coelhos3d.js`) — fim do billboard "avulso que acompanha a câmera"
+  para a espécie mais visível. Corpo low-poly instanciado
+  (tronco/barriga/cabeça/focinho/2 orelhas/cauda mesclados em UMA
+  geometria com cores por vértice, MeshLambert — escurece com a noite)
+  + **4 pernas animadas** (InstancedMesh por perna, pivô no quadril,
+  trote diagonal) + **salto de coelho** (janela de impulso 2,4 s dentro
+  do ciclo, corpo inteiro no ar, sincronizado com a fase que anda junto
+  com o passo) + sombra-projeção + **rumo do MOVIMENTO no mundo**
+  (não da câmera). O cérebro sistêmico inteiro migrou da rotina:
+  habitat com regra de inclinação, fome/sede nas margens secas, abrigo
+  na chuva, fuga da coruja, tempestade — em SOA Float32Array (12
+  floats/agente), IA 5 Hz, zero alocação por frame, **6 draws** para os
+  9 agentes. Sapo/pato seguem no próximo lote (mesma fórmula).
+  **Artes de referência da rodada:** coelho-3d-referencia,
+  coelho-ciclo-salto (AGACHA→ESTICA→AR→POUSA), sapo/pato/esquilo/
+  ovelha/porquinho-3d-referencia, billboard-vs-3d, fauna-3d-alvo e
+  lanternas-portas (em `arte/direcao/`).
+
+**Custo r14:** orçamento de submissão 138 → **148** (coelhos +6 sempre;
+lampiões culled); medido no jogo: 131–141 < 148 ✓, tris 259 k < 300 k ✓;
+varredura anti-flutuante estendida ao lote 3D (matrizes de instância
+auditadas contra o terreno) — 0 violações; suítes migradas
+(coelho-sprite → coelhos3d em cadeia/ecossistema/flutuantes) — **node
+391/399** (as 8 falhas restantes são débito pré-existente: 4 suites de
+browser sem `BROWSER_EXECUTABLE`, 2 testes de geografia congelados no
+mundo PLAN=3 e 2 de órbita/nado do ambiente antigo); QA browser r14
+dedicado: FSM + histerese + lampiões + orçamento, exit 0; suíte Ooo
+principal e perfil a 85% passam.
+
+**Parâmetros (runtime-editáveis):** `PARAMS_COELHO` em `coelhos3d.js`
+(n 9, velocidade 4,2, janela 2,4, salto 0,22, cores); histerese do
+`uVira` (±0,25) e âncora do pé (+0,03) no `companheiro.js`; lampiões:
+`FRENTE`/lanterna no `scene.js`.
+
 ### Checklist de verificação no navegador
 
 1. **Chegada:** embarcar na Expedição: Terra de Ooo — o operador nasce na clareira a leste do fort, com a árvore inteira em quadra (54 m; câmera `far` cobre o topo) e a porta do tronco sinalizada pelo farol.

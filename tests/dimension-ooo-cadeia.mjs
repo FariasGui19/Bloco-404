@@ -46,6 +46,9 @@ const { criarEcossistema, ECOS } = await import(
 const { criarRotina } = await import(
   "../js/dimension/sectors/ooo/fauna-rotina.js"
 );
+const { criarCoelhos3D } = await import(
+  "../js/dimension/sectors/ooo/coelhos3d.js"
+);
 const { TREEFORT_GLB } = await import(
   "../js/dimension/sectors/ooo/treefort-glb-data.js"
 );
@@ -100,7 +103,11 @@ function mundo() {
   const eco = criarEcossistema(cena(), uniformsMar, fogU);
   const fauna = criarFauna(cena(), uniformsMar, fogU);
   const rotina = criarRotina(cena(), uniformsMar, fogU);
-  return { tempo, eco, fauna, rotina, dispose() { fauna.dispose(); rotina.dispose(); } };
+  const coelhos = criarCoelhos3D(cena()); // lote 3D (r14) — cérebro do coelho
+  return {
+    tempo, eco, fauna, rotina, coelhos,
+    dispose() { fauna.dispose(); rotina.dispose(); coelhos.dispose(); },
+  };
 }
 
 test("coruja: dorme de dia, caça em órbita baixa de noite, dorme na tempestade", () => {
@@ -151,13 +158,13 @@ test("coruja: dorme de dia, caça em órbita baixa de noite, dorme na tempestade
   m.dispose();
 });
 
-test("coelho: foge para a copa quando a coruja mergulha perto", () => {
+test("coelho 3D: foge para a copa quando a coruja mergulha perto", () => {
   resetEco();
   const m = mundo();
   m.tempo.forcarFase("noite");
   m.tempo.update(0.016);
   // noite estável + coruja mergulhando em cima do primeiro coelho
-  const alvo = m.rotina.amostra().find((a) => a.nome === "coelho");
+  const alvo = m.coelhos.amostra()[0];
   let t = 0,
     time = 0;
   for (let i = 0; i < 240; i++) {
@@ -173,10 +180,10 @@ test("coelho: foge para a copa quando a coruja mergulha perto", () => {
     }
     m.eco.update(cam, t, false, 1 / 60, null);
     m.rotina.update(cam, 0.2, time);
+    m.coelhos.update(cam, 0.2, time);
   }
-  const assustado = m.rotina
+  const assustado = m.coelhos
     .amostra()
-    .filter((a) => a.nome === "coelho")
     .some((a) => a.acao === 2);
   assert.ok(assustado, "coelho no raio de pavor troca para abrigo (2)");
   // sem predador: ninguém preso em abrigo por fuga (volta à rotina normal)
@@ -184,10 +191,9 @@ test("coelho: foge para a copa quando a coruja mergulha perto", () => {
   for (let i = 0; i < 900; i++) {
     time += 0.2;
     m.rotina.update(cam, 0.2, time);
+    m.coelhos.update(cam, 0.2, time);
   }
-  const presos = m.rotina
-    .amostra()
-    .filter((a) => a.nome === "coelho" && a.acao === 2).length;
+  const presos = m.coelhos.amostra().filter((a) => a.acao === 2).length;
   assert.ok(presos < 9, `fuga não vira prisão perpétua (presos ${presos}/9)`);
   m.dispose();
 });
@@ -205,6 +211,7 @@ test("custo: caçada + rotina somam pouco (6 mil quadros)", () => {
     uniformsMar.uTime.value = t;
     m.fauna.update(cam);
     m.rotina.update(cam, 1 / 60, time);
+    m.coelhos.update(cam, 1 / 60, time);
     time += 1 / 60;
   }
   const ms = performance.now() - t0;

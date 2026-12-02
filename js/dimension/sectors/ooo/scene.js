@@ -18,6 +18,10 @@ import { criarEcossistema, ECOS, COR_CHUVA } from "./ecossistema.js";
 import { criarRotina } from "./fauna-rotina.js";
 import { criarAmbiente } from "./ambiente.js";
 import { criarAudio } from "./audio.js";
+import { criarTempo, TEMPO } from "./tempo.js";
+import { criarAnomalia } from "./anomalia.js";
+import { aplicarClimaNoPlayer } from "./clima-player.js";
+import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import { loadTreefortGLB } from "./treefort-glb.js";
 export function createOooScene() {
   const scene = new T.Scene(),
@@ -45,7 +49,7 @@ export function createOooScene() {
       },
       vertexShader:
         "varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `uniform vec3 zen,mid,rim,sun;varying vec3 direction;void main(){vec3 n=normalize(direction);vec3 col=mix(rim,mid,smoothstep(-.055,.27,n.y));col=mix(col,zen,smoothstep(.18,.88,n.y));float d=distance(n,normalize(vec3(-.52,.52,-.79)));col=mix(col,sun,(1.-smoothstep(.037,.040,d))*.94+.07*(1.-smoothstep(.04,.23,d)));gl_FragColor=vec4(col,1.);\n#include <colorspace_fragment>\n}`,
+      fragmentShader: `uniform vec3 zen,mid,rim,sun,uSolDir;uniform float uSolInt;varying vec3 direction;void main(){vec3 n=normalize(direction);vec3 col=mix(rim,mid,smoothstep(-.055,.27,n.y));col=mix(col,zen,smoothstep(.18,.88,n.y));float d=distance(n,uSolDir);col=mix(col,sun,((1.-smoothstep(.037,.040,d))*.94+.07*(1.-smoothstep(.04,.23,d)))*uSolInt);gl_FragColor=vec4(col,1.);\n#include <colorspace_fragment>\n}`,
     }),
   );
   sky.renderOrder = -10;
@@ -88,6 +92,30 @@ export function createOooScene() {
   const rotina = criarRotina(scene, water.uniforms, fogU);
   if (typeof window !== "undefined")
     window.__ecossistema = ecossistema.api; // QA/debug no console do jogo
+  // TEMPO: ciclo dia/tarde/noite (céu, luz, estrelas, lua crescente) e a
+  // ANOMALIA do Operador Nulo — evento raro noturno (quadro de glitch + NEXO).
+  const tempo = criarTempo(sky, { sun });
+  const anomalia = criarAnomalia(scene);
+  if (typeof window !== "undefined") {
+    window.__tempo = tempo; // QA: forcarFase("noite"/"tarde"/"dia")
+    window.__anomalia = anomalia; // QA: forcar(segundos)
+  }
+  if (typeof window !== "undefined")
+    window.__clima = () => {
+      const c0 = camRef;
+      const sobAbrigo = c0
+        ? Math.hypot(c0.x - TREEFORT_GLB.trunk.x, c0.z - TREEFORT_GLB.trunk.z) < 24
+        : false;
+      return {
+        tempo: TEMPO.fase,
+        frac: +TEMPO.frac.toFixed(3),
+        chuva: +ECOS.chuvaReg.toFixed(3),
+        vento: +ECOS.vento.toFixed(2),
+        nivel: +ECOS.nivel.toFixed(3),
+        sobAbrigo,
+        anomalia: anomalia.estado(),
+      };
+    };
   // Som ambiente procedural (vento, água, pássaros) — WebAudio, criado no
   // primeiro gesto do jogador; nada por frame além de dois .value lerp.
   const audio = criarAudio();
@@ -103,7 +131,8 @@ export function createOooScene() {
   for (const ch of chunks) ch.bounds = new T.Box3().setFromObject(ch.group);
   const frustum = new T.Frustum(),
     vp = new T.Matrix4();
-  let submerged = null;
+  let submerged = null,
+    camRef = null;
   return {
     scene,
     chunks,
@@ -124,11 +153,20 @@ export function createOooScene() {
       // O clima anda no mesmo relógio da água (uTime compartilhado).
       ecossistema.update(c, time, reduced, dt, treefort ? treefort.lagoa : null);
       rotina.update(c, dt, time);
+      // TEMPO do dia + anomalia noturna + CLIMA NO PLAYER: vento/umidade são
+      // injetados DEPOIS do step do controlador (camada do setor), então
+      // trilhas/testes que rodam o controlador sozinho ficam idênticos.
+      camRef = c;
+      const sobAbrigo =
+        Math.hypot(c.x - TREEFORT_GLB.trunk.x, c.z - TREEFORT_GLB.trunk.z) < 24;
+      tempo.update(dt);
+      anomalia.update(time, dt, TEMPO);
+      aplicarClimaNoPlayer(c, dt, sobAbrigo, time);
+      audio.update(c, sobAbrigo, TEMPO.noiteM);
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
       // Ambiente vivo (partículas, lírios, luz) — movimento no shader.
       ambiente.update(c, time, reduced);
-      audio.update(c);
     },
     environment: {
       setCamera(camera, below, _y, renderer) {
@@ -142,18 +180,28 @@ export function createOooScene() {
         // Clima por bioma: cor e alcance da névoa, horizonte do céu e do mar.
         const air = life.frame(camera, below, renderer);
         scene.background = below ? under : skyColor;
-        skyColor.copy(life.fogColor).lerp(COR_CHUVA, ECOS.cinza);
+        // TEMPO do dia: tarde esquenta o ar inteiro, noite afoga em índigo.
+        // Ordem da mistura: bioma → tarde/noite → cinza de chuva.
+        const tintM = Math.max(TEMPO.tardeM * 0.85, TEMPO.noiteM);
+        scene.fog.color
+          .copy(life.fogColor)
+          .lerp(TEMPO.fogCor, tintM)
+          .lerp(COR_CHUVA, ECOS.cinza);
+        skyColor.copy(scene.fog.color); // vala do céu + background juntos
         // Clima também na luz e no zênite: breu na Floresta Negra, calor no
         // Fogo, frio no Gelado. Intensidade limitada (0,7–1,05) sem estourar.
-        sky.material.uniforms.zen.value.copy(life.skyTone);
+        sky.material.uniforms.zen.value
+          .copy(life.skyTone)
+          .lerp(TEMPO.zenCor, tintM);
         sky.material.uniforms.mid.value
           .copy(life.skyTone)
-          .lerp(life.fogColor, 0.55);
-        hemi.color.copy(life.lightTone);
-        hemi.intensity = 1.63 * life.current.lux;
-        sun.intensity = 1.75 * life.current.lux;
+          .lerp(life.fogColor, 0.55)
+          .lerp(TEMPO.midCor, tintM * 0.9);
+        hemi.color.copy(life.lightTone).lerp(TEMPO.luzCor, tintM);
+        hemi.intensity = 1.63 * life.current.lux * TEMPO.luxMul;
+        // Sol direcional se põe (solInt→0 na noite; hemi carrega a lua).
+        sun.intensity = 1.75 * life.current.lux * TEMPO.solInt;
         if (below) under.copy(life.fogColor);
-        scene.fog.color.copy(life.fogColor);
         // NÉVOA POR ALTURA: do chão o horizonte fecha (0,4×/0,55×), no alto
         // recua (1,15×) e os marcos distantes despontam. lerp de números.
         const yCam = camera.position.y,
@@ -172,7 +220,10 @@ export function createOooScene() {
         scene.fog.far = air.far * ff * ECOS.nevoaMul;
         fogU.uFogNear.value = scene.fog.near;
         fogU.uFogFar.value = scene.fog.far;
-        water.uniforms.mist.value.copy(life.fogColor).lerp(COR_CHUVA, ECOS.cinza);
+        water.uniforms.mist.value
+          .copy(life.fogColor)
+          .lerp(TEMPO.fogCor, tintM)
+          .lerp(COR_CHUVA, ECOS.cinza);
         sky.position.copy(camera.position);
         art.setCamera(camera.position);
         camera.updateMatrixWorld();
@@ -202,6 +253,8 @@ export function createOooScene() {
         doors.dispose();
         fauna.dispose();
         ambiente.dispose();
+        tempo.dispose();
+        anomalia.dispose();
         audio.dispose();
         if (treefort) {
           scene.remove(treefort.group);

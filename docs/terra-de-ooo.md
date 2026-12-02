@@ -154,6 +154,62 @@ cronometra eco (1000 ticks <800 ms) e rotina (6000 frames <1200 ms).
 cada espécie (velocidade, janela/salto do pulo, faixas de quadro por ação,
 pesos de ação por bucket de clima).
 
+### Rodada 10 — tempo do dia, anomalia do Operador Nulo e clima no player
+
+A lapidação do mundo externo começa por dar **hora do dia, noite viva e
+consequência física** ao clima — paletas ancoradas nas artes de direção
+(`arte/direcao/gramadas-tarde-9x16.png` e
+`arte/direcao/gramadas-noite-anomalia.png`). Três módulos novos, todos sem
+alocação por frame:
+
+- **`tempo.js` — ciclo dia/tarde/noite (10 min/dia).** Um relógio de fase
+  (0..1) funde duas janelas com `smoothstep` (tarde a partir de 50% do
+  ciclo, noite a partir de 68%, alvorada no wrap 1→0) e dirige: cores do
+  céu (zênite/meio/vala por fase — tarde âmbar/lilás, noite índigo), névoa,
+  luz ambiente (hemi ×0,84 na tarde, ×0,48 na noite), **sol em arco**
+  (uniformes novos `uSolDir`/`uSolInt` no shader do céu — o disco nasce a
+  leste e se põe a oeste) e **estrelas + lua crescente** (1 draw de Points
+  com PRNG próprio seed 4040909 + sprite procedural de canvas, opacidade 0
+  de dia). Ordem da mistura de cor no `setCamera`: bioma → tarde/noite →
+  cinza de chuva. O clock nunca congela (reduced-motion não para o tempo).
+- **`anomalia.js` — o Operador Nulo olha o fort.** À noite (noiteM > 0,85),
+  com chance baixa (~0,68 evento por noite) e cooldown entre eventos, um
+  **quadro de glitch abre no céu NNE**: estática de blocos RGB re-rolando
+  em duas velocidades, linha de varredura rasgada e a silhueta do NEXO-04
+  flutuando dentro (sprite procedural, bob senoidal). Fade suave de força;
+  amanhecer corta o evento. Fora do evento `visible=false` — zero draw.
+  QA: `window.__anomalia.forcar(60)` + `__tempo.forcarFase("noite")`.
+- **`clima-player.js` — o clima aperta de verdade.** Injetado DEPOIS do
+  step do controlador (camada do setor): com chuva perceptível, vento
+  empurra em voo/áreas altas abertas (até ~1,25 m/s² · vento · chuva, com
+  direção que gira devagar), rajada leve no chão aberto acima de 40% de
+  chuva, e piso encharcado aplica arrasto viscoso leve acima de 50% (a lama
+  custa ~5% de velocidade — sentida, sem travar). **Sob a copa (24 m do
+  tronco) nada disso existe** — abrigo é sistêmico. Trilhas/testes que
+  rodam o SpatialController sozinho ficam bit a bit idênticos.
+- **`audio.js` ganhou a camada de chuva:** fonte de ruído sempre presente
+  com ganho seguindo `ECOS.chuvaReg`; sob abrigo o filtro passa-baixa fecha
+  de 1500 Hz para 460 Hz e o ganho cai a 32% (a chuva fica "lá fora");
+  vento ganha corpo com a chuva; **pássaros dormem à noite e se calam na
+  tempestade** (sistema, não aleatório).
+
+**Custo medido:** 126–129 draw calls no pior modo (teto 138 preservado —
+estrelas/lua/anomalia somam ≤2 draws visíveis só de noite); 3000 frames de
+tempo+anomalia+vento em <400 ms no node. Suíte nova
+`tests/dimension-ooo-tempo.mjs` (5/5): ciclo com transições suaves e wrap
+do amanhecer, cores/sol reagindo por fase, anomalia que não abre de dia e
+some ao amanhecer, vento empurrando aberto/alto com a copa cancelando tudo,
+lama freando sem travar, e custo.
+
+**Parâmetros (runtime-editáveis):** `PARAMS_TEMPO` em `tempo.js` — `ciclo`
+(600 s), janelas `diaFim`/`tardeFim`/`amanhecer`, `transicao`, `paleta`
+(dia/tarde/noite: zen/mid/fog/luz), `lux` (0,16/0,52), `estrelas` (380),
+`solElevMax`. `PARAMS_ANOMALIA` em `anomalia.js` — `pos` (quadro NNE),
+`w`/`h`, `chancePorSeg` (1/300), duração 45–80 s, `bob`. 
+`PARAMS_CLIMA_PLAYER` em `clima-player.js` — `ventoVoo` 1,25, `ventoChao`
+0,34, `molhado` 0,55, `chuvaMin` 0,05. `PARAMS_AUDIO` — `chuva` 0,2,
+`chuvaFiltro`/`abrigoFiltro` (1500/460 Hz), `abrigoMul` 0,32.
+
 ### Checklist de verificação no navegador
 
 1. **Chegada:** embarcar na Expedição: Terra de Ooo — o operador nasce na clareira a leste do fort, com a árvore inteira em quadra (54 m; câmera `far` cobre o topo) e a porta do tronco sinalizada pelo farol.

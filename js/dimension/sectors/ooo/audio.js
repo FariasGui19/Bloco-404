@@ -1,10 +1,11 @@
 // SOM AMBIENTE das Terras Gramadas — 100% procedural (WebAudio, sem arquivos
 // de áudio): vento contínuo (ruído marrom filtrado com rajada audível), água
-// da lagoa (ruído grave que cresce perto da margem) e pássaros (frases de
-// 2–4 notas em pool de 4 vozes). O contexto nasce no PRIMEIRO gesto do
-// jogador (política de autoplay dos navegadores) e o volume desvanece com a
-// distância ao fort (mesmo raio da vida). Nada é alocado por frame: o update
-// só faz lerp de dois .value; as frases dos pássaros reusam o pool.
+// da lagoa (ruído grave que cresce perto da margem), CHUVA (camada que segue
+// o ECOS, abafada com filtro grave sob abrigo/copa) e pássaros (frases de
+// 2–4 notas em pool de 4 vozes — calados à noite e na tempestade). O contexto
+// nasce no PRIMEIRO gesto do jogador (política de autoplay) e o volume
+// desvanece com a distância ao fort (mesmo raio da vida). Nada é alocado por
+// frame: o update só faz lerp de .value; as frases dos pássaros reusam o pool.
 //
 // ===== PARÂMETROS (ajuste aqui) =====
 export const PARAMS_AUDIO = {
@@ -14,9 +15,14 @@ export const PARAMS_AUDIO = {
   agua: 0.1, // ganho máx da água junto à margem
   frasePeriodo: 2600, // ms entre frases de pássaros
   notasVoz: 0.05, // ganho pico de cada nota de pássaro
+  chuva: 0.2, // ganho máx da camada de chuva (×chuvaReg)
+  chuvaFiltro: 1500, // corte do filtro da chuva ao ar livre
+  abrigoFiltro: 460, // corte sob abrigo (copa filtra os pingos)
+  abrigoMul: 0.32, // quanta chuva se ouve sob abrigo
 };
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import { RAIO_VIDA } from "./anim.js";
+import { ECOS } from "./ecossistema.js";
 
 export function criarAudio() {
   const P = PARAMS_AUDIO,
@@ -26,6 +32,9 @@ export function criarAudio() {
     master = null,
     ventoG = null,
     aguaG = null,
+    chuvaG = null,
+    chuvaLp = null,
+    noite = 0,
     voices = [],
     timer = null,
     started = false,
@@ -90,6 +99,20 @@ export function criarAudio() {
     lp.connect(aguaG);
     aguaG.connect(master);
     a.start();
+    // CHUVA: ruído claro → passa-baixa (abre/fecha sob abrigo) → ganho segue
+    // o chuvaReg do ECOS. Nasce sempre (1 fonte), ganho 0 no céu limpo.
+    const r = ctx.createBufferSource();
+    r.buffer = ruido(1.9, 0.9);
+    r.loop = true;
+    chuvaLp = ctx.createBiquadFilter();
+    chuvaLp.type = "lowpass";
+    chuvaLp.frequency.value = P.chuvaFiltro;
+    chuvaG = ctx.createGain();
+    chuvaG.gain.value = 0;
+    r.connect(chuvaLp);
+    chuvaLp.connect(chuvaG);
+    chuvaG.connect(master);
+    r.start();
     // PÁSSAROS: pool de 4 vozes pré-criadas (sem alocação nas frases)
     for (let i = 0; i < 4; i++) {
       const o = ctx.createOscillator(),
@@ -108,6 +131,8 @@ export function criarAudio() {
   // Uma frase de pássaro: 2–4 notas com glissando, na voz mais livre.
   function frase() {
     if (!ctx || ctx.state !== "running") return;
+    // Pássaros dormem à noite e se calam na tempestade (sistema, não aleatório).
+    if (noite > 0.6 || ECOS.chuvaReg > 0.7) return;
     const v = voices[(Math.random() * voices.length) | 0],
       t0 = ctx.currentTime + 0.05,
       notas = 2 + ((Math.random() * 3) | 0);
@@ -133,16 +158,24 @@ export function criarAudio() {
   window.addEventListener("keydown", unlock, { passive: true });
 
   return {
-    update(c) {
+    update(c, sobAbrigo = false, noiteM = 0) {
       if (!ctx) return;
+      noite = noiteM;
       const df = Math.hypot(c.x - TK.x, c.z - TK.z),
         perto = Math.max(0, 1 - df / RAIO_VIDA),
         dl = Math.hypot((c.x - LG.x) / LG.rx, (c.z - LG.z) / LG.rz),
         pAgua = Math.max(0, 1 - Math.max(0, dl - 0.6) / 1.6);
       nivel += (perto - nivel) * 0.03; // fade sem cliques
       master.gain.value = P.volume * nivel;
-      ventoG.gain.value = P.vento + P.ventoVar * nivel;
+      // Vento ganha corpo com a chuva (ECOS), além da rajada de proximidade.
+      ventoG.gain.value = P.vento + P.ventoVar * nivel + 0.09 * ECOS.chuvaReg;
       aguaG.gain.value = P.agua * pAgua * nivel;
+      // Chuva: ganho segue o clima; sob a copa abafa (ganho ×abrigoMul e
+      // filtro fecha para o som "da chuva lá fora").
+      const alvoF = sobAbrigo ? P.abrigoFiltro : P.chuvaFiltro;
+      chuvaLp.frequency.value += (alvoF - chuvaLp.frequency.value) * 0.08;
+      chuvaG.gain.value =
+        P.chuva * ECOS.chuvaReg * (sobAbrigo ? P.abrigoMul : 1) * nivel;
     },
     dispose() {
       clearInterval(timer);

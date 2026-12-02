@@ -46,6 +46,54 @@ export const PARAMS_ANIM = {
   corujaMergulhoRaio: 15, corujaMergulhoY: 4.5, corujaMergulhoOmega: 0.55,
   corujaCiclo: 40, corujaMergulhoS: 5, corujaPavor: 18, // raio do susto (m)
 };
+// BASE DE CONTATO (medida da arte, r12): fração do quadro onde a linha
+// mais baixa de pixels opacos fica em cada folha (peor quadro = o de
+// contato com o chão). A âncora raiz usa isto — a arte toca o chão
+// EXATAMENTE, sem a regra antiga (0,52·s) que flutuava tudo.
+export const BASE_FOLHA = {
+  "anim-abelha.png": 0.75,
+  "anim-arbusto.png": 0.906,
+  "anim-bandeirinha.png": 0.969,
+  "anim-beija-flor.png": 0.688,
+  "anim-borboletas.png": 0.719,
+  "anim-capim-alto.png": 0.984,
+  "anim-caracois.png": 0.906,
+  "anim-caranguejo.png": 0.938,
+  "anim-coelhos.png": 0.984,
+  "anim-cogumelos.png": 0.938,
+  "anim-coruja.png": 0.781,
+  "anim-esquilo.png": 0.969,
+  "anim-flores.png": 0.938,
+  "anim-flores2.png": 0.969,
+  "anim-folhas.png": 0.984,
+  "anim-fumaca.png": 0.984,
+  "anim-gatinho.png": 0.969,
+  "anim-girassol.png": 0.969,
+  "anim-grama.png": 0.938,
+  "anim-grama2.png": 0.984,
+  "anim-joaninhas.png": 0.922,
+  "anim-lagarto.png": 0.922,
+  "anim-libelula.png": 0.578,
+  "anim-lirios-ondas.png": 0.719,
+  "anim-neblina.png": 0.656,
+  "anim-nuvens.png": 0.609,
+  "anim-ovelha.png": 0.984,
+  "anim-passaros-parados.png": 0.938,
+  "anim-passaros-rampa.png": 0.953,
+  "anim-passaros-voo.png": 0.688,
+  "anim-patos.png": 0.875,
+  "anim-pedra-dormindo.png": 0.984,
+  "anim-peixes.png": 0.781,
+  "anim-perereca.png": 0.719,
+  "anim-pica-pau.png": 0.938,
+  "anim-polen.png": 0.641,
+  "anim-porquinho.png": 0.953,
+  "anim-sapo.png": 0.984,
+  "anim-splash.png": 0.75,
+  "anim-tartaruga.png": 0.812,
+  "anim-vagalumes.png": 0.594,
+};
+
 // Raio de submissão da vida (compartilhado com ambiente.js)
 // Fauna visível num raio que acompanha o mundo ampliado (95 → 172 m,
 // ×PLAN/3): as aproximações longas mantêm os bichos vivos até mais perto.
@@ -129,6 +177,7 @@ void main() {
 const FS = `
 uniform sampler2D map;
 uniform float uAlpha;
+uniform float uDiaLuz; // luz do mundo (noite/tempestade escurecem a flora)
 uniform vec3 mist;
 uniform float uFogNear, uFogFar;
 varying vec2 vUv;
@@ -137,7 +186,7 @@ void main() {
   vec4 c = texture2D(map, vUv);
   if (c.a < 0.5) discard;
   c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
-  gl_FragColor = vec4(c.rgb, c.a * uAlpha);
+  gl_FragColor = vec4(c.rgb * uDiaLuz, c.a * uAlpha);
 #include <colorspace_fragment>
 }`;
 
@@ -171,9 +220,17 @@ function bando(def, uniformsMar, rng, fogU) {
   const quadros = def.quadros ?? 4;
   for (let i = 0; i < def.n; i++) {
     const [x, y, z, s] = def.place(i, rng);
-    // raiz: a base do quadro (position.y = −0,5) assenta no chão
+    // raiz: a base do quadro assenta no chão pela base de contato MEDIDA
+    // da folha (o fundo do quadro pode ter vazio transparente — enterra só
+    // o vazio; a arte toca o terreno exato)
     offsets.set(
-      [x, def.raiz ? H(x, z) + 0.52 * s - 0.05 : y, z],
+      [
+        x,
+        def.raiz
+          ? H(x, z) - (1 - (BASE_FOLHA[def.folha] ?? 0.94)) * s
+          : y,
+        z,
+      ],
       i * 3,
     );
     scales[i] = s;
@@ -199,6 +256,8 @@ function bando(def, uniformsMar, rng, fogU) {
       mist: uniformsMar.mist,
       map: { value: tex },
       uAlpha: { value: def.alpha ?? 1 },
+      // folhas que BRILHAM à noite (vagalumes) têm luz própria
+      uDiaLuz: def.brilha ? { value: 1 } : (uniformsMar.uDiaLuz ?? { value: 1 }),
       uQuadros: { value: quadros },
       uNivel: def.aguaNivel ? NIVEL_AGUA : { value: 0 },
       uFogNear: fogU.uFogNear,
@@ -384,6 +443,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-vagalumes.png",
       n: 28,
       rate: 3.8,
+      brilha: 1,
       place() {
         const p = noPlato(0.12, 0.75, (x, z) => naRampa(x, z));
         if (!p) return [0, -999, 0, 0.1];
@@ -717,6 +777,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
       folha: "anim-caranguejo.png",
       n: 6,
       rate: 2.8,
+      raiz: 1, // r12: âncora pela base de contato (antes flutuava 0,4 m)
       sombra: 1,
       place() {
         // corre na margem arenosa da lagoa
@@ -724,7 +785,7 @@ export function criarFauna(scene, uniformsMar, fogU) {
           r = 1.01 + rng() * 0.1;
         const x = LG.x + Math.cos(a) * LG.rx * r,
           z = LG.z + Math.sin(a) * LG.rz * r;
-        return [x, H(x, z) + 0.34, z, 0.75 + rng() * 0.2];
+        return [x, 0, z, 0.75 + rng() * 0.2];
       },
     },
     {

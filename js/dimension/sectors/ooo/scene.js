@@ -19,6 +19,12 @@ import { criarRotina } from "./fauna-rotina.js";
 import { criarAmbiente } from "./ambiente.js";
 import { criarAudio } from "./audio.js";
 import { criarTempo, TEMPO } from "./tempo.js";
+import { U_DIA_LUZ } from "./ambiente.js";
+import {
+  criarCompanheiro,
+  avisarAnomalia,
+  PARAMS_COMPANHEIRO,
+} from "./companheiro.js";
 import { criarAnomalia } from "./anomalia.js";
 import { aplicarClimaNoPlayer } from "./clima-player.js";
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
@@ -71,6 +77,10 @@ export function createOooScene() {
   landscape(chunks, model.shadows);
   for (const m of paths()) scene.add(m);
   const water = ocean();
+  // Luz do mundo compartilhada: noite/tempestade escurecem chão flat,
+  // sprites e água pelo mesmo fator (TEMPO.luzMundo).
+  water.uniforms.uDiaLuz = { value: 1 };
+  water.uniforms.uAguaLuz = { value: 1 };
   for (const m of water.meshes) scene.add(m);
   scene.add(water.horizon);
   const brooks = streams();
@@ -98,9 +108,13 @@ export function createOooScene() {
   // ANOMALIA do Operador Nulo — evento raro noturno (quadro de glitch + NEXO).
   const tempo = criarTempo(sky, { sun });
   const anomalia = criarAnomalia(scene);
+  // BOLT: o companheiro (border collie blue merle) dorme na clareira; o
+  // primeiro contato acorda o vínculo (Prioridade 5 — apresentação orgânica).
+  const bolt = criarCompanheiro(scene);
   if (typeof window !== "undefined") {
     window.__tempo = tempo; // QA: forcarFase("noite"/"tarde"/"dia")
     window.__anomalia = anomalia; // QA: forcar(segundos)
+    window.__bolt = bolt; // QA: estado()/late()
   }
   if (typeof window !== "undefined")
     window.__clima = () => {
@@ -118,6 +132,41 @@ export function createOooScene() {
         anomalia: anomalia.estado(),
       };
     };
+  // JANELAS DA CASA: planos quentes que acendem com a noite (opacidade =
+  // noiteM) + 2 PointLights internas — o fort Lambert responde e a noite
+  // vira "casa acesa no mundo escuro" (referência: arte de direção).
+  const matJanela = () =>
+    new T.MeshBasicMaterial({
+      color: "#ffc97e",
+      transparent: true,
+      opacity: 0,
+      fog: true,
+    });
+  const janelas = [
+    // cabana: fachada leste e sul (o operador vê na chegada) — +0,25 proud
+    // do vidro do GLB (as janelas assadas ficam NA frente do plano)
+    [TREEFORT_GLB.entrances.cabana.x + 2.42, 7.3, TREEFORT_GLB.entrances.cabana.z + 0.2, Math.PI / 2],
+    [TREEFORT_GLB.entrances.cabana.x - 0.2, 7.3, TREEFORT_GLB.entrances.cabana.z + 2.38, 0],
+    // casa do tronco: fachada leste (voltada à clareira)
+    [TREEFORT_GLB.trunk.x + 7.6, 13.3, TREEFORT_GLB.trunk.z + 1.5, Math.PI / 2],
+  ].map(([x, y, z, ry]) => {
+    const j = new T.Mesh(new T.PlaneGeometry(1.5, 1.05), matJanela());
+    j.position.set(x, y, z);
+    j.rotation.y = ry;
+    j.name = "janela-noite";
+    scene.add(j);
+    return j;
+  });
+  const luzCasa = new T.PointLight("#ffb45e", 0, 32, 2);
+  luzCasa.position.set(
+    TREEFORT_GLB.entrances.cabana.x + 1.6,
+    7.3,
+    TREEFORT_GLB.entrances.cabana.z + 0.8,
+  );
+  scene.add(luzCasa);
+  const luzFort = new T.PointLight("#ffc07a", 0, 26, 2);
+  luzFort.position.set(TREEFORT_GLB.trunk.x + 6.6, 13.2, TREEFORT_GLB.trunk.z + 1.5);
+  scene.add(luzFort);
   // Som ambiente procedural (vento, água, pássaros) — WebAudio, criado no
   // primeiro gesto do jogador; nada por frame além de dois .value lerp.
   const audio = criarAudio();
@@ -128,9 +177,46 @@ export function createOooScene() {
     if (r) {
       scene.add(r.group);
       treefort = r;
+      // O traverse inicial dos materiais flat correu ANTES do load: vidro
+      // das janelas, água assada e telhados (Basic sem vertexColors) entram
+      // agora — sem eles, o fort fica com partes brilhando à noite.
+      r.group.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const vidro = o.material.transparent && o.material.opacity < 1;
+        if (o.material.isMeshBasicMaterial && !vidro) matsSet.add(o.material);
+        // STANDARD (GLTFLoader) / Lambert do fort: piso do "lar aceso".
+        if (
+          o.material.isMeshStandardMaterial ||
+          o.material.isMeshLambertMaterial
+        )
+          matsFort.add(o.material);
+      });
     }
   });
   for (const ch of chunks) ch.bounds = new T.Box3().setFromObject(ch.group);
+  // MATERIAIS FLAT do mundo (chão/vegetação/estradas em Basic +
+  // vertexColors): não recebem luz — a noite os escurece por cor (r12).
+  // matsSet: Basic vertex-colored do mundo (a noite escurece por cor).
+  // matsFort: Lambert texturizado do GLB (piso do "lar aceso" à noite).
+  const matsSet = new Set(),
+    matsFort = new Set();
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    if (
+      o.material.isMeshBasicMaterial &&
+      o.material.vertexColors
+    )
+      matsSet.add(o.material);
+    // Texturizados "ilumináveis" (Standard do GLTF / Lambert de props):
+    // a noite multiplica a cor — piso do "lar aceso" mais claro que o mundo.
+    if (
+      (o.material.isMeshStandardMaterial ||
+        o.material.isMeshLambertMaterial) &&
+      o.material.map
+    )
+      matsFort.add(o.material);
+  });
+  const matsDia = [...matsSet];
   const frustum = new T.Frustum(),
     vp = new T.Matrix4();
   let submerged = null,
@@ -163,8 +249,36 @@ export function createOooScene() {
         Math.hypot(c.x - TREEFORT_GLB.trunk.x, c.z - TREEFORT_GLB.trunk.z) < 24;
       tempo.update(dt);
       anomalia.update(time, dt, TEMPO);
+      avisarAnomalia(anomalia.forca());
       aplicarClimaNoPlayer(c, dt, sobAbrigo, time);
+      bolt.update(c, dt, time, sobAbrigo);
+      if (bolt.late()) audio.late();
       audio.update(c, sobAbrigo, TEMPO.noiteM, anomalia.forca());
+      // Casa acesa à noite; mundo flat escurece pelo mesmo fator dos sprites.
+      const luzM = TEMPO.luzMundo;
+      water.uniforms.uDiaLuz.value = luzM;
+      // Água afunda mais que o mundo (colorspace realça escuros — sem
+      // este piso extra a lagoa "brilha" na noite).
+      water.uniforms.uAguaLuz.value = luzM * luzM;
+      U_DIA_LUZ.value = luzM;
+      const nr = luzM * 0.86,
+        ng = luzM * 0.95,
+        nb = Math.min(1, luzM * 1.08);
+      for (let i = 0; i < matsDia.length; i++)
+        matsDia[i].color.setRGB(nr, ng, nb);
+      // FORT: piso do "lar aceso" (0,45) — mais claro que o mundo escuro;
+      // a luz quente das janelas desenha as poças por cima deste piso.
+      const lf = Math.max(0.45, luzM);
+      for (const m of matsFort) m.color.setRGB(lf, lf, lf);
+      const noit = TEMPO.noiteM;
+      for (let i = 0; i < janelas.length; i++) {
+        // Janelas só EXISTEM na cena à noite (de dia visible=false: sem
+        // draw call — o orçamento de submissão do perf-test fica no teto).
+        janelas[i].visible = noit > 0.02;
+        janelas[i].material.opacity = noit * 0.92;
+      }
+      luzCasa.intensity = noit * 6.5;
+      luzFort.intensity = noit * 5;
       // Nuvens do horizonte derivam devagar em volta do continente.
       if (!reduced) art.horizon.rotation.y = time * 0.0035;
       // Ambiente vivo (partículas, lírios, luz) — movimento no shader.
@@ -257,6 +371,13 @@ export function createOooScene() {
         ambiente.dispose();
         tempo.dispose();
         anomalia.dispose();
+        bolt.dispose();
+        for (const j of janelas) {
+          scene.remove(j);
+          j.geometry.dispose();
+          j.material.dispose();
+        }
+        scene.remove(luzCasa, luzFort);
         audio.dispose();
         if (treefort) {
           scene.remove(treefort.group);

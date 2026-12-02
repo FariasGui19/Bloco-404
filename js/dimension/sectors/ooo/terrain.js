@@ -561,6 +561,8 @@ export function ocean() {
     // clima do ecossistema (preenchidos por criarEcossistema)
     uChuva: { value: 0 },
     uVento: { value: 0.22 },
+    uDiaLuz: { value: 1 }, // luz do mundo (noite escurece a água)
+    uAguaLuz: { value: 1 }, // piso extra da água (noite afunda mais — colorspace realça escuros)
   };
   const mat = new T.ShaderMaterial({
     side: T.DoubleSide,
@@ -568,7 +570,7 @@ export function ocean() {
     depthWrite: false,
     uniforms,
     vertexShader: `attribute float wetland,bathymetry; varying float marsh,dep; varying vec2 loc; varying float dist; void main(){marsh=wetland;dep=bathymetry;loc=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);dist=-mv.z;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader: `uniform float uTime,sub,uChuva;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t+sin(loc.x*2.1)*.9);float ripple=smoothstep(.94,.998,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+sin(loc.y*1.9)*1.3+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;float gotas=uChuva*smoothstep(.86,1.,sin(loc.x*9.7+sin(loc.y*7.3+uTime*11.)*1.2)*sin(loc.x*13.1-loc.y*8.9-uTime*13.))*(1.-smoothstep(26.,70.,dist));vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57+gotas*.4,0.,1.)*(1.-marsh*.85));c=mix(c,mist,smoothstep(140.,500.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
+    fragmentShader: `uniform float uTime,sub,uChuva,uDiaLuz,uAguaLuz;uniform vec3 mist,shallow,deep,foam;varying float marsh,dep;varying vec2 loc;varying float dist;void main(){float t=uTime*.70;float s=sin(loc.y*1.24+sin(loc.x*.49+t)*.8+t);float w=sin(loc.y*3.8+sin(loc.x*.93-t)*.7+t+sin(loc.x*2.1)*.9);float ripple=smoothstep(.94,.998,w)*smoothstep(.48,.98,sin(loc.x*1.07+loc.y*.39+sin(loc.y*1.9)*1.3+t))*(1.-smoothstep(38.,95.,dist));float edge=(1.-smoothstep(.08,.26,abs(dep-.46-.18*s)))*.78;float gotas=uChuva*smoothstep(.86,1.,sin(loc.x*9.7+sin(loc.y*7.3+uTime*11.)*1.2)*sin(loc.x*13.1-loc.y*8.9-uTime*13.))*(1.-smoothstep(26.,70.,dist));vec3 c=mix(shallow,deep,smoothstep(.2,13.,dep));c=mix(c,vec3(.095,.17,.117),marsh*.88);c=mix(c,foam,clamp(edge+ripple*.57+gotas*.4,0.,1.)*(1.-marsh*.85));c*=uDiaLuz*uAguaLuz;c=mix(c,mist,smoothstep(140.,500.,dist)*.89);c=mix(c,shallow,.18*sub);gl_FragColor=vec4(c,mix(.74,.96,smoothstep(.4,6.,dep))-.15*sub);\n#include <colorspace_fragment>\n}`,
   });
   // Continuação até o horizonte, sem plano translúcido sobreposto no continente.
   const hpos = [],

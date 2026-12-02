@@ -47,6 +47,7 @@ test("mundo vivo: nenhuma instância de fauna/flora afundada ou flutuando", asyn
   const res = await p.evaluate(async () => {
     const { terrainHeight: H } = await import("/js/dimension/sectors/ooo/geography.js");
     const { TREEFORT_GLB } = await import("/js/dimension/sectors/ooo/treefort-glb-data.js");
+    const { BASE_FOLHA } = await import("/js/dimension/sectors/ooo/anim.js");
     const l = TREEFORT_GLB.lagoon;
     const lamina = l.waterY + (window.__ecossistema.estado().lagoaM ?? 0);
     const scene = window.__oooScene;
@@ -78,7 +79,8 @@ test("mundo vivo: nenhuma instância de fauna/flora afundada ou flutuando", asyn
         }
         if (o.name === "rotina-coelho" || o.name === "rotina-sapo") {
           const gap = y - H(x, z);
-          if (gap < 0.3 || gap > 1.1) violas.push(`${o.name}[${i}] gap ${gap.toFixed(2)}`);
+          if (gap < -0.12 || gap > 0.45)
+            violas.push(`${o.name}[${i}] gap ${gap.toFixed(2)}`);
           continue;
         }
         if (LAMINA.test(o.name)) {
@@ -87,11 +89,14 @@ test("mundo vivo: nenhuma instância de fauna/flora afundada ou flutuando", asyn
           continue;
         }
         if (AR.test(o.name)) continue;
-        // terra: assentada na âncora raiz (0.52·s−0.05) ou perto do chão
+        // terra: âncora raiz pela base de contato medida (r12) — o pé da
+        // arte fica no chão exato; folhas não-raiz com place explícito têm
+        // folga pequena (hover próprio já coberto por AR/LAMINA)
         const gy = H(x, z);
         const gap = y - gy;
-        const maxGap = Math.max(1.6, 0.52 * maxS + 0.25);
-        if (gap < -0.3 || gap > maxGap)
+        const base = BASE_FOLHA[o.name.replace(/^anim-anim-/, "anim-")] ?? 0.94;
+        const maxGap = (1 - base) * maxS + 0.45;
+        if (gap < -(1 - base) * maxS - 0.3 || gap > maxGap)
           violas.push(`${o.name}[${i}] (${x.toFixed(1)},${z.toFixed(1)}) gap ${gap.toFixed(2)} (máx ${maxGap.toFixed(2)})`);
       }
     });

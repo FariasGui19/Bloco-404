@@ -258,6 +258,60 @@ cadeia 3/3, regressão node 19/19, browser completa OK, trilhas 13/13.
 `PARAMS_ROTINA.corujaPavor` (18 m, casado com anim.js). `PARAMS_AUDIO` —
 `coruja` 0,06, `sapo` 0,09, `anomalia` 0,12.
 
+### Rodada 12 — noite sistêmica (a casa acende), Bolt 3D e âncora medida
+
+A lapidação da fase anterior (fim dos flutuantes DE VERDADE) e a inversão
+da leitura noturna que o operador pediu: **à noite o mundo dorme e o fort
+acorda**. Referência: `arte/direcao/noite-fort-janelas.png`.
+
+- **Âncora pela base de contato MEDIDA (fim dos flutuantes).** As 41 folhas
+  de sprite foram medidas por imagem (linha mais baixa de pixels opacos,
+  pior quadro — `BASE_FOLHA` em `anim.js`): a arte ocupa 87–98% do quadro
+  (a regra antiga `+0,52·s` assumia 48% de vazio — flutuava grama 0,7 m,
+  capim-alto 1,0 m, girassol 1,7 m, tudo com o pé no ar). A âncora nova
+  `H − (1−base)·s` ENTERRA o vazio e assenta a arte no chão exato;
+  coelhos (galope com quadros aéreos 0,69–0,98) ancoram pelo quadro de
+  contato. Caranguejo vira `raiz`. Os agentes da rotina recebem a mesma
+  fórmula com a escala real de cada um. Varredura viva: **0 violações em
+  732 instâncias** — e a auditoria node/browser valida a fórmula nova.
+- **Noite sistêmica — o mundo flat escurece junto.** O chão/vegetação/
+  estradas são `Basic+vertexColors` (não recebem luz — por isso o mundo
+  ficava claro com a noite). `TEMPO.luzMundo` (dia 1,0 → tarde 0,90 →
+  noite **0,26**; tempestade ×0,35 extra) é escrito por frame nos materiais
+  flat coletados uma única vez no load (inclui os do GLB, que resolvem
+  depois) e nos shaders (`uDiaLuz` em sprites/rotina/ambiente/água —
+  vagalumes têm luz própria e brilham). Descoberta do QA: a água precisa
+  de piso próprio (`uAguaLuz = luzM²`, 0,07 à noite) porque a conversão de
+  colorspace realça escuros e a lagoa "brilhava"; e o fort texturizado é
+  `MeshStandardMaterial` — entra no piso do "lar aceso" (0,45, mais claro
+  que o mundo 0,26).
+- **Casa acesa + lampião.** Três planos quentes nas janelas (2 da cabana,
+  1 da casa do tronco, +0,25 proud do vidro assado) acendem com a noite
+  (opacidade = noiteM, `visible=false` de dia — zero draw) + 2 PointLights
+  quentes que banham as paredes. A leitura noturna invertida: mundo índigo,
+  janelas douradas, lagoa quase preta refletindo.
+- **BOLT 3D (Prioridade 5 — primeiro contato do companheiro).** Identidade
+  do 2D confirmada nos arquivos (`companions.js`: "o cachorro do criador";
+  sprite `companions/bolt.png`: border collie **blue merle**). Nasce 3D de
+  verdade em `companheiro.js`: corpo mesclado em UMA geometria com cores
+  por vértice (Lambert — escurece com a noite e recebe a luz da casa) +
+  4 pernas animadas (trote diagonal) + orelhas eretas + coleira teal +
+  sombra-projeção. Sistêmico: dorme enrolado na clareira (spawn −46,5,−9,5),
+  o operador a <8 m o acorda, ele SEGUE (passo 5,4 m/s, sprint 8,6), SENTA
+  a <3 m, TREME na tempestade (não abandona) e na ANOMALIA encara o quadro
+  de glitch e **late** (áudio procedural, voz quadrada 540/420 Hz). Alças:
+  `window.__bolt.estado()` e `__bolt.late()`.
+- **Custo:** perf 136 calls de dia / 258k tris (teto 138 preservado —
+  janelas sem draw fora da noite); 6000 quadros do Bolt <400 ms. Suítes:
+  noite/Bolt 3/3, flutuantes 4/4 + browser 1/1, regressão node 29/29,
+  browser completa OK, trilhas 13/13.
+
+**Parâmetros (runtime-editáveis):** `BASE_FOLHA` em `anim.js` (medido da
+arte — não editar à mão sem re-medir); `PARAMS_TEMPO.lux` dirige
+`luzMundo` (fatores 0,6/1,42 no cálculo); `PARAMS_COMPANHEIRO` em
+`companheiro.js` (spawn, distâncias acorda/senta/corre, velocidades,
+paleta merle); água: `uAguaLuz = luzM²` no `scene.js` (piso noturno).
+
 ### Checklist de verificação no navegador
 
 1. **Chegada:** embarcar na Expedição: Terra de Ooo — o operador nasce na clareira a leste do fort, com a árvore inteira em quadra (54 m; câmera `far` cobre o topo) e a porta do tronco sinalizada pelo farol.

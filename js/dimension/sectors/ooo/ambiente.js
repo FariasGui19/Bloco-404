@@ -66,6 +66,7 @@ void main() {
 
 const FS_FOLHAS = `
 uniform sampler2D map;
+uniform float uDiaLuz;
 uniform vec3 mist;
 uniform float uFogNear, uFogFar;
 varying float vQuad, vAng, vDist;
@@ -76,7 +77,7 @@ void main() {
   vec4 c = texture2D(map, uv);
   if (c.a < 0.5) discard;
   c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
-  gl_FragColor = vec4(c.rgb, 1.0);
+  gl_FragColor = vec4(c.rgb * uDiaLuz, 1.0);
 #include <colorspace_fragment>
 }`;
 
@@ -101,13 +102,14 @@ void main() {
 const FS_POLEN = `
 uniform sampler2D map;
 uniform float uOp;
+uniform float uDiaLuz;
 uniform vec3 mist;
 uniform float uFogNear, uFogFar;
 varying float vBrilho, vDist;
 void main() {
   vec4 c = texture2D(map, gl_PointCoord);
   c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
-  gl_FragColor = vec4(c.rgb, c.a * uOp * vBrilho);
+  gl_FragColor = vec4(c.rgb * uDiaLuz, c.a * uOp * vBrilho);
 #include <colorspace_fragment>
 }`;
 
@@ -135,15 +137,20 @@ void main() {
 const FS_FUMACA = `
 uniform sampler2D map;
 uniform float uOp;
+uniform float uDiaLuz;
 uniform vec3 mist;
 uniform float uFogNear, uFogFar;
 varying float vIdade, vDist;
 void main() {
   vec4 c = texture2D(map, gl_PointCoord);
   c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
-  gl_FragColor = vec4(c.rgb, c.a * uOp * sin(vIdade * 3.1416));
+  gl_FragColor = vec4(c.rgb * uDiaLuz, c.a * uOp * sin(vIdade * 3.1416));
 #include <colorspace_fragment>
 }`;
+
+// Luz do mundo compartilhada (scene.js escreve .value por frame):
+// folhas/pólen/fumaça escurecem com a noite como o resto do mundo.
+export const U_DIA_LUZ = { value: 1 };
 
 function materialPontos(vs, fs, uniforms, tex, fogU) {
   return new T.ShaderMaterial({
@@ -156,6 +163,7 @@ function materialPontos(vs, fs, uniforms, tex, fogU) {
       uFogNear: fogU.uFogNear,
       uFogFar: fogU.uFogFar,
       ...uniforms,
+      uDiaLuz: U_DIA_LUZ,
     },
   });
 }

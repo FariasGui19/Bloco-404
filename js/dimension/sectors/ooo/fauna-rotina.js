@@ -16,6 +16,7 @@ import {
 import { blocked } from "./space.js";
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
 import { ECOS } from "./ecossistema.js";
+import { BASE_FOLHA } from "./anim.js";
 
 export const PARAMS_ROTINA = {
   // faixas de quadros por estado dentro da folha 8-quadros (fim exclusivo)
@@ -90,6 +91,11 @@ function mulberry32(a) {
 
 PARAMS_ROTINA.corujaPavor2 = PARAMS_ROTINA.corujaPavor * PARAMS_ROTINA.corujaPavor;
 
+// BASE DE CONTATO da arte (r12): pé visual da folha na âncora — fim da
+// flutuação dos agentes (a regra antiga somava 0,52·s ao chão).
+for (const def of Object.values(PARAMS_ROTINA.especies))
+  def.base = BASE_FOLHA[def.folha] ?? 0.94;
+
 const VS = `
 attribute vec3 aOffset;
 attribute float aScale;
@@ -126,6 +132,7 @@ void main() {
 const FS = `
 uniform sampler2D map;
 uniform float uAlpha;
+uniform float uDiaLuz;
 uniform vec3 mist;
 uniform float uFogNear, uFogFar;
 varying vec2 vUv;
@@ -134,7 +141,7 @@ void main() {
   vec4 c = texture2D(map, vUv);
   if (c.a < 0.5) discard;
   c = mix(c, vec4(mist, 1.0), smoothstep(uFogNear, uFogFar, vDist) * 0.89);
-  gl_FragColor = vec4(c.rgb, c.a * uAlpha);
+  gl_FragColor = vec4(c.rgb * uDiaLuz, c.a * uAlpha);
 #include <colorspace_fragment>
 }`;
 
@@ -271,12 +278,12 @@ export function criarRotina(scene, uniformsMar, fogU) {
         z = p[1];
       }
       off[i * 3] = x;
+      esc[i] = 1 + rng() * 0.4;
       off[i * 3 + 1] =
         e.nome === "pato"
           ? LG.waterY + 0.26
-          : H(x, z) + 0.52 * (1 + rng() * 0.4) - 0.05;
+          : H(x, z) - (1 - def.base) * esc[i];
       off[i * 3 + 2] = z;
-      esc[i] = 1 + rng() * 0.4;
       fas[i] = rng();
       rat[i] = def.rate * (0.85 + rng() * 0.3);
       est[i] = 1;
@@ -301,6 +308,7 @@ export function criarRotina(scene, uniformsMar, fogU) {
         mist: uniformsMar.mist,
         map: { value: tex },
         uAlpha: { value: 1 },
+        uDiaLuz: uniformsMar.uDiaLuz ?? { value: 1 },
         uQuadros: { value: def.quadros },
         uPlan: { value: def.plano },
         uFm: { value: new T.Vector2(...def.faixas.mover) },
@@ -508,8 +516,8 @@ export function criarRotina(scene, uniformsMar, fogU) {
             Math.sin(time * 1.6 + d[o + 8] * 9) * 0.05;
         } else {
           d[o + 2] =
-            d[o + 10] +
-            0.52 * 1.2 - 0.05 +
+            d[o + 10] -
+            (1 - def.base) * esc[i] +
             (impulso ? Math.sin((Math.PI * t) / def.janela) * def.salto : 0) +
             Math.sin(time * 2 + d[o + 8] * 7) * 0.02;
         }

@@ -50,6 +50,7 @@ export const PARAMS_TEMPO = {
   lux: { tarde: 0.16, noite: 0.52 }, // queda de hemi por peso de fase
 };
 import * as T from "../../../vendor/three.module.js";
+import { ECOS } from "./ecossistema.js";
 
 // PRNG determinístico (mesma convenção do projeto: layout nunca muda entre
 // execuções — nada de Math.random para posições de mundo).
@@ -75,6 +76,7 @@ export const TEMPO = {
   fase: "dia",
   tardeM: 0, // peso da tarde (0..1)
   noiteM: 0, // peso da noite (0..1)
+  luzMundo: 1, // fator de luz da fase (mundo flat escurece junto)
   estrelasM: 0, // opacidade das estrelas/lua
   luxMul: 1, // multiplicador da luz ambiente (scene.js)
   solInt: 1, // presença do disco solar no céu (shader)
@@ -248,6 +250,13 @@ export function criarTempo(sky, luz) {
         .copy(cor.dia.mid)
         .lerp(cor.tarde.mid, TEMPO.tardeM)
         .lerp(cor.noite.mid, TEMPO.noiteM);
+      // LUZ DO MUNDO FLAT: o chão/vegetação não são iluminados (Basic +
+      // vertexColors, look toon) — a noite escurce o mundo INTEIRO por este
+      // fator (scene.js aplica no material e nos shaders de sprite). A chuva
+      // escurce um pouco mais (céu de tempestade).
+      TEMPO.luzMundo =
+        (1 - TEMPO.tardeM * P.lux.tarde * 0.6 - TEMPO.noiteM * P.lux.noite * 1.42) *
+        (1 - ECOS.cinza * 0.35);
       // Céu noturno: estrelas e lua crescem com a noite (2 draws, opacidade 0
       // de dia — transparente com opacidade 0 é descartado cedo pela GPU).
       estrelas.pontos.material.opacity = TEMPO.estrelasM;

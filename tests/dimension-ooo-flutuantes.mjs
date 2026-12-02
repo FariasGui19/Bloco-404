@@ -17,7 +17,9 @@ globalThis.Image = class {
 };
 globalThis.document = { createElementNS: () => new globalThis.Image() };
 
-const { criarFauna } = await import("../js/dimension/sectors/ooo/anim.js");
+const { criarFauna, BASE_FOLHA } = await import(
+  "../js/dimension/sectors/ooo/anim.js"
+);
 const { terrainHeight: H } = await import(
   "../js/dimension/sectors/ooo/geography.js"
 );
@@ -78,11 +80,13 @@ test("folhas: nenhuma instância afundada ou flutuando além da âncora", () => 
         continue; // folha de céu: faixa só quando declarada
       }
       if (f.raiz) {
-        const esperado = gy + 0.52 * s - 0.05;
+        const base = BASE_FOLHA[f.folha] ?? 0.94;
+        const esperado = gy - (1 - base) * s;
         if (Math.abs(y - esperado) > 0.02)
           falhas.push(`${f.folha} âncora raiz quebrou: ${y.toFixed(3)} ≠ ${esperado.toFixed(3)}`);
-        if (s > 0.15 && (gap < -0.1 || gap > 0.52 * s + 0.15))
-          falhas.push(`${f.folha} raiz fora do chão: gap ${gap.toFixed(2)} (s=${s.toFixed(2)})`);
+        // pé visual da arte = y + (1−base)·s → exatamente no chão
+        if (s > 0.15 && Math.abs(gap + (1 - base) * s) > 0.02)
+          falhas.push(`${f.folha} pé da arte fora do chão: gap ${gap.toFixed(2)} (base ${base})`);
         continue;
       }
       // não-raiz explícita (caranguejo na margem etc.): assentada ±0.35
@@ -111,7 +115,9 @@ test("sombra-projeção: discos no chão mesmo quando o quadro salta", () => {
         );
   fauna.dispose();
   function y0(f, x, z, s) {
-    return f.raiz ? H(x, z) + 0.52 * s - 0.05 : H(x, z);
+    return f.raiz
+      ? H(x, z) - (1 - (BASE_FOLHA[f.folha] ?? 0.94)) * s
+      : H(x, z);
   }
 });
 
@@ -145,9 +151,9 @@ test("rotina: nenhum agente afundado ou fora da lâmina em 30 min de simulação
           falhas.push(`pato fora da lâmina: y=${a.y.toFixed(2)} lâmina=${lamina.toFixed(2)}`);
       } else {
         const gap = a.y - gy;
-        // 0,574 canônico ± defasagem de amostragem de chão em encosta
-        // (tick 5 Hz × 4,2 m/s → H muda até ~0,3 m entre amostras)
-        if (gap < 0.15 || gap > 1.45)
+        // âncora r12: pé da arte no chão −(1−base)·s + salto do trote
+        // (coelho base 0,984, sapo 0,969) — chão re-amostrado por frame
+        if (gap < -0.12 || gap > 0.45)
           falhas.push(`${a.nome} gap ${gap.toFixed(2)} em (${a.x.toFixed(1)},${a.z.toFixed(1)})`);
       }
       if (!Number.isFinite(a.x + a.y + a.z))

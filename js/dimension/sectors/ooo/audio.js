@@ -33,6 +33,8 @@ export function criarAudio() {
     LG = TREEFORT_GLB.lagoon;
   let ctx = null,
     master = null,
+    barkO = null,
+    barkG = null,
     ventoG = null,
     aguaG = null,
     chuvaG = null,
@@ -168,6 +170,16 @@ export function criarAudio() {
     anomG.connect(master);
     a1.start();
     a2.start();
+    // LATIDO DO BOLT: voz dedicada (quadrada curta, 2 notas) — a anomalia
+    // e o primeiro contato o fazem latir (companion.js sinaliza).
+    barkO = ctx.createOscillator();
+    barkO.type = "square";
+    barkO.frequency.value = 480;
+    barkG = ctx.createGain();
+    barkG.gain.value = 0;
+    barkO.connect(barkG);
+    barkG.connect(master);
+    barkO.start();
     timer = setInterval(frase, P.frasePeriodo);
   }
 
@@ -251,6 +263,20 @@ export function criarAudio() {
         P.chuva * ECOS.chuvaReg * (sobAbrigo ? P.abrigoMul : 1) * nivel;
       // Zumbido da anomalia: cresce com a força do quadro de glitch.
       anomG.gain.value += (P.anomalia * forcaAnomalia * nivel - anomG.gain.value) * 0.1;
+    },
+    // Um latido: duas notas curtas descendo (au-au) — sem alocação.
+    late() {
+      if (!ctx || ctx.state !== "running") return;
+      const t0 = ctx.currentTime + 0.02,
+        g = 0.075 * Math.min(1, nivel * 2);
+      for (let k = 0; k < 2; k++) {
+        const t = t0 + k * 0.14,
+          f = k === 0 ? 540 : 420;
+        barkO.frequency.setValueAtTime(f, t);
+        barkG.gain.setValueAtTime(0.0001, t);
+        barkG.gain.exponentialRampToValueAtTime(g, t + 0.02);
+        barkG.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+      }
     },
     dispose() {
       clearInterval(timer);

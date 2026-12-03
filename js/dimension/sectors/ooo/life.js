@@ -18,6 +18,7 @@ import {
   P,
   random,
   habitatAt,
+  dentroDoReino,
   regionAt,
   routeDistance,
   terrainHeight as H,
@@ -137,19 +138,33 @@ function census(rng) {
       r = Math.sqrt(rng()) * R;
     return [x + Math.cos(a) * r, z + Math.sin(a) * r];
   };
-  const [kx, kz] = P(22, -54),
-    candyYard = around(kx, kz, 34),
+  // REINO DOCE (r15): os spawns do bioma candy NÃO nascem dentro dos muros
+  // do GLB (pegada quadrada + 10 m) — rejeição determinística por re-sort.
+  const foraDoReino = (amostra) => () => {
+    for (let t = 0; t < 64; t++) {
+      const [x, z] = amostra();
+      if (!dentroDoReino(x, z, 10)) return [x, z];
+    }
+    // desistiu: NADA nasce dentro dos muros (null é filtrado adiante)
+    return null;
+  };
+  const doceP = POIS.find((p) => p.id === "ooo.doce"),
+    // os doces/cidadãos/gomadinhos cumprimentam na APROXIMAÇÃO do portão
+    // (~32 m fora da muralha, na rota de chegada — nunca na pegada do GLB)
+    candyYard = foraDoReino(around(doceP.x, doceP.z + 32, 18)),
     lake = POIS.find((p) => p.id === "ooo.lago"),
     casa = POIS.find((p) => p.id === "ooo.casa"),
     n = (k) => Math.round(k * DENSITY);
   return [
-    ["doces", n(46), inHabitat("candy", 0.95), "candy"],
+    ["doces", n(46), foraDoReino(inHabitat("candy", 0.95)), "candy"],
     ["cogumelos", n(40), inHabitat("wood", 0.95), "wood"],
     ["cogumelos", n(16), inHabitat("mire", 0.9), "mire"],
-    ["cidadao", n(16), candyYard, "candy"],
+    // pátio do portão: fora da pegada do GLB, fora do habitat formal
+    // candy (que o GLB engoliu) — need null para não morrer no filtro
+    ["cidadao", n(16), candyYard, null],
     ["cidadao", n(4), around(casa.x, casa.z + 30, 30), "grass"],
-    ["gomadinho", n(14), candyYard, "candy"],
-    ["gomadinho", n(10), inHabitat("candy", 0.9), "candy"],
+    ["gomadinho", n(14), candyYard, null],
+    ["gomadinho", n(10), foraDoReino(inHabitat("candy", 0.9)), "candy"],
     ["caracol", n(10), around(casa.x, casa.z, 70), "grass"],
     ["caracol", n(6), inHabitat("fruit"), "fruit"],
     ["pinguim", n(22), inHabitat("ice", 0.85), "ice"],
@@ -169,7 +184,8 @@ function census(rng) {
   ];
 }
 
-function spawnCreatures() {
+// export p/ testes (censo r15: posições reais dos spawns)
+export function spawnCreatures() {
   const rng = random(404777),
     list = [];
   const clear = (x, z, gap) =>
@@ -179,7 +195,9 @@ function spawnCreatures() {
     const sp = SPECIES[name];
     let placed = 0;
     for (let tries = 0; placed < count && tries < count * 40; tries++) {
-      const [x, z] = draw(),
+      const spot = draw();
+      if (!spot) continue; // foraDoReino desistiu: nada nasce dentro
+      const [x, z] = spot,
         h = H(x, z);
       if (sp.mode === "swim") {
         if (h > -2.2) continue;

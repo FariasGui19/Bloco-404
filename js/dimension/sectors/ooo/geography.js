@@ -9,6 +9,13 @@
 // próximo do fort (Ilha do Gelo, 102,7 unidades) fica a 557 m — a MESMA
 // distância que antes separava a casa do Templo. O grid do terreno
 // (±576 m) continua cobrindo o mundo inteiro, sem custo de malha.
+import {
+  REINO_DOCE_FLOOR,
+  REINO_DOCE_SITE,
+  REINO_DOCE_GATE,
+  REINO_DOCE_META,
+} from "./reino-doce-data.js";
+
 export const PLAN = 5.42;
 export const P = (x, z) => [x * PLAN, z * PLAN];
 const at = ([x, z, ...rest]) => [x * PLAN, z * PLAN, ...rest];
@@ -442,23 +449,26 @@ const trails = [
       [2.5, -7],
       [4, -11],
       [5, -13],
-      [14, -26],
-      [22, -34],
-      [22, -48],
+      [9, -9.5],
+      [14, -8],
+      [18, -9.8],
+      [22.43, -11.5],
     ],
   ],
   [
     "gelo",
     "walk",
     [
-      [22, -48],
-      [32, -53],
-      [31, -59],
-      [22, -66],
-      [21, -74],
-      [13, -81],
-      [-1, -84],
-      [-9, -90],
+      [22.43, -11.5],
+      [16, -9.2],
+      [8, -10.5],
+      [-2, -14.5],
+      [-9, -22],
+      [-13, -34],
+      [-12, -52],
+      [-8, -70],
+      [-6, -84],
+      [-4, -93],
       [0, -97],
     ],
   ],
@@ -566,15 +576,20 @@ const trails = [
     "passo",
     "walk",
     [
-      [21, -74],
-      [38, -74],
-      [52, -70],
-      [69, -65],
-      [82, -58],
-      [94, -48],
-      [102, -38],
-      [108, -25],
-      [112, -15],
+      // parte do desvio oeste do gelo (nó compartilhado da rede, já fora
+      // dos muros) e contorna o canto sul do Reino Doce (fora da pegada)
+      [-6, -84],
+      [2, -88],
+      [16, -88],
+      [34, -86],
+      [52, -82],
+      [66, -76],
+      [78, -66],
+      [88, -55],
+      [96, -44],
+      [102, -34],
+      [108, -22],
+      [112, -12],
       [111, 1],
     ],
   ],
@@ -655,7 +670,11 @@ export function routeDistance(x, z) {
           [u, v] = points[i],
           dx = u - a,
           dz = v - b;
-        const t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz));
+        // blindagem r15: segmento degenerado (ponto duplicado) viraria 0/0
+        // = NaN e Math.min espalharia NaN p/ TODO o mapa — pula o segmento.
+        const den = dx * dx + dz * dz;
+        if (den <= 0) continue;
+        const t = clamp(((x - a) * dx + (z - b) * dz) / den);
         best = Math.min(best, (x - a - dx * t) ** 2 + (z - b - dz * t) ** 2);
       }
   return Math.sqrt(best);
@@ -699,6 +718,56 @@ export const PARAMS_NEOUA = Object.freeze({
   altoNear: 1.1,
   altoFar: 1.75,
 });
+// REINO DOCE (r15 — GLB models/reino_doce.glb): o sítio vive no data-module
+// (gerado pelo extrator tools/otimizar-reino-doce-glb.mjs). Escala 0,42
+// uniforme: 1:1 (914 m) NÃO cabe no continente sem destruir 6 reinos
+// (varredura com terrainHeight real); as proporções internas ficam intactas.
+export const DOCE = {
+  escala: REINO_DOCE_SITE.escala,
+  x: REINO_DOCE_SITE.x0,
+  z: REINO_DOCE_SITE.z0,
+  raiz: REINO_DOCE_SITE.raiz,
+  banda: REINO_DOCE_SITE.banda,
+  meiaPiso: 448 * REINO_DOCE_SITE.escala, // pegada do piso amostrado
+  gate: {
+    x: REINO_DOCE_SITE.x0 + REINO_DOCE_GATE.x * REINO_DOCE_SITE.escala,
+    z: REINO_DOCE_SITE.z0 + REINO_DOCE_GATE.z * REINO_DOCE_SITE.escala,
+    yaw: REINO_DOCE_GATE.yaw,
+    largura: REINO_DOCE_GATE.largura * REINO_DOCE_SITE.escala,
+  },
+  castelo: {
+    x: REINO_DOCE_SITE.x0 + REINO_DOCE_META.castelo.x * REINO_DOCE_SITE.escala,
+    z: REINO_DOCE_SITE.z0 + REINO_DOCE_META.castelo.z * REINO_DOCE_SITE.escala,
+    y: REINO_DOCE_SITE.raiz + REINO_DOCE_META.castelo.y * REINO_DOCE_SITE.escala,
+  },
+  tris: REINO_DOCE_META.grupos,
+};
+// dentro da pegada do reino (quadrado do piso + folga) — usado pela vida/
+// vegetação para não nascer dentro dos muros e pelo streaming.
+export function dentroDoReino(x, z, folga = 0) {
+  const e = DOCE.meiaPiso + folga;
+  return Math.abs(x - DOCE.x) < e && Math.abs(z - DOCE.z) < e;
+}
+// amostra bilinear da grade de alturas do piso do GLB (unidades de mundo)
+function pisoReino(x, z) {
+  const mx = (x - DOCE.x) / DOCE.escala,
+    mz = (z - DOCE.z) / DOCE.escala,
+    u = ((mx + 448) / 896) * 127,
+    v = ((mz + 448) / 896) * 127;
+  const i = Math.max(0, Math.min(126, Math.floor(u))),
+    j = Math.max(0, Math.min(126, Math.floor(v))),
+    fx = Math.max(0, Math.min(1, u - i)),
+    fz = Math.max(0, Math.min(1, v - j)),
+    a = j * 128 + i;
+  const h00 = REINO_DOCE_FLOOR[a],
+    h10 = REINO_DOCE_FLOOR[a + 1],
+    h01 = REINO_DOCE_FLOOR[a + 128],
+    h11 = REINO_DOCE_FLOOR[a + 129];
+  return (
+    (h00 * (1 - fx) + h10 * fx) * (1 - fz) +
+    (h01 * (1 - fx) + h11 * fx) * fz
+  ) * DOCE.escala + DOCE.raiz;
+}
 export const HEIGHTS = new Float32Array(ROW * ROW);
 for (let z = 0; z < ROW; z++)
   for (let x = 0; x < ROW; x++) {
@@ -744,7 +813,22 @@ for (let z = 0; z < ROW; z++)
         tp = 1 - smooth(1, 1.35, dp);
       h = h * (1 - tp) + prato * tp;
     }
-    // Praia da poça: tom de areia úmida no vértice (lê a mesma distância).
+    // REINO DOCE: conforma o relevo à grade de alturas do colisao_chao do
+    // GLB (mesma fonte para malha, colisão e trilhas — o jogador anda no
+    // chão do reino via terrainHeight, sem raycast por frame). Quadrado com
+    // banda suave (distância Chebyshev normalizada), como o pad do fort.
+    const dq = Math.max(
+      Math.abs(wx - DOCE.x) / DOCE.meiaPiso,
+      Math.abs(wz - DOCE.z) / DOCE.meiaPiso,
+    );
+    if (dq < 1 + DOCE.banda / DOCE.meiaPiso) {
+      const kd =
+        dq <= 1
+          ? 1
+          : 1 - smooth(1, 1 + DOCE.banda / DOCE.meiaPiso, dq);
+      h = h * (1 - kd) + pisoReino(wx, wz) * kd;
+    }
+    // Praia da poça: tom de areia úmido no vértice (lê a mesma distância).
     HEIGHTS[z * ROW + x] = h;
   }
 export function terrainHeight(x, z) {
@@ -834,10 +918,10 @@ const places = [
     "Reino Doce",
     "Doce",
     "03",
-    22,
-    -48,
+    22.43,
+    -11.5,
     "#ffafcc",
-    "Pátio de açúcar · duas portas",
+    "Portão principal do GLB · spawn",
   ],
   [
     "gelo",

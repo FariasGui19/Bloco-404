@@ -148,7 +148,8 @@ test("as estradas não são trechos soltos: uma rede parte da clareira e respeit
     ["casa", "C"],
     ["lago", "C"],
     ["gelo", "N"],
-    ["doce", "N"],
+    // r15: o POI doce é o PORTÃO do GLB (norte do centro) — setor C
+    ["doce", "C"],
     ["negra", "NO"],
     ["fruta", "O"],
     ["fogo", "SO"],
@@ -269,10 +270,13 @@ test("selos em qualquer ordem e rumo selecionável só nesta visita", () => {
   assert.equal(OOO.navigation().progress.lit, 0);
 });
 
-test("acessos externos: 15 entradas livres, sinalizadas e acionáveis", () => {
+test("acessos externos: 14 entradas livres, sinalizadas e acionáveis", () => {
   const scene = new T.Scene(),
     doors = createDoors(scene, oooModel.entrances);
-  assert(doors.list.length >= 15, `${doors.list.length} entradas`);
+  // r15: o reino procedural tinha 2 entradas próprias (portão sul e castelo);
+  // substituído pelo GLB do Reino Doce (interações internas viram população
+  // futura — dinamicos_export do GLB guarda as 24 portas para depois).
+  assert(doors.list.length >= 14, `${doors.list.length} entradas`);
   for (const e of oooModel.entrances) {
     // Nascem desbloqueadas e identificáveis no próprio ponto.
     const g = space.groundAt(e.x, e.z, e.y + 1);

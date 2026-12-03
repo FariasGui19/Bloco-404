@@ -22,6 +22,7 @@ import { criarTempo, TEMPO } from "./tempo.js";
 import { U_DIA_LUZ } from "./ambiente.js";
 import { criarCompanheiro, avisarAnomalia } from "./companheiro.js";
 import { criarCoelhos3D } from "./coelhos3d.js";
+import { criarReinoDoce } from "./reino-doce.js";
 import { criarAnomalia } from "./anomalia.js";
 import { aplicarClimaNoPlayer } from "./clima-player.js";
 import { TREEFORT_GLB } from "./treefort-glb-data.js";
@@ -111,11 +112,19 @@ export function createOooScene() {
   // FAUNA 3D (r14): coelhos com VOLUME real — primeiro lote da transição
   // 2D→3D (sapo/pato seguem nas próximas rodadas, mesmo cérebro sistêmico).
   const coelhos = criarCoelhos3D(scene);
+  // REINO DOCE (r15): GLB com streaming por distância — colisão dedicada
+  // (bins), névoa doce e teto de câmera quando dentro dos muros.
+  const reino = criarReinoDoce(scene, fogU);
+  const REINO_NEOUA = {
+    cor: new T.Color("#f7cfe0"), // névoa rosa-pastel do açúcar
+    farDentro: 460, // teto de câmera dentro dos muros
+  };
   if (typeof window !== "undefined") {
     window.__tempo = tempo; // QA: forcarFase("noite"/"tarde"/"dia")
     window.__anomalia = anomalia; // QA: forcar(segundos)
     window.__bolt = bolt; // QA: estado()/late()
     window.__coelhos3d = coelhos; // QA: amostra() das poses 3D
+    window.__reinoDoce = reino; // QA: estado()/ancoras()/fator()
   }
   if (typeof window !== "undefined")
     window.__clima = () => {
@@ -295,6 +304,7 @@ export function createOooScene() {
       ecossistema.update(c, time, reduced, dt, treefort ? treefort.lagoa : null);
       rotina.update(c, dt, time);
       coelhos.update(c, dt, time);
+      reino.update(c, dt, time, TEMPO.noiteM);
       // TEMPO do dia + anomalia noturna + CLIMA NO PLAYER: vento/umidade são
       // injetados DEPOIS do step do controlador (camada do setor), então
       // trilhas/testes que rodam o controlador sozinho ficam idênticos.
@@ -393,6 +403,22 @@ export function createOooScene() {
         scene.fog.far = air.far * ff * ECOS.nevoaMul;
         fogU.uFogNear.value = scene.fog.near;
         fogU.uFogFar.value = scene.fog.far;
+        // REINO DOCE (r15): dentro dos muros a névoa vira a paleta doce e
+        // o teto de desenho fecha no raio da cidade (fator 0..1 suavizado
+        // pelo próprio reino — a transição é o clarão do portão).
+        const fD = reino.fator();
+        if (fD > 0) {
+          scene.fog.color.lerp(REINO_NEOUA.cor, fD);
+          scene.fog.near = 40 + (scene.fog.near - 40) * (1 - fD);
+          scene.fog.far = 230 + (scene.fog.far - 230) * (1 - fD);
+          fogU.uFogNear.value = scene.fog.near;
+          fogU.uFogFar.value = scene.fog.far;
+          skyColor.copy(scene.fog.color);
+          if (!below) {
+            camera.far = 48 + (REINO_NEOUA.farDentro - 48) * fD;
+            camera.updateProjectionMatrix();
+          }
+        }
         water.uniforms.mist.value
           .copy(life.fogColor)
           .lerp(TEMPO.fogCor, tintM)
@@ -430,6 +456,7 @@ export function createOooScene() {
         anomalia.dispose();
         bolt.dispose();
         coelhos.dispose();
+        reino.dispose();
         for (const j of janelas) {
           scene.remove(j);
           j.geometry.dispose();

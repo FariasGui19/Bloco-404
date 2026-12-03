@@ -500,6 +500,61 @@ Chromium headless / WebGL2, ANGLE Vulkan **SwiftShader (CPU)**, janela 960 × 60
 
 **Leitura:** os cinco estados funcionaram durante as amostras. O voo teve o maior FPS médio; a superfície da água teve o pior p95 a 85%. Reduzir a resolução ajudou o FPS médio em todos os casos, mas **não houve 30 FPS sustentados em software**. Não é uma certificação de fluidez em GPU física, Safari, Firefox ou telefone real. A escala de resolução continua ajustável no cabeçalho, sem alterar a física ou a distância das rotas.
 
+## r15 — Reino Doce em GLB (substituição completa)
+
+O bioma candy procedural (muros de bolo, torres pirulita, doces espalhados a
+mão) foi **removido** e substituído pelo modelo autoral `reino_doce.glb`
+(914 × 164 × 925 m, cores por vértice, sem texturas). O encaixe usa escala
+uniforme **0,42** (1:1 não cabe no continente sem destruir 6 reinos —
+varredura com `terrainHeight` real), centro **(120, −240)** e raiz y = 10;
+a pegada de 384 m é conformada ao terreno com banda suave de 45 m, como o
+platô do fort. As proporções internas do GLB ficam intactas.
+
+- **Grupos vinculados** (validados no console ao carregar): `colisao_chao`
+  (1 malha, 6.512 tris — invisível, só solo), `colisao_parede` (1, 1.532 —
+  invisível, só colisão horizontal), `decoracao_visual` (36 malhas,
+  97.394 tris — frustum culled, matrizes congeladas, **sem castShadow**),
+  `decoracao_visual_vidro` (1, 1.120 — transparente 0,45, depthWrite off).
+- **Geografia compartilhada**: o extrator (`tools/otimizar-reino-doce-glb.mjs`)
+  rasteriza o `colisao_chao` numa grade 128² (FLOOR), derrete os sólidos em
+  7.651 caixas de colisão 2 m e localiza o portão por varredura radial —
+  tudo em `reino-doce-data.js`. `terrainHeight()` passa a devolver o chão do
+  GLB dentro da pegada: malha, colisão e trilhas leem a mesma fonte.
+- **Streaming de duas camadas**: o download é lazy (≤ 640 m); a **silhueta**
+  (muros/castelo) revela a 40 m da pegada — o spawn da clareira, a 45 m, não
+  vê nada — e o estado **DENTRO** (paleta doce, clarão, teto de câmera) só
+  liga na borda real, com histerese de 30 m na saída. O GLB fica oculto e
+  fora do frustum no mundo aberto; nenhum frame mantém os 106 mil tris
+  ativos fora do reino.
+- **Transição estilizada leve (~0,4 s)**: ao cruzar a linha dos muros, um
+  clarão DOM dispara e `scene.js` sobrescreve névoa/céu/câmera **depois** da
+  mistura padrão do ambiente (o reino não troca objetos de fog/camera — a
+  camada de ambiente é a dona deles): cor `#f7cfe0`, near 40, far → 230 e
+  `camera.far` → 460 dentro dos muros, tudo interpolado por um fator 0..1
+  suavizado. Saindo, o mundo aberto é restaurado pelo mesmo caminho.
+- **Custo**: sem castShadow em nenhuma malha; colisões invisíveis; à noite os
+  emissivos (regex de material) acendem com o mundo — a vila acesa.
+- **Vida**: nenhum doce, gomadinho ou cidadão nasce dentro dos muros
+  (rejeição determinística com desistência honesta — ponto dentro não nasce);
+  a corte de boas-vindas e os gomadinhos recebem na **aproximação do portão**
+  (32 m fora da muralha). As trilhas casa→doce e doce→gelo foram religadas ao
+  portão e o "passo" contorna o canto sul da pegada.
+- **Rotas**: o waypoint do "passo" ganhou blindagem anti-NaN em
+  `routeDistance` (segmento degenerado não contamina mais o mapa inteiro).
+
+**10 artes de direção** (`arte/direcao/reino-doce-*.png`): portão, castelo,
+praça, vila, lago de chocolate, noite acesa, clarão de transição, vidro de
+açúcar, muro à distância e selo de mapa.
+
+**Validação r15**: 404 testes Node (396 passing; as 8 falhas são as mesmas
+pré-existentes de r14 — 3 de browser legado, órbita/nado do Limiar, mundo
+vivo, continente e ilhas — nenhuma regressão do reino). Suíte nova
+`tests/dimension-ooo-reino-doce.mjs` (6 testes: sítio/escala/portão/POI,
+terreno conformado com 0 NaN, colisão do castelo, rotas livres, streaming/
+âncoras, censo da vida) e QA browser dedicado
+`tests/dimension-ooo-reino-doce-browser.mjs` (GLB baixa, duas camadas,
+paleta `#f7cfe0`, teto 460, console dos 4 grupos, custo de tris).
+
 ## Validação reproduzível
 
 Este é o registro da entrega original do continente. Para a revisão do operador e da entrada sem slot, veja a [prova no jogo atual](operador-em-terra.md).

@@ -10,6 +10,7 @@ import {
   POND,
   PLAN,
   P,
+  dentroDoReino,
   HALF,
   ICE,
   SPAWN,
@@ -21,7 +22,6 @@ import {
 const AREA = (PLAN / 1.5) ** 1.16,
   many = (n) => Math.round(n * AREA),
   [HOUSE_X, HOUSE_Z] = P(-8, -1),
-  [CANDY_X, CANDY_Z] = P(22, -54),
   [LEMON_X, LEMON_Z] = P(99, -11),
   [FIRE_X, FIRE_Z] = P(-52, 78),
   [REEF_X, REEF_Z] = P(-150, 54);
@@ -182,15 +182,7 @@ export function populate(m) {
         planted.some((p) => (p[0] - x) ** 2 + (p[1] - z) ** 2 < 15)
       )
         continue;
-      if (
-        kind === "candy" &&
-        (Math.hypot(
-          (x - CANDY_X) / (18 * PLAN + 9),
-          (z - CANDY_Z) / (13 * PLAN + 7),
-        ) < 1 ||
-          Math.abs(x - CANDY_X) < 4.7)
-      )
-        continue;
+      if (kind === "candy" && dentroDoReino(x, z, 12)) continue; // r15: GLB
       // Campos baixos no eixo de chegada; os marcos norte continuam à vista.
       if (x > -18 * PLAN && x < 38 * PLAN && z > -30 * PLAN && z < 36 * PLAN)
         continue;

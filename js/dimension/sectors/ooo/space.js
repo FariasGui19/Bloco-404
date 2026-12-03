@@ -13,7 +13,7 @@ const bins = new Map(),
   cell = 12,
   empty = [];
 const key = (x, z) => Math.floor(x / cell) + 64 * Math.floor(z / cell);
-for (const b of model.solids) {
+function binca(b) {
   b.cos = Math.cos(b.yaw);
   b.sin = Math.sin(b.yaw);
   const r = 0.5 * Math.hypot(b.w, b.d) + 1;
@@ -31,6 +31,13 @@ for (const b of model.solids) {
       if (!bins.has(id)) bins.set(id, []);
       bins.get(id).push(b);
     }
+}
+for (const b of model.solids) binca(b);
+// REINO DOCE (r15): sólidos do GLB (muros + monumentos) registrados quando
+// o módulo reino-doce.js carrega o modelo — colisão dedicada sem tocar a
+// geografia procedural. groundAt não muda: o chão do reino É o terreno.
+export function registrarSolidos(lista) {
+  for (const b of lista) binca(b);
 }
 function inside(b, x, z, r) {
   const dx = x - b.x,

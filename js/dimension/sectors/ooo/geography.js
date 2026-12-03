@@ -19,18 +19,19 @@ import {
 export const PLAN = 5.42;
 export const P = (x, z) => [x * PLAN, z * PLAN];
 const at = ([x, z, ...rest]) => [x * PLAN, z * PLAN, ...rest];
-// HALF 841: o mundo ampliado (SHORE até ±808 m) continua dentro do grid,
-// com folga exigida pelo teste (extent > SHORE_max + 30). As 433 linhas são
-// mantidas — mesma contagem de vértices/triângulos; a célula só cresce de
-// 2,67 para 3,89 m, resolução ainda fina para o estilo flat/toon.
-export const HALF = 841,
-  GRID = 432,
+// r16: mundo 2500×2500 m (HALF 1250) — escala real de exploração entre os
+// biomas e setor PRÓPRIO para o Reino Doce (península NE, SHORE até ±1203 m,
+// dentro da folga do teste extent > SHORE_max + 30). GRID 640 mantém a célula
+// em 3,9 m (a resolução fina que o estilo flat/toon e a conformação do GLB
+// exigem); a malha cresce 2,2× em vértices, estática e sem custo por frame.
+export const HALF = 1250,
+  GRID = 640,
   CELL = (2 * HALF) / GRID;
 // Nove células do CONTINENTE (não do retângulo de oceano). As seis faixas
 // externas incluem também suas águas costeiras, até os extremos da grade.
-export const CUT_X = [0, 179, 253, GRID],
+export const CUT_X = [0, 283, 358, GRID],
   // corte z do "centro" entre o pântano (173 m) e a geleca (249 m)
-  CUT_Z = [0, 183, 267, GRID];
+  CUT_Z = [0, 286, 370, GRID];
 // Spawn defronte ao fort em GLB (gerado pelo otimizador, sobre o platô):
 // clareira a oeste do tronco, defronte à porta e à escadaria da rampa.
 // SPAWN = casa[0] da rede de trilhas ((-6.881,-1.2456)·PLAN) — MESMA
@@ -58,10 +59,32 @@ const PLAN_SHORE = [
   [-20, -125],
   [-3, -128],
   [19, -121],
-  [37, -126],
-  [57, -117],
-  [71, -103],
-  [94, -99],
+  // r16 PENÍNSULA DO REINO DOCE: lobo nordeste que abriga a cidadela
+  // (pegada 448·0,72 = 323 m → planta [22..142] × [−98..−218]) com praia
+  // própria; a fortaleza fica de costas para o mar ao norte/leste e ladeada
+  // pelos foothills do gelo a oeste. SHORE_max 1203 m < extent − 30.
+  [8, -126],
+  [-6, -132],
+  [-10, -152],
+  [-8, -178],
+  [-4, -200],
+  [6, -218],
+  [22, -222],
+  [44, -222],
+  [68, -222],
+  [92, -221],
+  [116, -219],
+  [136, -216],
+  [148, -210],
+  [154, -197],
+  [155, -176],
+  [153, -152],
+  [151, -128],
+  [150, -106],
+  [150, -97],
+  [142, -89],
+  [132, -84],
+  [121, -84],
   [112, -85],
   [124, -64],
   [120, -49],
@@ -124,7 +147,7 @@ const PLAN_ISLANDS = [
   [-117, 78, 7, 4, 3],
   [135, 100, 5, 4, 3],
   [24, 146, 11, 5, 4],
-  [106, -118, 6, 5, 4],
+  // [106,-118] removido (r16): viraria terra interior da península do doce
   [163, 116, 10, 8, 5],
   [-165, -86, 8, 6, 5],
   [-176, -70, 5, 4, 4],
@@ -232,9 +255,11 @@ export const PEAKS = [
   [-26, -112, 15, 52],
   [-13, -114, 13, 48],
   [13, -112, 15, 50],
-  [27, -109, 15, 47],
-  [43, -106, 17, 44],
-  [58, -100, 14, 34],
+  // r16: [27,-109] fundida no maciço; [43,-106]→[43,-118] e [58,-100]→
+  // [58,-112] deslIZadas para dentro da pegada do doce (a conformação
+  // apaga) — as encostas não cruzam mais a banda oeste da cidadela
+  [43, -118, 17, 44],
+  [58, -112, 14, 34],
   [-53, -97, 13, 30],
   [70, -95, 12, 24],
   [1, -115, 14, 51],
@@ -302,10 +327,16 @@ function relief(x, z) {
     // Ondulação fina em metros: a planície rola sem virar colina única.
     0.75 * Math.sin(x * 0.071 + Math.cos(z * 0.05) * 1.7) * Math.cos(z * 0.063);
   land +=
-    41 * hill(ICE.x / PLAN, ICE.z / PLAN, 48, 33) +
+    41 * hill(ICE.x / PLAN, ICE.z / PLAN, 40, 28) + // r16: mais estreito
     12 * hill(-35, -91, 18, 16) +
     15 * hill(43, -97, 32, 18) +
     11 * hill(-96, -68, 33, 24) +
+    // r16: prados da península do doce (a conformação apaga sob a pegada)
+    7 * hill(24, -140, 26, 18) +
+    9 * hill(60, -150, 30, 16) +
+    6 * hill(110, -160, 26, 20) +
+    5 * hill(90, -195, 22, 14) +
+    4 * hill(30, -190, 20, 12) +
     10 * hill(109, -18, 35, 32) +
     7 * hill(121, 54, 28, 13) +
     // Colinas do pomar e dorso da Floresta Negra a oeste.
@@ -449,27 +480,40 @@ const trails = [
       [2.5, -7],
       [4, -11],
       [5, -13],
-      [9, -9.5],
-      [14, -8],
-      [18, -9.8],
-      [22.43, -11.5],
+      [14, -26],
+      [22, -34],
+      [22, -48],
     ],
   ],
   [
     "gelo",
     "walk",
     [
-      [22.43, -11.5],
-      [16, -9.2],
-      [8, -10.5],
-      [-2, -14.5],
-      [-9, -22],
-      [-13, -34],
-      [-12, -52],
-      [-8, -70],
-      [-6, -84],
-      [-4, -93],
+      [22, -48],
+      [32, -53],
+      [31, -59],
+      [22, -66],
+      [21, -74],
+      [13, -81],
+      [-1, -84],
+      [-9, -90],
       [0, -97],
+    ],
+  ],
+  [
+    // r16: a estrada REAL até a cidadela — sobe o istmo entre as árvores
+    // densas e cruza o arco do portão pelo centro do vão (82,49 = gate.x)
+    "doce",
+    "walk",
+    [
+      [21, -74],
+      [32, -77],
+      [44, -80],
+      [56, -83],
+      [68, -87],
+      [78, -91],
+      [82.49, -95.5],
+      [82.49, -101.81],
     ],
   ],
   [
@@ -576,20 +620,15 @@ const trails = [
     "passo",
     "walk",
     [
-      // parte do desvio oeste do gelo (nó compartilhado da rede, já fora
-      // dos muros) e contorna o canto sul do Reino Doce (fora da pegada)
-      [-6, -84],
-      [2, -88],
-      [16, -88],
-      [34, -86],
-      [52, -82],
-      [66, -76],
-      [78, -66],
-      [88, -55],
-      [96, -44],
-      [102, -34],
-      [108, -22],
-      [112, -12],
+      [21, -74],
+      [38, -74],
+      [52, -70],
+      [69, -65],
+      [82, -58],
+      [94, -48],
+      [102, -38],
+      [108, -25],
+      [112, -15],
       [111, 1],
     ],
   ],
@@ -857,7 +896,7 @@ export const HABITATS = [
   ["waste", 102, -6, 60, 60],
   ["thieves", 75, 80, 44, 34],
   ["slime", 104, 47, 25, 22],
-  ["candy", 22, -53, 49, 31],
+  ["candy", 81, -90, 44, 26], // r16: encosta sul do portão, fora da pegada
   ["ice", -1, -107, 80, 35],
   ["rock", -42, 17, 16, 9],
 ].map(([id, x, z, rx, rz]) => [id, x * PLAN, z * PLAN, rx * PLAN, rz * PLAN]);
@@ -918,8 +957,8 @@ const places = [
     "Reino Doce",
     "Doce",
     "03",
-    22.43,
-    -11.5,
+    82.49,
+    -101.81,
     "#ffafcc",
     "Portão principal do GLB · spawn",
   ],

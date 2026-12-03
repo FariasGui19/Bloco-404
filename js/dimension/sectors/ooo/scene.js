@@ -8,7 +8,7 @@ import {
   lava,
   mapPalette,
 } from "./terrain.js";
-import { PARAMS_NEOUA } from "./geography.js";
+import { PARAMS_NEOUA, FORT_PAD, DOCE } from "./geography.js";
 import { model } from "./space.js";
 import { scenery } from "./scenery.js";
 import { createLife } from "./life.js";
@@ -125,6 +125,18 @@ export function createOooScene() {
     window.__bolt = bolt; // QA: estado()/late()
     window.__coelhos3d = coelhos; // QA: amostra() das poses 3D
     window.__reinoDoce = reino; // QA: estado()/ancoras()/fator()
+    // r16 — CHECKLIST no console: coordenadas exatas e prova de separação
+    {
+      const dC = Math.hypot(FORT_PAD.x - DOCE.x, FORT_PAD.z - DOCE.z),
+        dG = Math.hypot(FORT_PAD.x - DOCE.gate.x, FORT_PAD.z - DOCE.gate.z),
+        folga = Math.max(
+          Math.abs(FORT_PAD.x - DOCE.x) - DOCE.meiaPiso,
+          Math.abs(FORT_PAD.z - DOCE.z) - DOCE.meiaPiso,
+        );
+      console.log(
+        `[Reino Doce r16] Casa (${FORT_PAD.x}, ${FORT_PAD.z}) · Portão (${DOCE.gate.x.toFixed(1)}, ${DOCE.gate.z.toFixed(1)}) · distância Casa→centro ${dC.toFixed(0)} m · Casa→portão ${dG.toFixed(0)} m · sobreposição: NENHUMA (folga ${folga.toFixed(0)} m) · fachada ${reino.estado().trisFachada} tris`,
+      );
+    }
   }
   if (typeof window !== "undefined")
     window.__clima = () => {

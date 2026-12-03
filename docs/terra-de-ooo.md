@@ -500,6 +500,53 @@ Chromium headless / WebGL2, ANGLE Vulkan **SwiftShader (CPU)**, janela 960 × 60
 
 **Leitura:** os cinco estados funcionaram durante as amostras. O voo teve o maior FPS médio; a superfície da água teve o pior p95 a 85%. Reduzir a resolução ajudou o FPS médio em todos os casos, mas **não houve 30 FPS sustentados em software**. Não é uma certificação de fluidez em GPU física, Safari, Firefox ou telefone real. A escala de resolução continua ajustável no cabeçalho, sem alterar a física ou a distância das rotas.
 
+## r16 — Mundo 2500×2500 m: a cidadela ganha península própria e fachada LOD
+
+O encaixe r15 (sítio a 280 m da clareira, dentro do continente antigo de
+1682 m) virou **sobreposição na prática**: o continente era pequeno demais
+para um reino de 645 m de pegada. A r16 reconstrói a escala do mundo aberto:
+
+- **Terreno 2500×2500 m** (HALF 1250, GRID 640 — célula mantida em 3,9 m).
+  A Casa na Árvore e a área inicial ficam intactas no sul/central; a
+  Cordilheira Gelada emagrece e ganha uma **península nordeste** no SHORE,
+  onde a cidadela é reconstruída em escala **0,72** (muros de 609 m,
+  proporções internas do GLB intactas). Centro em (444, −856): **974 m da
+  Casa, 533 m de folga sem sobreposição** — console imprime o checklist
+  `[Reino Doce r16] Casa (…) · Portão (…) · distância Casa→centro 974 m ·
+  sobreposição: NENHUMA (folga 533 m) · fachada 664 tris` a cada entrada.
+- **Estrada real do doce**: nova rota "doce" parte do nó histórico do gelo
+  (21,−74), sobe o istmo e cruza o arco pelo centro do vão; a casa voltou a
+  terminar em (22,−48) e o "passo" religou o loop leste de r14. Uma **faixa
+  densa de ~320 árvores** (mesmos lotes instanciados — zero draw calls
+  extras) ladeia a estrada e fecha a visão da base do mapa.
+- **FACHADA EXTERNA LEVE** (`reino-doce-fachada.js`, **664 tris**): no mundo
+  aberto o GLB (106 mil tris) não existe — o reino é representado por
+  muralha alta com ameias, arco do portão com portada, **dois guardiões
+  gigantes** flanqueando a entrada e a silhueta do castelo por cima de
+  tudo, em unidades de MODELO sobre o MESMO transform do GLB (troca sem
+  desalinhamento). Matrizes congeladas, sem sombras.
+- **Troca invisível**: por terra, o interior só aparece ao cruzar a linha
+  dos muros (clarão 0,4 s dispara na travessia do portão); **voando**, o
+  pre-swap liga a 80 m da pegada — antes do topo da muralha, escondido
+  pelo muro e pelas copas do istmo. Saindo, fachada volta e o mundo aberto
+  é restaurado.
+- **Descarregamento real**: a > 880 m do centro o GLB é disposto e as
+  7.651 caixas de colisão **saem dos bins** (`limparSolidosDoce`) — na
+  Casa na Árvore o custo do reino é literalmente zero; `carregaEm` re-baixa
+  ao voltar a aproximar. Bug r16 corrigido: o decaimento da paleta doce
+  agora roda mesmo sem GLB (o `return` antigo prendia o fator).
+- **Spawn "portaoDoce"** no pátio externo (14 m fora do arco, sobre o
+  colisao_chao) como segundo spawn do setor.
+- Teste de proporção continental atualizado (0,85 — a península estica o
+  norte); habitat candy e censos acompanham a encosta do portão;
+  "ilhas de alto-mar" volta a passar (ilhote que virou terra da península
+  removido).
+
+**10 artes de direção** (`arte/direcao/reino-doce-*.png`, r16): istmo com a
+estrada, guardiões do portão, península, mundo 2500 m, fachada à distância,
+voo sobre os muros, praia selvagem, portão aberto por dentro, lado selvagem
+da muralha e a fronteira dos dois mundos.
+
 ## r15 — Reino Doce em GLB (substituição completa)
 
 O bioma candy procedural (muros de bolo, torres pirulita, doces espalhados a

@@ -3,6 +3,7 @@ import {
   terrainHeight as H,
   habitatAt,
   routeDistance,
+  ROUTES,
   POIS,
   ISLANDS,
   MARSH,
@@ -157,7 +158,7 @@ export function populate(m) {
     ["grass", 14, 43, 44, 21, 33],
     ["grass", 53, -25, 21, 23, 22],
     ["grass", -6, 70, 24, 25, 22],
-    ["candy", 22, -54, 44, 27, 140],
+    ["candy", 81, -90, 44, 27, 140], // r16: encosta sul do portão
     ["wood", -106, -65, 42, 29, 55],
     ["fruit", -106, -9, 31, 18, 45],
     ["mire", -61, 44, 26, 20, 28],
@@ -197,6 +198,45 @@ export function populate(m) {
         kind,
       );
     }
+  // r16: FAIXA DENSA DO ISTMO — arvoreda alta ladeando a estrada do doce
+  // (oclusão natural do pop-in e escala real de viagem até a cidadela),
+  // nos mesmos lotes instanciados: zero draw calls extras por árvore.
+  {
+    const rota = ROUTES.find((r) => r.id === "doce");
+    if (rota) {
+      const pts = rota.points,
+        segs = [];
+      let total = 0;
+      for (let i = 1; i < pts.length; i++) {
+        total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        segs.push(total);
+      }
+      for (let i = 0, n = 320; i < n; i++) {
+        const d = rng() * total;
+        let sIdx = 0;
+        while (segs[sIdx] < d) sIdx++;
+        const a = pts[sIdx],
+          b = pts[sIdx + 1],
+          base = sIdx ? segs[sIdx - 1] : 0,
+          t = (d - base) / (segs[sIdx] - base || 1),
+          x0 = a[0] + (b[0] - a[0]) * t,
+          z0 = a[1] + (b[1] - a[1]) * t,
+          dx = b[0] - a[0],
+          dz = b[1] - a[1],
+          L = Math.hypot(dx, dz) || 1,
+          lado = rng() < 0.5 ? -1 : 1,
+          off = 10 + rng() * 24,
+          x = x0 + (-dz / L) * lado * off,
+          z = z0 + (dx / L) * lado * off;
+        if (H(x, z) < 1.15) continue;
+        if (dentroDoReino(x, z, 16)) continue;
+        if (routeDistance(x, z) < 8.5) continue; // a estrada fica livre
+        if (POIS.some((p) => Math.hypot(x - p.x, z - p.z) < 10)) continue;
+        planted.push([x, z]);
+        tree(x, z, 1.5 + rng() * 0.8, rng() < 0.85 ? "wood" : "fruit");
+      }
+    }
+  }
   for (const [x, z, rx, rz] of ISLANDS)
     if (rx > 9) tree(x - 0.4, z, 0.8 + rng() * 0.25, "grass");
   // Ramos de junco e canas de taboa: contornam só as margens rasas.

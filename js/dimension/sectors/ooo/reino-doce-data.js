@@ -8,7 +8,7 @@
 //            células de 2 m fundidas) — muros + monumentos; o vão do
 //            portão (7.4 m) não recebe caixa.
 //   GATE   = centro/normal do portão principal (spawn e gatilho de transição).
-export const REINO_DOCE_SITE = {"escala":0.42,"x0":120,"z0":-240,"raiz":10,"banda":45};
+export const REINO_DOCE_SITE = {"escala":0.72,"x0":444.44,"z0":-856.36,"raiz":10,"banda":45};
 export const REINO_DOCE_META = {
   "grupos": {
     "colisao_chao": {

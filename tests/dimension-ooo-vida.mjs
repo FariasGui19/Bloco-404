@@ -163,5 +163,6 @@ test("climas: cada reino escolhe seu ar; debaixo d'água e no alto prevalecem", 
     assert(c.near < c.far && c.alpha <= 1 && c.size > 0);
     assert.match(c.fog, /^#[0-9a-f]{6}$/);
   }
-  assert.equal(habitatAt(...P(22, -54)), "candy");
+  // r16: o bioma candy acompanhou a cidadela (encosta sul do portão)
+  assert.equal(habitatAt(...P(81, -90)), "candy");
 });

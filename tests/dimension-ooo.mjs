@@ -84,7 +84,9 @@ test("só Domínio + Baía concluída entra no mapa oficial; a Fenda e o sandbox
 test("matriz, proporção continental, batimetria e diagonal exata do chão visível", () => {
   const range = (k) =>
     Math.max(...SHORE.map((p) => p[k])) - Math.min(...SHORE.map((p) => p[k]));
-  assert(Math.abs(range(0) / range(1) - 1.15) < 0.02);
+  // r16: a península nordeste do Reino Doce estica o continente ao norte
+  // (302 × 354 plantas) — proporção atual ~0,85 (mais alto que largo)
+  assert(Math.abs(range(0) / range(1) - 0.85) < 0.02);
   assert(space.extent > Math.max(...SHORE.flat().map(Math.abs)) + 30);
   assert.equal(POIS.length, 13);
   assert.equal(new Set(POIS.map((p) => p.code)).size, 13);
@@ -148,8 +150,8 @@ test("as estradas não são trechos soltos: uma rede parte da clareira e respeit
     ["casa", "C"],
     ["lago", "C"],
     ["gelo", "N"],
-    // r15: o POI doce é o PORTÃO do GLB (norte do centro) — setor C
-    ["doce", "C"],
+    // r16: o POI doce é o PORTÃO do GLB na península nordeste — setor NE
+    ["doce", "NE"],
     ["negra", "NO"],
     ["fruta", "O"],
     ["fogo", "SO"],

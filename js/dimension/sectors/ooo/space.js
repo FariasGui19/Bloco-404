@@ -36,8 +36,35 @@ for (const b of model.solids) binca(b);
 // REINO DOCE (r15): sólidos do GLB (muros + monumentos) registrados quando
 // o módulo reino-doce.js carrega o modelo — colisão dedicada sem tocar a
 // geografia procedural. groundAt não muda: o chão do reino É o terreno.
+const doceAtivos = [];
 export function registrarSolidos(lista) {
-  for (const b of lista) binca(b);
+  for (const b of lista) {
+    binca(b);
+    doceAtivos.push(b);
+  }
+}
+// r16: descarregamento do reino — as caixas do GLB SAEM dos bins quando o
+// jogador volta para longe (custo zero de colisão na Casa na Árvore).
+export function limparSolidosDoce() {
+  for (const b of doceAtivos) {
+    const r = 0.5 * Math.hypot(b.w, b.d) + 1;
+    for (
+      let i = Math.floor((b.x - r) / cell);
+      i <= Math.floor((b.x + r) / cell);
+      i++
+    )
+      for (
+        let j = Math.floor((b.z - r) / cell);
+        j <= Math.floor((b.z + r) / cell);
+        j++
+      ) {
+        const arr = bins.get(i + 64 * j);
+        if (!arr) continue;
+        const k = arr.indexOf(b);
+        if (k >= 0) arr.splice(k, 1);
+      }
+  }
+  doceAtivos.length = 0;
 }
 function inside(b, x, z, r) {
   const dx = x - b.x,

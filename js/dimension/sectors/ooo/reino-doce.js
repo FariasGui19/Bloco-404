@@ -36,15 +36,16 @@ import {
   REINO_DOCE_SOLIDS,
 } from "./reino-doce-data.js";
 import { DOCE, dentroDoReino } from "./geography.js";
-import { registrarSolidos } from "./space.js";
+import { criarFachadaDoce } from "./reino-doce-fachada.js";
+import { registrarSolidos, limparSolidosDoce } from "./space.js";
 
 export const PARAMS_REINO_DOCE = {
-  carregaEm: 640, // distância que dispara o download lazy (m)
-  // silhueta a 40 m da pegada: o spawn da clareira fica a 45 m dela — com 70
-  // a zona de revelação engolia o fort e acendia o GLB desde o nascimento.
-  revelaEm: 40, // fora da pegada: silhueta/muros aparecem (a muralha de 46 m
-  // é a própria oclusão do pop-in nesta distância)
-  escondeEm: 30, // histerese de saída da silhueta (m além da pegada)
+  carregaEm: 640, // distância ao centro que dispara o download lazy (m)
+  descarregaEm: 880, // longe de novo: GLB sai da memória e dos bins
+  // (a Casa na Árvore fica a 974 m do centro — zero custo lá)
+  vooAlcance: 80, // voando: troca antecipada a 80 m da pegada (a muralha
+  // alta e as copas do istmo escondem o pop-in antes do topo)
+  bordaFolga: 8, // histerese da linha dos muros por terra (m)
   farDentro: 460, // camera.far dentro dos muros (m)
   flashSeg: 0.4, // duração do clarão do portão (s)
   nevoaDentro: { cor: "#f7cfe0", densidade: 0.0034 },
@@ -64,8 +65,8 @@ function solidosMundo() {
   }));
 }
 
-// Sólidos registrados 1× por sessão (reentrada na dimensão não duplica
-// caixas nos bins — o dispose do reino não desfaz a colisão estática).
+// Sólidos registrados enquanto o GLB está carregado; o descarregamento
+// (r16) os tira dos bins e reabre o registro no próximo carregamento.
 let solidosRegistrados = false;
 
 export function criarReinoDoce(scene, fogU) {
@@ -77,7 +78,11 @@ export function criarReinoDoce(scene, fogU) {
   raiz.name = "reino-doce";
   raiz.position.set(DOCE.x, DOCE.raiz, DOCE.z);
   raiz.scale.setScalar(S);
-  raiz.visible = false; // LONGE: nada na cena
+  raiz.visible = false; // LONGE: o GLB inteiro fora da cena
+
+  // ---- FACHADA EXTERNA (r16): a cidadela que se vê do mundo aberto ----
+  const fachada = criarFachadaDoce();
+  scene.add(fachada.group);
 
   // ---- materiais compartilhados (criados 1×, dispostos no dispose) ----
   const matDoce = new T.MeshLambertMaterial({ vertexColors: true });
@@ -93,7 +98,8 @@ export function criarReinoDoce(scene, fogU) {
   let glb = null,
     carregando = false,
     dentro = false,
-    visivel = false, // silhueta revelada (pegada + revelaEm), independente
+    visivel = false, // GLB visível (dentro OU voando perto) — fachada mostra
+    voandoPerto = false, // pre-swap aéreo antes do topo dos muros
     fator = 0, // 0 fora → 1 dentro (suavizado por dt, lê via fator())
     flash = null,
     flashT = 0,
@@ -168,6 +174,7 @@ export function criarReinoDoce(scene, fogU) {
       glbUrl,
       (gltf) => {
         carregando = false;
+        if (glb) return; // __injetarGLB (QA node) já ocupa o slot
         glb = gltf.scene;
         glb.name = "reino-doce-modelo";
         configurarGrupos(gltf);
@@ -191,8 +198,29 @@ export function criarReinoDoce(scene, fogU) {
     );
   }
 
+  // r16: descartar GLB + colisores quando o jogador está longe de novo —
+  // a fachada (leve) permanece e representa o reino no mundo aberto.
+  function descarregar() {
+    if (!glb) return;
+    scene.remove(raiz);
+    raiz.traverse((o) => {
+      if (o.isMesh) o.geometry.dispose();
+    });
+    raiz.clear();
+    glb = null;
+    if (solidosRegistrados) {
+      limparSolidosDoce();
+      solidosRegistrados = false;
+    }
+    visivel = false;
+    voandoPerto = false;
+    raiz.visible = false;
+    fachada.group.visible = true;
+  }
+
   // ---- transição: clarão doce (overlay DOM, 0,4 s, sem alocação por frame) ----
   function clarao() {
+    if (typeof document === "undefined") return; // testes node: sem DOM
     if (!flash) {
       flash = document.createElement("div");
       flash.style.cssText =
@@ -218,32 +246,39 @@ export function criarReinoDoce(scene, fogU) {
         flashT -= dt;
         if (flash && flashT <= 0) flash.style.opacity = "0";
       }
-      // LONGE → PERTO: download lazy 1×
+      // LONGE → PERTO: download lazy 1× (e descarte quando longe de novo)
       distUlt = Math.hypot(c.x - DOCE.x, c.z - DOCE.z);
       if (!glb && !carregando && distUlt < P.carregaEm) carregar();
-      if (!glb) return;
-      // DUAS camadas (r15 QA): a SILHUETA (muros/castelo) revela a 70 m da
-      // pegada — oclusão do pop-in ao sobrevoar — mas o estado DENTRO (fator
-      // de névoa/cor/teto + clarão) só liga na BORDA REAL da pegada. Sem
-      // isso o spawn da clareira (a 46 m da zona de revelação) acenderia
-      // a paleta doce sem ninguém ter entrado no reino.
-      const deveVer = dentro || dentroDoReino(c.x, c.z, P.revelaEm);
-      if (deveVer !== visivel) {
-        visivel = deveVer;
-        raiz.visible = visivel;
-      }
-      const agora = dentroDoReino(c.x, c.z, dentro ? -P.escondeEm : 0);
-      if (agora !== dentro) {
-        dentro = agora;
-        if (dentro) clarao(); // clarão doce só ao cruzar a linha dos muros
-      }
-      // fator suaviza névoa/cor/teto (scene.js consome via fator())
+      if (glb && !visivel && !dentro && distUlt > P.descarregaEm) descarregar();
+      // fator suaviza névoa/cor/teto (scene.js consome via fator()) — DEVE
+      // rodar mesmo sem GLB: após o descarte a paleta do mundo tem que
+      // terminar de voltar (bug r16: o return abortava o decaimento)
       const alvoF = dentro ? 1 : 0;
       if (fator !== alvoF) {
         fator += Math.sign(alvoF - fator) * Math.min(
           Math.abs(alvoF - fator),
           dt * 2.6, // ≈ 0,4 s de transição
         );
+      }
+      if (!glb) return;
+      // r16 — TROCA FACHADA ⇄ GLB por oclusão natural:
+      // · por terra: a fachada (leve) representa o reino; o GLB aparece
+      //   quando o jogador CRUZA a linha dos muros (o vão do portão é o
+      //   único acesso — o clarão dispara nessa travessia);
+      // · voando: pre-swap a 80 m da pegada, ANTES do topo da muralha —
+      //   o muro alto e as copas do istmo ocultam o pop-in.
+      const agoraVoo = !!(c.flying && dentroDoReino(c.x, c.z, P.vooAlcance));
+      if (agoraVoo !== voandoPerto) voandoPerto = agoraVoo;
+      const deveVer = dentro || voandoPerto;
+      if (deveVer !== visivel) {
+        visivel = deveVer;
+        raiz.visible = visivel;
+        fachada.group.visible = !visivel;
+      }
+      const agora = dentroDoReino(c.x, c.z, dentro ? -P.bordaFolga : 0);
+      if (agora !== dentro) {
+        dentro = agora;
+        if (dentro && !voandoPerto) clarao(); // clarão doce só pela portão
       }
       // noite: lampadas/janelas/orbes acendem com o mundo (a VILA acesa)
       if (noiteMundo !== noiteM) {
@@ -273,11 +308,30 @@ export function criarReinoDoce(scene, fogU) {
     estado() {
       return {
         carregado: !!glb,
-        visivel,
+        visivel, // GLB na cena (interior ativo)
+        fachada: fachada.group.visible, // LOD externo no lugar do GLB
         dentro,
+        voandoPerto,
         fator: +fator.toFixed(2),
         dist: +distUlt.toFixed(0),
+        trisFachada: fachada.tris,
       };
+    },
+    // QA/testes node (sem fetch): injeta um grupo fingindo ser o GLB para
+    // exercitar o fluxo fachada⇄interior/colisores descarregar⇄carregar.
+    __injetarGLB(grupo) {
+      if (glb) return;
+      carregando = false; // cancela o fetch pendente (node não tem rede)
+      glb = grupo;
+      configurarGrupos({ scene: grupo });
+      raiz.add(grupo);
+      raiz.updateMatrix();
+      raiz.updateMatrixWorld(true);
+      scene.add(raiz);
+      if (!solidosRegistrados) {
+        registrarSolidos(solidosMundo());
+        solidosRegistrados = true;
+      }
     },
     dispose() {
       if (flash) flash.remove();
@@ -285,11 +339,18 @@ export function criarReinoDoce(scene, fogU) {
       raiz.traverse((o) => {
         if (o.isMesh) o.geometry.dispose();
       });
+      scene.remove(fachada.group);
+      fachada.dispose();
+      if (solidosRegistrados) {
+        limparSolidosDoce();
+        solidosRegistrados = false;
+      }
       matDoce.dispose();
       matVidro.dispose();
       matBrilho.dispose();
       glb = null;
       dentro = false;
+      visivel = false;
     },
   };
 }

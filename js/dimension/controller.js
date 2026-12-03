@@ -115,22 +115,29 @@ export class SpatialController {
     );
     this.boosting = Boolean(boosting);
     const orbit = this.flying && zone ? this.space.orbitBlend(this.y) : 0;
+    // JORNADA ÉPICA: travessias exigem tempo — voo/nado mais lentos e o
+    // turbo consome energia mais rápido (a clareira→templo é uma VIAGEM,
+    // não um teletransporte voando).
     let speed = this.boating
       ? boosting
-        ? 19
-        : 11
+        ? 13
+        : 8
       : this.flying
         ? boosting
-          ? 25 + orbit * 31
-          : 12 + orbit * 14
+          ? 17 + orbit * 20
+          : 7.5 + orbit * 9
         : swimming
-          ? (dive ? 8 : 4) * (boosting ? 1.7 : 1)
+          ? (dive ? 5.5 : 3) * (boosting ? 1.6 : 1)
           : this.dash > 0
             ? 17
             : profile.heavy
               ? 5.8
               : 7.5;
-    if (boosting) this.state.player.energy = Math.max(0, energy - dt * 11);
+    if (boosting)
+      this.state.player.energy = Math.max(
+        0,
+        energy - dt * (this.flying || this.boating ? 17 : 11),
+      );
     else
       this.state.player.energy = Math.min(
         this.state.player.maxEnergy ?? 100,

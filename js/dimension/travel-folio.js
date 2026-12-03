@@ -116,9 +116,29 @@ export function createTravelFolio(
     main.innerHTML =
       '<div class="folio-chart-page"><div class="folio-eyebrow"><i></i> CARTOGRAFIA / FOLHA 001</div><h2>Carta de Ooo</h2><p>Escolha um marco para levar o rumo ao visor. A chegada é sempre nas Terras Gramadas.</p><div class="folio-atlas-grid"><div class="paper-map"></div><div class="paper-index"></div></div></div>';
     chartModule ??= import("./sectors/ooo/geography.js");
-    const { POIS, SHORE, ROUTES, ISLANDS, HABITATS } = await chartModule;
+    const {
+      POIS,
+      SHORE,
+      ROUTES,
+      ISLANDS,
+      HABITATS,
+      LAGOON,
+      PLAN = 1,
+    } = await chartModule;
     if (current !== "chart") return;
-    const pts = (p) => p.map((v) => v.join(",")).join(" "),
+    // A carta de papel continua na planta 384 × 320; o mundo 3D é PLAN× maior.
+    const k = 1 / PLAN,
+      at = ([x, z]) => [+(x * k).toFixed(2), +(z * k).toFixed(2)],
+      pts = (p) => p.map((v) => at(v).join(",")).join(" "),
+      paper = (list) =>
+        list.map(([a, b, c, d, ...rest]) =>
+          typeof a === "string"
+            ? [a, b * k, c * k, d * k, rest[0] * k]
+            : [a * k, b * k, c * k, d * k, ...rest],
+        ),
+      sea = LAGOON
+        ? [LAGOON.x * k, LAGOON.z * k, LAGOON.rx * k, LAGOON.rz * k]
+        : [27, 12, 13.5, 8.7],
       inks = [
         "#a2b78b",
         "#809881",
@@ -133,7 +153,21 @@ export function createTravelFolio(
     const shore = pts(SHORE),
       land = `<polygon points="${shore}"/>`;
     main.querySelector(".paper-map").innerHTML =
-      `<svg aria-label="Carta dos treze marcos, norte para cima" viewBox="-192 -159 384 320" role="img"><defs><clipPath id="ooo-land">${land}</clipPath><pattern id="ooo-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 H 0 V 24" fill="none" stroke="#537770" stroke-width=".38" opacity=".38"/></pattern></defs><rect x="-192" y="-159" width="384" height="320" fill="#a4c8bb"/><polygon points="${shore}" fill="#bbca8c" stroke="#eee4bf" stroke-width="4"/><g clip-path="url(#ooo-land)">${HABITATS.map(([, x, z, rx, rz], i) => `<ellipse cx="${x}" cy="${z}" rx="${rx}" ry="${rz}" fill="${inks[i]}"/>`).join("")}</g>${ISLANDS.map(([x, z, rx, rz]) => `<ellipse cx="${x}" cy="${z}" rx="${rx}" ry="${rz}" fill="#cbd196" stroke="#f1e6c3"/>`).join("")}<rect x="-192" y="-159" width="384" height="320" fill="url(#ooo-grid)"/><ellipse cx="27" cy="12" rx="13.5" ry="8.7" fill="#88b8aa"/>${ROUTES.map((r) => `<polyline points="${pts(r.points)}" fill="none" stroke="${r.mode === "walk" ? "#846f47" : "#5e7e87"}" stroke-width="1.6" stroke-dasharray="${r.mode === "walk" ? "3 1" : "2 3"}"/>`).join("")}${POIS.map((p) => `<g data-pin="${p.id}"><circle cx="${p.x}" cy="${p.z}" r="7.3"/><text x="${p.x}" y="${p.z + 2.4}">${p.code}</text></g>`).join("")}<text x="-179" y="-142" font-size="8" fill="#38574e">N ↑</text></svg>`;
+      `<svg aria-label="Carta dos treze marcos, norte para cima" viewBox="-192 -159 384 320" role="img"><defs><clipPath id="ooo-land">${land}</clipPath><pattern id="ooo-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 H 0 V 24" fill="none" stroke="#537770" stroke-width=".38" opacity=".38"/></pattern></defs><rect x="-192" y="-159" width="384" height="320" fill="#a4c8bb"/><polygon points="${shore}" fill="#bbca8c" stroke="#eee4bf" stroke-width="4"/><g clip-path="url(#ooo-land)">${paper(
+        HABITATS,
+      )
+        .map(
+          ([, x, z, rx, rz], i) =>
+            `<ellipse cx="${x}" cy="${z}" rx="${rx}" ry="${rz}" fill="${inks[i]}"/>`,
+        )
+        .join("")}</g>${paper(ISLANDS)
+        .map(
+          ([x, z, rx, rz]) =>
+            `<ellipse cx="${x}" cy="${z}" rx="${rx}" ry="${rz}" fill="#cbd196" stroke="#f1e6c3"/>`,
+        )
+        .join(
+          "",
+        )}<rect x="-192" y="-159" width="384" height="320" fill="url(#ooo-grid)"/><ellipse cx="${sea[0]}" cy="${sea[1]}" rx="${sea[2]}" ry="${sea[3]}" fill="#88b8aa"/>${ROUTES.map((r) => `<polyline points="${pts(r.points)}" fill="none" stroke="${r.mode === "walk" ? "#846f47" : "#5e7e87"}" stroke-width="1.6" stroke-dasharray="${r.mode === "walk" ? "3 1" : "2 3"}"/>`).join("")}${POIS.map((p) => `<g data-pin="${p.id}"><circle cx="${p.x * k}" cy="${p.z * k}" r="7.3"/><text x="${p.x * k}" y="${p.z * k + 2.4}">${p.code}</text></g>`).join("")}<text x="-179" y="-142" font-size="8" fill="#38574e">N ↑</text></svg>`;
     const index = main.querySelector(".paper-index");
     index.innerHTML = `<small class="folio-eyebrow">ÍNDICE DE MARCOS</small><div>${POIS.map((p) => `<button data-site="${p.id}"><small>${p.code}</small> ${p.name}</button>`).join("")}</div><p class="folio-reading" aria-live="polite"></p><button class="atlas-launch">${glyph.go} Explorar em 3D ${glyph.arrow}</button>`;
     function highlight() {

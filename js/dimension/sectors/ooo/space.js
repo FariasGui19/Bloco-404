@@ -1,102 +1,109 @@
-import { HALF, SPAWN, terrainHeight } from "./geography.js";
-import { makeModel } from "./landmarks.js";
-import { populate } from "./nature.js";
-export const model = makeModel();
-const landmarks = model.pieces.length;
-populate(model);
-for (const p of model.pieces.slice(landmarks)) {
-  p.detail = !p.tree && p.kind !== "clump" && Math.max(p.w, p.h, p.d) < 3.6;
+import { CONTINENT, terrainHeight as continentTerrainHeight } from '../../world/continentTerrain.js';
+
+const R = CONTINENT.REGIONS;
+
+// Estado ligado em runtime pela scene (createOooScene).
+let _bound = null;
+
+export function bindOooSpace({ continent, regionManager }) {
+  _bound = { continent, regionManager };
 }
-// Broad phase estático. As quinas de muros oblíquos não tapam as portas;
-// a cota máxima distingue o solo sob a nuvem do terraço por cima dela.
-const bins = new Map(),
-  cell = 12,
-  empty = [];
-const key = (x, z) => Math.floor(x / cell) + 64 * Math.floor(z / cell);
-function binca(b) {
-  b.cos = Math.cos(b.yaw);
-  b.sin = Math.sin(b.yaw);
-  const r = 0.5 * Math.hypot(b.w, b.d) + 1;
-  for (
-    let i = Math.floor((b.x - r) / cell);
-    i <= Math.floor((b.x + r) / cell);
-    i++
-  )
-    for (
-      let j = Math.floor((b.z - r) / cell);
-      j <= Math.floor((b.z + r) / cell);
-      j++
-    ) {
-      const id = i + 64 * j;
-      if (!bins.has(id)) bins.set(id, []);
-      bins.get(id).push(b);
-    }
+
+export function getOooSpaceBinding() {
+  return _bound;
 }
-for (const b of model.solids) binca(b);
-// REINO DOCE (r15): sólidos do GLB (muros + monumentos) registrados quando
-// o módulo reino-doce.js carrega o modelo — colisão dedicada sem tocar a
-// geografia procedural. groundAt não muda: o chão do reino É o terreno.
-const doceAtivos = [];
-export function registrarSolidos(lista) {
-  for (const b of lista) {
-    binca(b);
-    doceAtivos.push(b);
+
+function activeAdapter() {
+  const rm = _bound?.regionManager;
+  if (!rm) return null;
+  return rm.getActivePhysicsAdapter();
+}
+
+const HUB_PHYSICS_R = 280; // raio em que a casa na árvore (hub) governa chão/colisão
+
+export function terrainHeight(x, z) {
+  const rm = _bound?.regionManager;
+  const a = activeAdapter();
+  if (a?.terrainHeight) {
+    const h = a.terrainHeight(x, z);
+    if (h != null && Number.isFinite(h)) return h;
   }
-}
-// r16: descarregamento do reino — as caixas do GLB SAEM dos bins quando o
-// jogador volta para longe (custo zero de colisão na Casa na Árvore).
-export function limparSolidosDoce() {
-  for (const b of doceAtivos) {
-    const r = 0.5 * Math.hypot(b.w, b.d) + 1;
-    for (
-      let i = Math.floor((b.x - r) / cell);
-      i <= Math.floor((b.x + r) / cell);
-      i++
-    )
-      for (
-        let j = Math.floor((b.z - r) / cell);
-        j <= Math.floor((b.z + r) / cell);
-        j++
-      ) {
-        const arr = bins.get(i + 64 * j);
-        if (!arr) continue;
-        const k = arr.indexOf(b);
-        if (k >= 0) arr.splice(k, 1);
-      }
+  // hub (casa na árvore) tem prioridade no centro
+  const hub = rm?.hubAdapter;
+  if (hub && !rm?.activePortal && Math.hypot(x, z) < HUB_PHYSICS_R) {
+    const hh = hub.terrainHeight?.(x, z);
+    if (hh != null && Number.isFinite(hh)) return hh;
   }
-  doceAtivos.length = 0;
+  const c = _bound?.continent;
+  return c ? c.terrainHeight(x, z) : continentTerrainHeight(x, z);
 }
-function inside(b, x, z, r) {
-  const dx = x - b.x,
-    dz = z - b.z,
-    u = (dx * b.cos - dz * b.sin) / (b.w * 0.5 + r),
-    v = (dx * b.sin + dz * b.cos) / (b.d * 0.5 + r);
-  return b.type === "ellipse"
-    ? u * u + v * v <= 1
-    : Math.abs(u) <= 1 && Math.abs(v) <= 1;
-}
+
 export function groundAt(x, z, feet = Infinity) {
-  let h = terrainHeight(x, z);
-  for (const b of bins.get(key(x, z)) ?? empty)
-    if (b.top > h && b.top <= feet + 0.025 && inside(b, x, z, 0.06)) h = b.top;
-  return h;
+  const rm = _bound?.regionManager;
+  const a = rm?.getActivePhysicsAdapter();
+  if (a?.groundAt) {
+    const h = a.groundAt(x, z, feet);
+    if (h != null && Number.isFinite(h)) return h;
+  }
+  // hub (casa na árvore) tem prioridade no centro
+  const hub = rm?.hubAdapter;
+  if (hub && !rm?.activePortal && Math.hypot(x, z) < HUB_PHYSICS_R) {
+    const hh = hub.groundAt(x, z, feet);
+    if (hh != null && Number.isFinite(hh)) return hh;
+  }
+  const c = _bound?.continent;
+  return c ? c.groundAt(x, z, feet) : continentTerrainHeight(x, z);
 }
+
 export function blocked(x, y, z, r = 0.38, height = 1.8) {
-  for (const b of bins.get(key(x, z)) ?? empty)
-    if (y < b.top - 0.04 && y + height > b.bottom + 0.04 && inside(b, x, z, r))
-      return true;
-  return false;
+  const rm = _bound?.regionManager;
+  const a = rm?.getActivePhysicsAdapter();
+  if (a?.blocked) return !!a.blocked(x, y, z, r, height);
+  if (rm?.activePortal) return false;
+  // hub colisões no centro
+  const hub = rm?.hubAdapter;
+  if (hub && !rm?.activePortal && Math.hypot(x, z) < HUB_PHYSICS_R) {
+    if (hub.blocked(x, y, z, r, height)) return true;
+  }
+  const c = _bound?.continent;
+  return c ? !!c.blocked(x, y, z, r, height) : false;
 }
-export const OOO_SPACE = Object.freeze({
-  spawn: SPAWN,
-  mapHalf: HALF,
-  extent: HALF - 3,
-  minY: -22,
-  ceiling: 115,
-  sea: 0,
+
+function orbitBlend(y) {
+  const o = OOO_SPACE.orbit;
+  if (!o) return 0;
+  if (y <= o.exit) return 0;
+  if (y >= o.enter) return 1;
+  return (y - o.exit) / (o.enter - o.exit);
+}
+
+// Objeto vivo: getters para permitir troca dinâmica pelo RegionManager.
+export const OOO_SPACE = {
+  spawn: { x: 34, z: 2, y: 0, yaw: Math.PI * 0.5 },
+  get mapHalf() {
+    const a = activeAdapter();
+    return a?.mapHalf ?? CONTINENT.HALF;
+  },
+  get extent() {
+    const a = activeAdapter();
+    return a?.extent ?? (CONTINENT.HALF - 60);
+  },
+  get minY() {
+    const a = activeAdapter();
+    return a?.minY ?? -80;
+  },
+  get ceiling() {
+    const a = activeAdapter();
+    return a?.ceiling ?? 320;
+  },
+  get sea() {
+    const a = activeAdapter();
+    return a?.sea ?? 0;
+  },
   terrainHeight,
   groundAt,
   blocked,
-  // Ferramentas de travessia emprestadas por este destino; não alteram o perfil, o traje ou o save.
-  traversal: Object.freeze({ fly: true, dive: true, run: 1.52 }),
-});
+  orbit: { enter: 140, exit: 100, extent: CONTINENT.HALF + 200 },
+  orbitBlend,
+  traversal: { fly: true, dive: true, run: 1.52 },
+};

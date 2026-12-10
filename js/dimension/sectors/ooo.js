@@ -1,8 +1,11 @@
 import { OPERATOR_LIBRARY } from "../pose-library.js";
 import { OOO_SPACE } from "./ooo/space.js";
-import { DOCE } from "./ooo/geography.js";
 import { createOooScene } from "./ooo/scene.js";
 import { oooNavigation, oooStations } from "./ooo/navigation.js";
+import { CONTINENT } from "../world/continentTerrain.js";
+
+const R = CONTINENT.REGIONS;
+
 export const OOO = Object.freeze({
   id: "terra_de_ooo",
   name: "Terra de Ooo",
@@ -11,11 +14,10 @@ export const OOO = Object.freeze({
   space: OOO_SPACE,
   spawns: {
     clareira: OOO_SPACE.spawn,
-    // r16: entrada direta da cidadela — pátio atrás do portão, sobre o
-    // colisao_chao do GLB (o y nasce de groundAt no controlador)
+    // entrada do reino doce no continente (compatibilidade com spawn antigo)
     portaoDoce: Object.freeze({
-      x: DOCE.gate.x,
-      z: DOCE.gate.z + 14,
+      x: R.reino_doce.x,
+      z: R.reino_doce.z + 260,
       yaw: Math.PI,
     }),
   },

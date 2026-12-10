@@ -1,0 +1,50 @@
+// Lore e falas. Para traduzir ou ampliar, basta editar este arquivo.
+export const LORE = {
+  s1: { t: 'Posto 404-A', x: 'Último abastecimento antes do Setor. Riscado na placa: "Sem sinal. Sem combustível. Sem volta."' },
+  s2: { t: 'Bairro Cinza', x: 'Diário de morador: "Disseram que era só uma queda de rede. Na manhã seguinte a rede não voltou, e o céu secou."' },
+  s3: { t: 'Torre de Rádio', x: 'Sinal em loop: "Setor 404, responda. Setor 404, responda." Quem escuta responde com areia.' },
+  s4: { t: 'Observatório', x: 'Nota do astrônomo: "A cratera pulsa de noite, igual a um coração. Dentro dela, algo verde sonha."' },
+  s5: { t: 'Último Poço', x: 'Poço seco. Os nômades dizem que a água foi para baixo, onde o brilho mora.' },
+  s6: { t: 'Esqueleto do Verme', x: 'Vermes de manutenção cresciam alimentados pelo lodo. Este morreu sem achar o fim do túnel.' },
+  s7: { t: 'Caixa-preta', x: 'Gravação: "...perdemos a torre... o reservatório respira... alguém desligue o—" (fim da gravação).' },
+  s8: { t: 'Inscrição no Cânion', x: 'Gravado na rocha: "Se ouvir música vindo do chão, não é miragem."' },
+  u1: { t: 'Salão do Trono', x: 'A coroa da rainha era um módulo de controle da antiga civilização. Ela ainda sussurra: "sincronizar com o núcleo".' },
+  u2: { t: 'Bunker Pré-Colapso', x: 'PROJETO GELATINA: biogel autorreplicante para tratar resíduos e gerar energia. Status: ERRO 404, operador não encontrado.' },
+  u3: { t: 'Núcleo Energético', x: 'O núcleo bate no ritmo da pista. Se perder o compasso, o reino entra em sobrecarga e o lodo sobe até o sol.' },
+  u4: { t: 'Mercado de Esferas', x: 'Cada esfera guarda um sonho dissolvido. Valem mais quando alguém dança ao redor.' },
+  u5: { t: 'Floresta de Cogumelos', x: 'Crescem onde a primeira rainha chorou de alegria. Dizem que cantam às 3 da manhã.' },
+  u6: { t: 'Arena', x: 'Aqui se resolve tudo: dança, força ou piada. Quem cai no fosso sai mais brilhante.' },
+  u7: { t: 'Hangar', x: 'Os tanques são do Batalhão de Contenção, presos pelo colapso. As gelecas aprenderam a ligá-los com cantoria.' },
+  u8: { t: 'Gruta da Cascata', x: 'O ovo dourado é a primeira geleca, ainda sem nome. Cuide dele e o reino nunca apagará.' },
+  u9: { t: 'Sala 404', x: 'Aqui descansam os arquivos que ninguém encontrou. Se ouvir bips, responda com um passo de dança.' },
+  placa_404: { t: 'Placa', x: 'ERRO 404: região não encontrada. Tente novamente… descendo.' },
+};
+export const TALK = {
+  geleca_cidada: ['Glub! Já viu a pista hoje?', 'Os tanques me dão arrepio, mas eu amo festa!', 'Cuidado com o verme lá em cima, glub.', 'Troco um abraço por uma esfera brilhante!', 'Dizem que o núcleo ouve a gente dançar.', 'Hoje o lodo está cheiroso de novo.', 'Sabia que a rainha dorme de coroa?', 'Se ouvir bips no fundo da caverna, não vá sozinho.'],
+  geleca_anciao: ['Julgo disputas na arena: dança, força ou piada.', 'O lodo canta quando a rainha sorri.', 'Os tanques são relíquias e nossa garantia.', 'Antes de nós, aqui só havia máquinas e silêncio.', 'A coroa e o núcleo são um só coração.', 'Lá em cima a luz queima. Aqui ela brota.'],
+  geleca_crianca: ['Pega! Pega! Glub!', 'Eu vi um peixe voando!', 'O DJ deixa eu apertar o botão?', 'Vem pular na bolha grande!', 'Não conta pra ninguém: tem um ovo dourado atrás da cascata.'],
+  geleca_guarda: ['Circulando. Nada a declarar, glub.', 'Se ouvir o sino, corra para as casas.', 'Os tanques saem do hangar ao meu sinal.', 'Fique longe da lagoa escura à noite.', 'Quem não é daqui? Pode passar, está de bom humor.'],
+  geleca_mercadora: ['Esfera fresquinha, acabou de brotar!', 'Compro sonhos, vendo brilho.', 'Cuidado com o preço: depende da música.', 'Traga esferas e leve histórias.', 'Hoje tem promoção para quem dança.'],
+  geleca_pescadora: ['Shhh… os peixes estão ouvindo.', 'Fisguei um sorriso ontem.', 'A lagoa escura tem algo grande. Não jogue a isca lá.', 'Peixe de geleia pula quando o grave bate.', 'Paciência é só lodo parado.'],
+  geleca_patinadora: ['Vrum! Segura o gelo… quer dizer, o lodo!', 'Cem voltas e ainda não enjoei!', 'Na sobrecarga a pista fica mais rápida!', 'Sai da frente, glub!'],
+  dj_geleca: ['Pista quente! Quer pedir uma música?', 'Esse grave vem direto do núcleo.', 'Às 4h04 toco uma faixa que não existe.', 'Ouviu o 404 na minha mixagem?'],
+  rainha_geleca: ['Seja bem-vindo ao Reino Geleca. A festa só para em caso de perigo.', 'O núcleo e eu respiramos juntos.', 'Quem traz esferas ao trono recebe minha bênção.', 'Lá fora, o deserto lembra de nós. Aqui, nós lembramos dele.'],
+  nomade: ['Água é moeda; sucata é esperança.', 'O verme sente seus passos. Caminhe em zigue-zague.', 'Já viu o monólito no canto sul? Ele zumbe quando passa a noite.', 'Cada brilho no chão do deserto é uma porta.'],
+  glitch_404: ['4.0.4… 4.0.4… arquivo não encontrado.', '▒▒ me encontre ▒▒ e eu te encontro.', 'Responda com um passo de dança.'],
+};
+export const MONOLITO = ['O monólito vibra de leve sob seus dedos.', 'Letras surgem no vidro negro: 4 0 4. Elas somem.', 'O chão estala. Algo foi enterrado aqui só para você.'];
+// Relíquias coletáveis: contam a história por objetos (1-6 superfície, 7-12 subterrâneo)
+export const RELIQ = {
+  1: { t: 'Crachá do Posto', x: 'Crachá de Mário, frentista do Posto 404-A: "Funcionário do mês, três anos seguidos."' },
+  2: { t: 'Fita cassete', x: 'Fita rotulada "Para quando a rede voltar". Só chiado… e uma risada de criança.' },
+  3: { t: 'Ursinho chamuscado', x: 'Um ursinho de pelúcia abraçado a um cartão: "Vamos voltar logo."' },
+  4: { t: 'Aliança gravada', x: 'Aliança "M + L, Setor 404". A outra metade nunca foi achada.' },
+  5: { t: 'Mapa rasgado', x: 'Mapa da evacuação: todas as setas apontam para fora. Uma, riscada a caneta, aponta para baixo.' },
+  6: { t: 'Chave sem porta', x: 'Chave do reservatório 7. Quem a carregava nunca voltou da última ronda.' },
+  7: { t: 'Fragmento de chip', x: 'Pedaço do módulo de comando. Pulsa quando a rainha sorri.' },
+  8: { t: 'Disquete GELATINA_v3', x: '"Teste 404 concluído. Resultado: o gel pediu desculpas."' },
+  9: { t: 'Frasco de gel #001', x: 'Etiqueta: "NÃO DAR NOME". Alguém escreveu "Glub" por cima.' },
+  10: { t: 'Medalha do Batalhão', x: '"Se não puder conter, proteja." Foi assim que os tanques aprenderam a cantar.' },
+  11: { t: 'Desenho de criança', x: 'Uma geleca coroada sorrindo, com tanques de balões ao fundo.' },
+  12: { t: 'A primeira esfera', x: 'Ainda quente. Todo o reino cabe dentro dela.' },
+};

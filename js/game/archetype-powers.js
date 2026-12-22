@@ -72,7 +72,7 @@ function canStart(id, showMessage) {
   const visualDuration = player.equippedSuit === 'dominio' && id === 'golpe_ruptura' ? 0.8
     : player.equippedSuit === 'mare' && id === 'passo_corrente' ? 0.55
     : id === 'forma_veloz' ? 0.45 : profile.duration;
-  player.ability.effect = { id, color: profile.color, timeLeft: visualDuration, duration: visualDuration };
+  player.ability.effect = { id, archetype: state.progress.archetype, color: profile.color, timeLeft: visualDuration, duration: visualDuration };
   return true;
 }
 
@@ -136,7 +136,8 @@ export function tryArchetypePower(id, showMessage) {
   }
   if (SCAN_LABELS[id]) {
     const radius = 5 * perfilSincronizacao(state.progress, state.world.currentMapId).alcance;
-    const target = nearestGate(radius, o => !!o.gate?.scanFlag) ?? nearestGate(radius);
+    const compatible = o => !o.gate.diagnosisArchetype || o.gate.diagnosisArchetype === state.progress.archetype;
+    const target = nearestGate(radius, o => compatible(o) && !!o.gate.scanFlag) ?? nearestGate(radius, compatible);
     if (target?.gate?.scanFlag && target.gate.diagnosisArchetype === state.progress.archetype) {
       state.progress.flags ??= {};
       state.progress.flags[target.gate.scanFlag] = true;

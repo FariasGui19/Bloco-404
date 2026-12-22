@@ -1,3 +1,4 @@
+import { clearOperatorAction } from "../data/operator-context.js";
 // =====================================================================
 // MORFADOR DE RESSONÂNCIA — o "modo criativo" do criador
 //
@@ -101,6 +102,7 @@ export function desligar(progress, player) {
     // Só restaura o arquétipo se ele ainda for válido; se o criador trocou
     // de propósito e desligou, a troca vale (é o comportamento esperado).
     if (ARCHETYPES[antes.archetype]) {
+      if (progress.archetype !== antes.archetype) clearOperatorAction(player);
       progress.archetype = antes.archetype;
       progress.abilities = antes.abilities;
       player.equippedSuit = antes.equippedSuit;
@@ -137,6 +139,7 @@ export function trocarArquetipo(progress, player, archetypeId) {
   const arquétipo = ARCHETYPES[archetypeId];
   if (!arquétipo) return false;
 
+  if (progress.archetype !== archetypeId) clearOperatorAction(player);
   progress.archetype = archetypeId;
   progress.abilities = getArchetypeAbilities(archetypeId);
   // Ferramenta e Ultimate dependem de degrau. No modo criador o nível vai
@@ -151,7 +154,7 @@ export function trocarArquetipo(progress, player, archetypeId) {
   progress.archetypeProgress[chave].level = 99;
   applyUnlocks(progress, ARCHETYPE_KITS[archetypeId]);
   player.equippedSuit = null;
-  player.nucleoForm = archetypeId === 'nucleo_dez_forma' ? (player.nucleoForm ?? null) : player.nucleoForm;
+  // A forma pode ficar em repouso no 10X; outros kits não a executam.
   return true;
 }
 

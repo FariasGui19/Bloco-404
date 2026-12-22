@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#243d31" />
+    <title>Terra de Ooo · Atlas de Campo | BLOCO 404</title>
+    <link rel="stylesheet" data-ooo-folio href="../css/ooo-folio.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: #f6f3e8;
+      }
+      body.dimension-active #expedition,
+      #dimension-entry {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="expedition"></div>
+    <noscript>Ative JavaScript para abrir a expedição tridimensional.</noscript>
+    <script type="module">
+      import { createTravelFolio } from "../js/dimension/travel-folio.js";
+      import { initDimensionModule } from "../js/dimension/ui.js";
+      import { newExpedition } from "../js/dimension/expedition.js";
+      // O mesmo porto pré-slot do título. Não há ticket de missão fabricado
+      // nem segundo laço de animação da página de demonstração.
+      const { startExpedition } = initDimensionModule({
+        state: newExpedition(),
+        canEnter: () => false,
+        canVisit: () => true,
+      });
+      createTravelFolio(document.querySelector("#expedition"), {
+        demo: true,
+        travel: (poi, opener) => startExpedition(opener, poi),
+        limiar: () => location.assign("setor-limiar-3d.html"),
+      });
+    </script>
+  </body>
+</html>

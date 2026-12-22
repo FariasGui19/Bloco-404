@@ -75,7 +75,8 @@ export function startTransformEffect(player, archetype, activating) {
 export function getTransformFrame(progress, player) {
   const effect = player?.ability?.effect;
   if (!effect || effect.id !== TRANSFORM_EFFECT_ID) return null;
-  const arquetipo = effect.archetype ?? progress?.archetype;
+  if (effect.archetype && effect.archetype !== progress?.archetype) return null;
+  const arquetipo = progress?.archetype;
   const perfil = getTransformSheet(arquetipo);
   if (!perfil) return null;
   if (!(effect.timeLeft > 0) || !(effect.duration > 0)) return null;

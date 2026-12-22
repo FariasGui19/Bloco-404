@@ -1,5 +1,9 @@
 # Evolução dimensional — etapa 1 / Setor Limiar
 
+> **Runtime jogável atual:** veja [Entidades em sprite e órbita](limiar-entidades-orbita.md).
+> A descrição original dos modelos abaixo é histórica; as esculturas continuam na galeria.
+
+
 ## Como experimentar
 
 Sirva o repositório por HTTP (sem build, sem CDN, sem instalar dependências de runtime):

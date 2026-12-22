@@ -132,6 +132,7 @@ const renderImmersive = initImmersiveView(immersive);
 // Opt-in 3D layer; Three.js is imported only after a deliberate rupture.
 const dimensional = initDimensionModule({
   state, canvas, clearInput: resetInput, save: () => saveGame(),
+  canVisit: () => !gameStarted && !state.save.loaded,
   canEnter: () => gameStarted && !!state.progress.archetype && !state.world.isLoading
     && !document.body.classList.contains('in-menu') && !immersive.active
     && state.world.currentMap?.meta?.camera !== 'retro-fps'
@@ -1558,6 +1559,7 @@ async function frame(now) {
 
   dimensional.tickRupture();
   dimensional.setAvailable(dimensional.manager.active || dimensional.manager.canEnter());
+  if (dimensional.choosing) { endInputFrame(); return; } // Carta aberta: preservar o ponto 2D.
   if (dimensional.manager.active) {
     dimensional.manager.tick(dt);
     endInputFrame();
@@ -1632,6 +1634,7 @@ async function startGameFromSave({ mapId, spawnId }) {
   if (gameStarted) return;
 
   gameStarted = true;
+  document.getElementById('titleScreen')?.remove();
 
   // Carrega o mapa do save/perfil selecionado.
   await loadMap(
@@ -1653,19 +1656,21 @@ async function startGameFromSave({ mapId, spawnId }) {
 // MENU INICIAL
 // =====================================================================
 
-initTitleScreen(() => {
-  openSaveMenu(startGameFromSave);
+initTitleScreen(returnToTitle => {
+  openSaveMenu(startGameFromSave, returnToTitle);
 });
 
 // =====================================================================
 // AUTOSAVE
 // =====================================================================
 
+// Nem a visita pré-slot nem o operador de ensaio do Morfador são campanha.
+const autoSaveCampaign = () => gameStarted && !dimensional.manager.runtime?.masterMorpher?.active;
 window.addEventListener('beforeunload', () => {
-  saveOnPageExit();
+  if (autoSaveCampaign()) saveOnPageExit();
 });
 
 // Salva a cada 30 segundos.
 setInterval(() => {
-  saveGame();
+  if (autoSaveCampaign()) saveGame();
 }, 30000); 

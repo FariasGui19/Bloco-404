@@ -1,3 +1,4 @@
+import { activeForm, wornSuit } from '../data/operator-context.js';
 // Combate básico: dano por arquétipo, crítico, XP e alvos de treino.
 // Alvos de treino e infectados da Maré compartilham a detecção de golpes;
 // a IA e a ausência de recompensa de treino dos infectados são separadas.
@@ -263,7 +264,7 @@ function breakWeightGates(player, dx, dy) {
 // empurrão, onda de choque e tremor de câmera. Sem alvo, o golpe ainda sai —
 // quebrar o chão já é o ponto da forma.
 export function executeBrutaSmash({ player, progress, targets, rng = Math.random }) {
-  if (!player) return null;
+  if (activeForm(progress?.archetype, player)?.id !== 'forma_bruta') return null;
   const perfil = BRUTA_SMASH;
   const direction = getFacingWorldDirection(player.facing);
   const fx = [direction.x, direction.y];
@@ -311,7 +312,8 @@ export function tryBasicAttack({ player, progress, map, targets, point, rng = Ma
   // A preparação da Pancada de Peso (Q da Quebra Sistemas) bloqueia o ataque
   // comum e só libera quando a marreta termina de subir: é a janela de peso
   // que dá leitura ao golpe, e o `cast` segura o corpo sem travar o resto.
-  if (player.ability?.cast?.id === 'pancada_quebra') return false;
+  const form = activeForm(progress.archetype, player);
+  if (form?.id === 'forma_bruta' && player.ability?.cast?.id === 'pancada_quebra') return false;
   if (player.ability?.dash || player.ability?.scanning > 0 || player.ability?.effect?.timeLeft > 0 || (player.combat?.cooldown ?? 0) > 0) return false;
 
   // Um clique na parte alta do holograma deve mirar na base do alvo.
@@ -361,8 +363,8 @@ export function tryBasicAttack({ player, progress, map, targets, point, rng = Ma
     strained,
     style: progress.archetype,
     form: stats.formId ?? null,
-    transformed: player.nucleoForm === 'forma_veloz',
-    equipped: !!player.equippedSuit,
+    transformed: form?.id === 'forma_veloz',
+    equipped: !!wornSuit(progress.archetype, player),
   };
   if (strained) {
     player.ability ??= {};
@@ -370,7 +372,7 @@ export function tryBasicAttack({ player, progress, map, targets, point, rng = Ma
     player.ability.messageTimer = 1.8;
   }
   // Cada golpe carregado da Quebra Sistemas começa a comer a barra de forma.
-  const formaGasta = chargeFormHit(player);
+  const formaGasta = form ? chargeFormHit(player) : 0;
   if (formaGasta > 0 && (player.nucleoRuntime?.remaining ?? 0) > 0) {
     player.ability ??= {};
     player.ability.lastMessage = `IMPACTO • FORMA −${formaGasta.toFixed(0)}s`;

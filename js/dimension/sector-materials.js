@@ -105,7 +105,7 @@ export function createSectorMaterials() {
     new T.MeshLambertMaterial({ color, map, flatShading: true });
   // Lote 12: detalhe multiplicado por cima de um material que já tem mapa. A
   // pintura macro continua sendo a cor; a textura só devolve grão de perto.
-  function grain(material, detail, scale, amount) {
+  function grain(material, detail, scale, amount, macroSize = 0) {
     if (!detail || !material?.map) return material;
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uGrain = { value: detail };
@@ -114,16 +114,29 @@ export function createSectorMaterials() {
       shader.fragmentShader =
         "uniform sampler2D uGrain;uniform float uGrainScale,uGrainAmount;\n" +
         shader.fragmentShader;
+      const macro = macroSize
+        ? `
+        vec2 g=vMapUv*${macroSize.toFixed(1)}-.5, base=(floor(g)+.5)/${macroSize.toFixed(1)}, f=smoothstep(vec2(0.),vec2(1.),fract(g));
+        vec2 stepUV=vec2(1./${macroSize.toFixed(1)},0.);
+        diffuseColor*=mix(mix(texture2D(map,base), texture2D(map,base+stepUV.xy),f.x),
+                          mix(texture2D(map,base+stepUV.yx),texture2D(map,base+stepUV.xx),f.x),f.y);`
+        : "#include <map_fragment>";
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <map_fragment>",
-        `#include <map_fragment>
+        `${macro}
         vec3 limiarGrain = texture2D(uGrain, vMapUv * uGrainScale).rgb;
         // Modulação em torno de 1: zero é igual ao material sem detalhe, e a
         // média da textura não escurece nem clareia a pintura macro.
-        diffuseColor.rgb *= 1.0 + (limiarGrain.rgb - 0.5) * 2.0 * uGrainAmount;`,
+        ${
+          macroSize
+            ? `vec2 footprint=fwidth(vMapUv*uGrainScale)*vec2(textureSize(uGrain,0));
+        float visible=1.-smoothstep(.65,3.5,max(footprint.x,footprint.y));
+        diffuseColor.rgb *= 1. + (limiarGrain - .23)*2.*uGrainAmount*visible;`
+            : `diffuseColor.rgb *= 1.0 + (limiarGrain - 0.5)*2.0*uGrainAmount;`
+        }`,
       );
     };
-    material.customProgramCacheKey = () => "limiar-grain-v1";
+    material.customProgramCacheKey = () => `limiar-grain-v2/${macroSize}`;
     material.needsUpdate = true;
     return material;
   }
@@ -175,7 +188,12 @@ export function createSectorMaterials() {
     transitionMask: transitionMaskPainting,
     haloTexture: haloPainting,
     mistTexture: mistPainting,
-    masonry: grain(lambert(0xcbd2da, wallPainting), stoneDetailPainting, 6, 0.42),
+    masonry: grain(
+      lambert(0xcbd2da, wallPainting),
+      stoneDetailPainting,
+      6,
+      0.42,
+    ),
     floor: lambert(0xb7c5ce, floorPainting),
     moss: mossPainting ? lambert(0xa9c6b5, mossPainting) : lambert(0x6f9c83),
     wood: lambert(0xc8b9a4, wood),

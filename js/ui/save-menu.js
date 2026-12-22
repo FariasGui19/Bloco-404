@@ -20,6 +20,7 @@ let root;
 let slotsContainer;
 let titleEl;
 let onSelectCallback = null;
+let onCancel = null;
 
 export function initSaveMenu() {
   root = document.getElementById('saveMenu');
@@ -33,12 +34,12 @@ export function initSaveMenu() {
 
   document
     .getElementById('saveMenuBackBtn')
-    ?.addEventListener('click', closeSaveMenu);
+    ?.addEventListener('click', () => { closeSaveMenu(); onCancel?.(); });
 
   return true;
 }
 
-export function openSaveMenu(onSelect) {
+export function openSaveMenu(onSelect, cancel) {
   if (!root) initSaveMenu();
 
   if (!root || !slotsContainer) {
@@ -47,13 +48,19 @@ export function openSaveMenu(onSelect) {
   }
 
   onSelectCallback = onSelect;
+  onCancel = cancel;
 
   renderSlots();
+  root.inert = false;
   root.classList.add('visible');
+  root.setAttribute('aria-hidden', 'false');
+  titleEl?.focus?.({ preventScroll: true });
 }
 
 export function closeSaveMenu() {
+  if (root) root.inert = true;
   root?.classList.remove('visible');
+  root?.setAttribute('aria-hidden', 'true');
 }
 
 function renderSlots() {

@@ -151,7 +151,7 @@ export function bakeEnvironment(heightAt, profile = LIMIAR_ENVIRONMENT) {
       );
       const broad = noise2(wx * 0.058, wz * 0.058, seed),
         patch = noise2(wx * 0.31 + 11, wz * 0.31, seed + 17),
-        grain = noise2(wx * 1.7, wz * 1.7, seed + 29);
+        grain = noise2(wx * 0.69 + wz * 0.23, wz * 0.74 - wx * 0.19, seed + 29);
       const rock = smooth(0.38, 1.15, slope + (patch - 0.5) * 0.35),
         earth = smooth(0.55, 0.85, patch) * 0.42;
       color.set(palette.moss);
@@ -166,10 +166,8 @@ export function bakeEnvironment(heightAt, profile = LIMIAR_ENVIRONMENT) {
         1 - smooth(seaLevel - 0.15, seaLevel + 0.85 + (patch - 0.5) * 0.35, h);
       mix(color, palette.wet, wet);
       mix(color, palette.bed, 1 - smooth(seaLevel - 7, seaLevel - 1, h));
-      // Sparse, clustered grass blades and stone seams, not independent pixel noise.
-      const rootSeed = hash2(x, z, seed + 61),
-        shoot = hash2(x, z + 1, seed + 61);
-      const blade = shoot > 0.983 && patch > 0.4 ? 1 : 0;
+      // Marcas isoladas de um texel viravam ladrilhos de 25 cm na grama.
+      // O detalhe miúdo pertence à textura de perto; o albedo só pinta manchas.
       const vein =
         1 -
         smooth(
@@ -177,18 +175,13 @@ export function bakeEnvironment(heightAt, profile = LIMIAR_ENVIRONMENT) {
           0.18,
           Math.abs(noise2(wx * 0.7, wz * 0.18, seed + 7) - 0.5),
         );
-      const root = rootSeed > 0.983 && patch > 0.4 ? 1 : 0;
       const shade =
-        0.9 +
-        grain * 0.18 +
-        (broad - 0.5) * 0.15 +
-        (blade * 0.09 - root * 0.08) * (1 - rock) * (1 - coast) -
-        vein * 0.22 * rock;
+        0.94 + grain * 0.1 + (broad - 0.5) * 0.15 - vein * 0.22 * rock;
       const offset = (z * size + x) * 4;
       for (let k = 0; k < 3; k++)
         albedo[offset + k] = Math.max(
           0,
-          Math.min(255, Math.round((color[k] * shade) / 2) * 2),
+          Math.min(255, Math.round(color[k] * shade)),
         );
       albedo[offset + 3] = 255;
       stats[

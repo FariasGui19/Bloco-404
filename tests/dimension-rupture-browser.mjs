@@ -26,7 +26,7 @@ if (!process.env.BROWSER_EXECUTABLE) {
   });
   try {
     const page = await browser.newPage({
-        viewport: { width: 1440, height: 900 },
+        viewport: { width: 960, height: 640 },
       }),
       errors = [];
     const snap = async (path) => {
@@ -118,9 +118,9 @@ if (!process.env.BROWSER_EXECUTABLE) {
       const { sites } = await import('/js/dimension/mare-mission-model.js');
       const m = window.__dimension404.runtime.mission;
       // Staged objective positions: this smoke is not a manual traversal claim.
-      for (const id of ['fita','sal','eco','terminal','ancora']) {
-        const s = sites.find(s => s.id === id);
-        m.x=s.x; m.y=s.y; m.vx=m.vy=0;
+      window.__dimension404.tick(.05);
+      for (const s of sites) {
+        [m.x,m.y]=s.approach; m.vx=m.vy=0;
         window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE'}));
         window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE'}));
       }
@@ -139,10 +139,12 @@ if (!process.env.BROWSER_EXECUTABLE) {
     );
     await snap(".qa/rupture-entering.png");
     await page.waitForFunction(
-      () => window.__dimension404.mode === "3d",
+      () => window.__dimension404.mode === "3d" || !!window.__dimension404.error || window.rupturePhases.includes("unavailable"),
       null,
       { timeout: 60000 },
     );
+    assert.equal(await page.evaluate(()=>window.__dimension404.error),"");
+    assert.equal(await page.evaluate(()=>window.__dimension404.runtime?.sectorId),"setor_limiar");
     await page.waitForFunction(
       () => window.rupturePhases.includes("arrived"),
       null,
@@ -182,9 +184,15 @@ if (!process.env.BROWSER_EXECUTABLE) {
       "arrived",
       "returned",
     ]);
+    const stored = await page.evaluate(() => {
+      const { progress, world } = JSON.parse(localStorage.getItem('BLOCO404_SAVE_SLOT_1'));
+      return [world.lastMapId, progress.inventory, progress.mareCromatica.desfecho,
+        progress.mareMission.data, progress.mareMission.completed, progress.dimensionalRupture.status];
+    });
+    assert.deepEqual(stored, ['mare_cromatica_fenda',['qa_echo'],'parcial',['fita','sal','eco'],true,'arrived']);
     assert.deepEqual(errors, []);
     console.log(
-      "Rupture browser: real final terminal → Nulo dialogue → entering sequence → Limiar → Esc/2D, unchanged references/vitals/outcome and no page errors OK.",
+      "Rupture browser: portal da Fenda → circuito da Baía → Limiar → Esc/2D. Uma transição, save/estado preservados e nenhum erro de página.",
     );
   } finally {
     await browser.close();

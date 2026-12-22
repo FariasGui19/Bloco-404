@@ -24,17 +24,23 @@ export function initTitleScreen(onStart) {
     btn.blur();
     document.body.classList.remove('in-menu'); // HUD começa a aparecer
     screen.classList.add('hide');              // o CSS faz o fade-out
-    onStart();                                 // main.js liga loop e inputs
-
-    // Depois do fade, tira o menu do DOM (libera as animações dele)
-    screen.addEventListener('transitionend', e => {
-      if (e.target === screen && e.propertyName === 'opacity') screen.remove();
+    screen.inert = true;
+    onStart(() => {
+      started = false;
+      screen.inert = false;
+      screen.classList.remove('hide');
+      document.body.classList.add('in-menu');
+      window.addEventListener('keydown', onKey);
+      btn.focus({ preventScroll: true });
     });
   }
 
   // ENTER funciona mesmo se o botão não estiver com foco
   function onKey(e) {
-    if (e.key === 'Enter') { e.preventDefault(); start(); }
+    if (e.key !== 'Enter' || e.repeat || document.body.classList.contains('dimension-active')) return;
+    // Botões focados usam o clique nativo do Enter (inclusive a expedição).
+    if (e.target?.closest?.('button')) return;
+    e.preventDefault(); start();
   }
 
   btn.addEventListener('click', start);

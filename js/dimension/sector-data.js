@@ -1,3 +1,4 @@
+import { ORBIT, orbitBlend, STAR_FIELDS } from "./orbit-zone.js";
 import { createSectorLayout, createCollisionIndex } from "./sector-layout.js";
 // Setor Limiar: coordenadas em metros; Y é vertical (convenção Three.js).
 // Sem DOM/WebGL: a física e o terreno usam os mesmos dados determinísticos.
@@ -6,13 +7,14 @@ export const SECTOR = Object.freeze({
   chunk: 32,
   step: 2,
   sea: 0,
-  ceiling: 90,
+  ceiling: ORBIT.ceiling,
   spawn: { x: 0, z: 24 },
   anchor: { x: 22, z: -28 },
   lighthouse: { x: 40, z: -21 },
   boat: { x: -16, z: 65 },
 });
-export const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+export { clamp, profileFor, ARCHETYPE_3D } from "./operator-profiles.js";
+import { clamp } from "./operator-profiles.js";
 const gaussian = (x, z, cx, cz, r) =>
   Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / r ** 2);
 export function rawHeight(x, z) {
@@ -130,37 +132,18 @@ export const COLLISION_INDEX = createCollisionIndex([...SOLIDS, ...PLATFORMS]);
 export function blocked(x, y, z, r = 0.38, height = 1.8) {
   return COLLISION_INDEX.blocked(x, y, z, r, height);
 }
-export const ARCHETYPE_3D = {
-  nucleo_dez_forma: {
-    name: "NÚCLEO X10",
-    color: 0x536b6d,
-    accent: 0x64ffa3,
-    fly: true,
-  },
-  mare_astral: {
-    name: "MARÉ ASTRAL",
-    color: 0x20343d,
-    accent: 0xa4f7ed,
-    dive: true,
-  },
-  motor_bio_forja: {
-    name: "MOTOR BIO-FORJA",
-    color: 0x202a36,
-    accent: 0x43e5ff,
-    heavy: true,
-  },
-  lamina_dominio_anciao: {
-    name: "LÂMINA DO DOMÍNIO",
-    color: 0x292d39,
-    accent: 0xffd564,
-  },
-};
-export function profileFor(progress) {
-  return (
-    ARCHETYPE_3D[progress?.archetype] ?? {
-      name: "OPERADOR EM CONTENÇÃO",
-      color: 0x8398b0,
-      accent: 0x80e6e0,
-    }
-  );
-}
+// O controlador consome este contrato em metros, não a geometria do Limiar.
+export const LIMIAR_SPACE = Object.freeze({
+  spawn: SECTOR.spawn,
+  sea: SECTOR.sea,
+  mapHalf: SECTOR.size / 2,
+  extent: 124,
+  minY: -13,
+  ceiling: SECTOR.ceiling,
+  orbit: ORBIT,
+  fields: STAR_FIELDS,
+  orbitBlend,
+  groundAt,
+  terrainHeight,
+  blocked,
+});

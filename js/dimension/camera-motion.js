@@ -1,34 +1,97 @@
-// Collision resolution remains in runtime, after this bounded framing proposal.
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// Enquadramento em metros; o braço orbital aplica estas propostas ANTES da colisão.
+import { clamp } from "./sector-data.js";
 export function createCameraMotion() {
-  const value = { lookX: 0, lookY: 1.35, lookZ: 0, distance: 0, fov: 58 };
+  const value = {
+    mode: "land",
+    lookX: 0,
+    lookY: 1.15,
+    lookZ: 0,
+    distance: 0,
+    fov: 58,
+    pitchBias: 0,
+  };
   return {
     value,
-    update(c, dt, { reducedMotion = false, stature = 1 } = {}) {
-      dt = clamp(dt, 0, 0.05);
-      const a = 1 - Math.exp(-dt * 4);
-      const fast = c.flying || c.boating,
-        amount = reducedMotion ? 0 : fast ? 0.12 : 0.06;
-      value.lookX += (clamp((c.vx || 0) * amount, -2, 2) - value.lookX) * a;
-      value.lookZ += (clamp((c.vz || 0) * amount, -2, 2) - value.lookZ) * a;
+    update(
+      c,
+      dt,
+      {
+        reducedMotion = false,
+        stature = 1,
+        combat = false,
+        aimZoom = combat,
+      } = {},
+    ) {
+      const water = c.mode === "NADO" || c.mode === "SUBMERSO",
+        space = c.mode === "ÓRBITA";
+      const mode = space
+        ? "space"
+        : c.flying
+          ? "air"
+          : water
+            ? "water"
+            : c.boating
+              ? "boat"
+              : combat
+                ? "combat"
+                : "land";
+      const v = c.speed || 0,
+        a = 1 - Math.exp(-clamp(dt, 0, 0.1) * (combat ? 8 : 5));
+      const lead = reducedMotion
+        ? 0
+        : space
+          ? 0.115
+          : c.flying
+            ? 0.1
+            : water
+              ? 0.083
+              : combat
+                ? 0.025
+                : 0.045;
+      const baseHeight = water ? 0.54 : aimZoom ? 1.03 : space ? 1.16 : 1.15;
+      const framing = space
+        ? 2.3
+        : c.flying
+          ? 0.5
+          : water
+            ? -1.25
+            : aimZoom
+              ? -1.35
+              : c.boating
+                ? 1
+                : 0;
+      const pull = reducedMotion
+        ? 0
+        : space
+          ? Math.min(1, v * 0.025)
+          : c.flying
+            ? Math.min(1.1, v * 0.05)
+            : water
+              ? Math.min(0.55, v * 0.05)
+              : 0;
+      const fov = reducedMotion
+        ? 58
+        : 58 +
+          Math.min(
+            space ? 6 : c.flying ? 5 : water ? 3 : 2,
+            v * (c.flying ? 0.18 : 0.12),
+          );
+      value.mode = mode;
+      value.lookX +=
+        (clamp((c.travelX ?? c.vx ?? 0) * lead, -2, 2) - value.lookX) * a;
+      value.lookZ +=
+        (clamp((c.travelZ ?? c.vz ?? 0) * lead, -2, 2) - value.lookZ) * a;
       value.lookY +=
-        (1.35 +
-          (stature - 1) * 0.7 +
-          (reducedMotion ? 0 : clamp((c.vy || 0) * 0.04, -0.35, 0.5)) -
+        (baseHeight +
+          (stature - 1) * 0.65 +
+          (reducedMotion ? 0 : clamp((c.vy || 0) * 0.045, -0.48, 0.5)) -
           value.lookY) *
         a;
       value.distance +=
-        ((!reducedMotion && c.flying
-          ? Math.min(1.6, (c.speed || 0) * 0.055)
-          : (stature - 1) * 2) -
-          value.distance) *
-        a;
-      value.fov +=
-        ((!reducedMotion && c.flying
-          ? 58 + Math.min(5, (c.speed || 0) * 0.2)
-          : 58) -
-          value.fov) *
-        a;
+        (framing + pull + (stature - 1) * 1.25 - value.distance) * a;
+      value.pitchBias +=
+        ((water ? -0.16 : space ? -0.09 : 0) - value.pitchBias) * a;
+      value.fov += (fov - value.fov) * a;
       return value;
     },
   };

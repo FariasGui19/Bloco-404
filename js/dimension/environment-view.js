@@ -1,13 +1,18 @@
 import * as T from "../vendor/three.module.js";
+import { orbitBlend } from "./orbit-zone.js";
 import { bakeEnvironment, LIMIAR_ENVIRONMENT } from "./environment-data.js";
 
 const skyVertex = `varying vec3 vDirection;
 void main(){vDirection=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`;
-const skyFragment = `uniform vec3 uZenith,uUpper,uHorizon,uAfterglow;varying vec3 vDirection;
+const skyFragment = `uniform float uOrbit;uniform vec3 uZenith,uUpper,uHorizon,uAfterglow;varying vec3 vDirection;
 void main(){vec3 dir=normalize(vDirection);float h=max(0.0,dir.y);
  vec3 color=mix(uHorizon,uUpper,smoothstep(0.0,0.42,h));color=mix(color,uZenith,smoothstep(0.28,0.95,h));
  float glow=pow(max(0.0,dot(dir,normalize(vec3(-0.8,0.08,-0.5)))),8.0)*(1.0-smoothstep(0.0,0.38,h));
- color=mix(color,uAfterglow,glow*0.4);gl_FragColor=vec4(color,1.0);
+ color=mix(color,uAfterglow,glow*0.4);
+ float lat=dot(dir,normalize(vec3(.42,.78,-.28)));
+ float band=exp(-10.*abs(lat+.09*sin(dir.z*9.)));
+ vec3 night=mix(vec3(.006,.008,.023),vec3(.083,.045,.14),band*(.68+.22*sin(dir.x*22.+dir.z*7.)));
+ gl_FragColor=vec4(mix(color,night,uOrbit),1.0);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
@@ -26,7 +31,7 @@ void main(){vec3 p=position;float bed=sampleHeight(p.xz);
  vec4 world=modelMatrix*vec4(p,1.0);vWorld=world.xyz;vec4 mvPosition=viewMatrix*world;gl_Position=projectionMatrix*mvPosition;
  #include <fog_vertex>
 }`;
-const waterFragment = `uniform float uTime,uSea,uHeightSize;uniform sampler2D uHeight,uRipples;uniform vec4 uBounds;
+const waterFragment = `uniform float uOrbit,uTime,uSea,uHeightSize;uniform sampler2D uHeight,uRipples;uniform vec4 uBounds;
 uniform vec3 uDeep,uShallow,uFoam,uReflection;varying vec3 vWorld;
 #include <fog_pars_fragment>
 float sampleHeight(vec2 p){
@@ -41,7 +46,8 @@ void main(){
  float ripple=texture2D(uRipples,pixel*.045+vec2(uTime*.004,-uTime*.002)).r;
  float crossing=texture2D(uRipples,pixel.yx*.033+vec2(-uTime*.003,uTime*.001)).r;
  vec3 N=normalize(vec3(-cos(pixel.x*.12+uTime*.8)*.11+(ripple-.5)*.10,1.0,sin(pixel.y*.10+uTime*.5)*.09+(crossing-.5)*.10));
- vec3 V=normalize(cameraPosition-vWorld);float fresnel=pow(1.0-max(0.0,dot(N,V)),3.0);
+ vec3 eye=cameraPosition-vWorld; float rayLength=length(eye);
+ vec3 V=eye/max(rayLength,.001);float fresnel=pow(1.0-max(0.0,dot(N,V)),3.0);
  vec3 color=mix(uDeep,uShallow,1.0-smoothstep(.2,8.0,depth));
  color*=.94+ripple*.09+crossing*.04;float crest=smoothstep(.65,.80,ripple)*smoothstep(.35,.65,crossing);color+=uReflection*crest*.10;color=mix(color,uReflection,.10+fresnel*.30);
  vec3 halfVector=normalize(normalize(vec3(-.65,.7,-.3))+V);
@@ -53,7 +59,11 @@ void main(){
  float foam=(band*.65+backwash*.16)*(0.45+ripple*.55)*smoothstep(0.0,.14,depth);
  foam*=smoothstep(.38,.68,ripple+crossing*.12);color=mix(color,uFoam,foam);
  float alpha=mix(.62,.91,smoothstep(.2,5.0,depth))+foam*.08;
+ // A profundidade do fundo não é a do braço que acaba de cruzar a superfície.
+ // Preservar a pernada sob a água próxima sem um disco transparente que siga o ator.
+ alpha-=.33*(1.-smoothstep(8.,27.,rayLength))*(1.-fresnel)*smoothstep(.3,3.,depth);
  if(!gl_FrontFacing){color=mix(uDeep,uShallow,.25);alpha=.70;}
+ alpha*=1.-uOrbit*smoothstep(72.,104.,length(vWorld.xz));
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -113,12 +123,15 @@ export function createEnvironment(
       side: T.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: Object.fromEntries(
-        Object.entries(profile.sky).map(([name, color]) => [
-          "u" + name[0].toUpperCase() + name.slice(1),
-          { value: new T.Color(color) },
-        ]),
-      ),
+      uniforms: {
+        uOrbit: { value: 0 },
+        ...Object.fromEntries(
+          Object.entries(profile.sky).map(([name, color]) => [
+            "u" + name[0].toUpperCase() + name.slice(1),
+            { value: new T.Color(color) },
+          ]),
+        ),
+      },
     }),
   );
   sky.name = "environment-sky";
@@ -142,7 +155,8 @@ export function createEnvironment(
   scene.fog = new T.FogExp2(profile.fog.color, profile.fog.density);
   scene.background = new T.Color(profile.fog.color);
   const fogAbove = new T.Color(profile.fog.color),
-    fogBelow = new T.Color(profile.fog.underwaterColor);
+    fogBelow = new T.Color(profile.fog.underwaterColor),
+    fogOrbit = new T.Color(0x14172c);
   const bounds = profile.bounds;
   const waterMaterial = new T.ShaderMaterial({
     vertexShader: waterVertex,
@@ -154,6 +168,7 @@ export function createEnvironment(
     uniforms: {
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
       uTime: { value: 0 },
+      uOrbit: { value: 0 },
       uSea: { value: profile.seaLevel },
       uAmplitude: { value: profile.water.amplitude },
       uHeight: { value: height },
@@ -175,7 +190,7 @@ export function createEnvironment(
   });
   const terrainMaterial = new T.MeshLambertMaterial({
     map: albedo,
-    flatShading: true,
+    flatShading: false,
   });
   function applyTerrainUV(geometry) {
     const p = geometry.attributes.position,
@@ -187,15 +202,20 @@ export function createEnvironment(
         (p.getZ(i) - bounds.minZ) / bounds.sizeZ,
       );
   }
-  function setCamera(camera, underwater) {
+  function setCamera(camera, underwater, altitude = camera.position.y) {
     sky.position.copy(camera.position);
     celestial.position.copy(camera.position);
     sky.visible = celestial.visible = !underwater;
-    scene.fog.color.copy(underwater ? fogBelow : fogAbove);
+    const blend = orbitBlend(altitude);
+    waterMaterial.uniforms.uOrbit.value = blend;
+    sky.material.uniforms.uOrbit.value = blend;
+    scene.fog.color
+      .copy(underwater ? fogBelow : fogAbove)
+      .lerp(fogOrbit, blend);
     scene.fog.density = underwater
       ? profile.fog.underwaterDensity
-      : profile.fog.density;
-    scene.background.copy(underwater ? fogBelow : fogAbove);
+      : profile.fog.density * (1 - 0.85 * blend);
+    scene.background.copy(scene.fog.color);
   }
   let disposed = false;
   return {

@@ -135,7 +135,7 @@
   </aside>
   <div id="controls">
     <div class="panel">
-      <b>WASD / Setas</b> mover &nbsp;|&nbsp; <b>T</b> traje / Núcleo &nbsp;|&nbsp; <b>CLIQUE ESQ.</b> atacar &nbsp;|&nbsp; <b>SHIFT + CLIQUE</b> mover &nbsp;|&nbsp; <b>ESPAÇO</b> mergulhar &nbsp;|&nbsp; <b>Z</b> mergulho livre (Maré) &nbsp;|&nbsp; <b>J</b> Códex &nbsp;|&nbsp; <b>F</b> Ultimate &nbsp;|&nbsp; <b>ARRASTAR botão direito</b>
+      <b>WASD / Setas</b> mover · <b>Shift</b> correr &nbsp;|&nbsp; <b>T</b> traje / Núcleo &nbsp;|&nbsp; <b>CLIQUE ESQ.</b> atacar &nbsp;|&nbsp; <b>SHIFT + CLIQUE</b> mover &nbsp;|&nbsp; <b>ESPAÇO</b> mergulhar &nbsp;|&nbsp; <b>Z</b> mergulho livre (Maré) &nbsp;|&nbsp; <b>J</b> Códex &nbsp;|&nbsp; <b>F</b> Ultimate &nbsp;|&nbsp; <b>ARRASTAR botão direito</b>
       câmera<br>
       <b>RODINHA / + -</b> zoom | <b>C</b> centralizar | <b>[E]</b> interagir | <b>H</b> debug | <b>V</b> calibrar
       cenário &nbsp;|&nbsp; <b>U/O</b> escala X &nbsp;|&nbsp; <b>N/M</b> escala Y
@@ -175,6 +175,7 @@
       <p class="title-sub">Suba de andar. Descubra quem mora em cada um.</p>
       <button id="startBtn" class="btn-start" type="button">INICIAR JOGO</button>
       <p class="title-hint">ou pressione <kbd>ENTER</kbd></p>
+      <button class="expedition-link" data-ooo-expedition type="button">Expedição: Terra de Ooo<small>Exploração livre · sem usar um arquivo</small></button>
     </main>
 
     <footer class="title-footer">
@@ -183,14 +184,14 @@
     </footer>
   </div>
   <!-- ============ SELEÇÃO DE SAVE ============ -->
-  <div id="saveMenu" aria-hidden="true">
+  <div id="saveMenu" aria-hidden="true" inert>
     <div class="save-menu-bg"></div>
 
     <section class="save-menu-panel">
       <header class="save-menu-header">
         <div>
           <p class="save-menu-kicker">BLOCO 404 // TERMINAL DE OPERADORES</p>
-          <h2 id="saveMenuTitle">SELECIONE UMA ASSINATURA</h2>
+          <h2 id="saveMenuTitle" tabindex="-1">SELECIONE UMA ASSINATURA</h2>
         </div>
 
         <button id="saveMenuBackBtn" class="save-close-btn" type="button">
@@ -201,6 +202,8 @@
       <p class="save-menu-description">
         Selecione um arquivo existente ou registre um novo Operador Dimensional.
       </p>
+
+      <button class="expedition-link" data-ooo-expedition type="button">Expedição: Terra de Ooo<small>Visitar sem selecionar nem gravar um arquivo</small></button>
 
       <div id="saveSlots" class="save-slots"></div>
 

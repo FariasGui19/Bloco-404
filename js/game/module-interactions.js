@@ -4,6 +4,7 @@
 // =====================================================================
 
 import { state } from './state.js';
+import { SENSOR_ACTION } from '../data/operator-context.js';
 import { openDialogue } from '../ui/dialogue.js';
 import { saveGame } from './save.js';
 import { recordAirportDiagnosis, recordCargoDiagnosis, installMetroFragment } from './metro-quest.js';
@@ -19,8 +20,10 @@ function distanceBetween(aX, aY, bX, bY) {
   return Math.hypot(aX - bX, aY - bY);
 }
 
+const SHARED = new Set(['airport_maintenance_terminal', 'metro_navigation_core', 'frequencia_666_terminal', 'frequencia_666_console']);
 function canDiagnose(item) {
   if (!item?.moduleSystem || isGateOpen(item)) return false;
+  if (state.progress.archetype !== 'motor_bio_forja' && !SHARED.has(item.moduleSystem.id)) return false;
   if (item.moduleSystem.requiresFlag && !state.progress.flags?.[item.moduleSystem.requiresFlag]) return false;
   const allowed = item.moduleSystem.allowedArchetypes;
   if (!allowed) return true; // Qualquer módulo pode ler se o mapa não especificar
@@ -63,6 +66,12 @@ export function getModuleInteractionPrompt() {
   const target = getNearestModuleSystem();
   if (!target) return null;
 
+  // A tarefa é comum, a ferramenta de leitura não. Manter as instruções
+  // específicas de missão da Estação e da Enseada.
+  if (archetype !== 'motor_bio_forja') {
+    const site = { airport_maintenance_terminal: 'TERMINAL', metro_navigation_core: 'LINHA' }[target.item.moduleSystem.id];
+    if (site && SENSOR_ACTION[archetype]) return `${site} • ${SENSOR_ACTION[archetype]}`;
+  }
   return target.item.moduleSystem?.label ?? 'DIAGNOSTICAR SISTEMA';
 }
 
@@ -75,11 +84,11 @@ function diagnoseAirportTerminal(target) {
   if (route) {
     recordAirportDiagnosis(state.progress);
     saveGame();
-    openDialogue({ speaker: 'TERMINAL DE MANUTENÇÃO', dialogue: [route[0], 'FRAGMENTO DETECTADO NA CÂMARA ATRÁS DA PORTA DA CARGA.', route[1]] });
+    showDiagnosis({ speaker: 'TERMINAL DE MANUTENÇÃO', dialogue: [route[0], 'FRAGMENTO DETECTADO NA CÂMARA ATRÁS DA PORTA DA CARGA.', route[1]] });
     return;
   }
   if (flags.airportTerminalDiagnosed) {
-    openDialogue({
+    showDiagnosis({
       speaker: 'TERMINAL DE MANUTENÇÃO',
       dialogue: [
         'LINK BIO-FORJA RESTABELECIDO.',
@@ -93,7 +102,7 @@ function diagnoseAirportTerminal(target) {
 
   recordAirportDiagnosis(state.progress);
   saveGame();
-  openDialogue({
+  showDiagnosis({
     speaker: 'TERMINAL DE MANUTENÇÃO',
     dialogue: [
       'LINK BIO-FORJA ESTABELECIDO.',
@@ -108,7 +117,7 @@ function diagnoseAirportTerminal(target) {
 function diagnoseMetroSystem(target) {
   const flags = state.progress.flags ??= {};
   if (!flags.airportTerminalDiagnosed) {
-    openDialogue({
+    showDiagnosis({
       speaker: 'PAINEL DO METRÔ',
       dialogue: [
         'MÓDULO COMPATÍVEL: ACEITO.',
@@ -119,7 +128,7 @@ function diagnoseMetroSystem(target) {
     return;
   }
   if (!flags.fragmentoSincronizacaoColetado) {
-    openDialogue({
+    showDiagnosis({
       speaker: 'PAINEL DO METRÔ',
       dialogue: [
         'MÓDULO COMPATÍVEL: ACEITO.',
@@ -132,7 +141,7 @@ function diagnoseMetroSystem(target) {
     return;
   }
   if (flags.metroCalibrado) {
-    openDialogue({
+    showDiagnosis({
       speaker: 'PAINEL DO METRÔ',
       dialogue: [
         'LINHA INTERDIMENSIONAL OPERACIONAL.',
@@ -144,7 +153,7 @@ function diagnoseMetroSystem(target) {
     return;
   }
 
-  openDialogue({
+  showDiagnosis({
     speaker: 'PAINEL DO METRÔ',
     dialogue: [
       'FRAGMENTO DE SINCRONIZAÇÃO DETECTADO.',
@@ -160,7 +169,7 @@ function diagnoseMetroSystem(target) {
         onSelect: () => {
           installMetroFragment(state.progress);
           saveGame();
-          openDialogue({
+          showDiagnosis({
             speaker: 'PAINEL DO METRÔ',
             dialogue: [
               'FRAGMENTO INSTALADO.',
@@ -179,7 +188,7 @@ function diagnoseMetroSystem(target) {
       {
         text: 'MANTER FRAGMENTO NO INVENTÁRIO',
         onSelect: () => {
-          openDialogue({
+          showDiagnosis({
             speaker: 'PAINEL DO METRÔ',
             dialogue: ['INSTALAÇÃO CANCELADA.', 'A LINHA INTERDIMENSIONAL AGUARDARÁ SUA DECISÃO.'],
           });
@@ -192,7 +201,7 @@ function diagnoseMetroSystem(target) {
 
 function diagnoseDestinationPanel() {
   const quest = state.progress.activeQuest;
-  openDialogue({
+  showDiagnosis({
     speaker: 'PAINEL DE DESTINOS',
     dialogue: [
       'MODO BIO-FORJA DETECTADO.',
@@ -208,7 +217,7 @@ function diagnoseRobot(target) {
   if (!flags.robotSynced) {
     flags.robotSynced = true;
     saveGame();
-    openDialogue({
+    showDiagnosis({
       speaker: 'UNIDADE L-7',
       dialogue: [
         'LINK BIO-FORJA DETECTADO.',
@@ -220,7 +229,7 @@ function diagnoseRobot(target) {
     });
     return;
   }
-  openDialogue({
+  showDiagnosis({
     speaker: 'UNIDADE L-7',
     dialogue: [
       'SINCRONIA BIO-FORJA CONFIRMADA.',
@@ -233,7 +242,7 @@ function diagnoseRobot(target) {
 function diagnoseCargoSecurityPanel() {
   const flags = state.progress.flags ??= {};
   if (flags.cargoSecurityDiagnosed) {
-    openDialogue({
+    showDiagnosis({
       speaker: 'PAINEL DE SEGURANÇA',
       dialogue: [
         'LINK BIO-FORJA RESTABELECIDO.',
@@ -247,7 +256,7 @@ function diagnoseCargoSecurityPanel() {
   }
   recordCargoDiagnosis(state.progress);
   saveGame();
-  openDialogue({
+  showDiagnosis({
     speaker: 'PAINEL DE SEGURANÇA',
     dialogue: [
       'LINK BIO-FORJA ESTABELECIDO.',
@@ -342,10 +351,12 @@ function diagnoseGeneric(target) {
 // ---------------------------------------------------------------------
 // Helper para tocar o diálogo e destravar o player ao fechar
 function showDiagnosis(opts) {
+  const reader = state.player.ability;
   openDialogue({
     ...opts,
     onFinish: () => {
-      state.player.ability.scanning = 0; // Destrava na hora!
+      reader.scanning = 0;
+      reader.scanningOwner = null;
       if (opts.onFinish) opts.onFinish(); // Mantém callbacks originais
     }
   });
@@ -353,7 +364,7 @@ function showDiagnosis(opts) {
 
 export function hasSharedQuestSystem() {
   const id = getNearestModuleSystem()?.item.moduleSystem?.id;
-  return id === 'airport_maintenance_terminal' || id === 'metro_navigation_core' || id === 'frequencia_666_terminal' || id === 'frequencia_666_console';
+  return SHARED.has(id);
 }
 
 export function tryModuleInteraction() {
@@ -382,6 +393,7 @@ export function tryModuleInteraction() {
   }
 
   // Trava o player até o diálogo acabar.
+  state.player.ability.scanningOwner = archetype;
   state.player.ability.scanning = 999; 
 
   const sharedId = target.item.moduleSystem?.id;
@@ -392,8 +404,6 @@ export function tryModuleInteraction() {
   if (archetype === 'motor_bio_forja') {
     const systemId = target.item.moduleSystem?.id;
     switch (systemId) {
-      case 'airport_maintenance_terminal': diagnoseAirportTerminal(target); return true;
-      case 'metro_navigation_core': diagnoseMetroSystem(target); return true;
       case 'destination_panel': diagnoseDestinationPanel(target); return true;
       case 'cleaning_unit_l7': diagnoseRobot(target); return true;
       case 'cargo_security_panel': diagnoseCargoSecurityPanel(target); return true;

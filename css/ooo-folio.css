@@ -1,0 +1,727 @@
+/* Fólio de expedição. Todas as regras são locais ao livro, nunca ao HUD 2D. */
+.ooo-folio {
+  --pine: #213e33;
+  --deep: #1e342c;
+  --ink: #28382e;
+  --muted: #647064;
+  --line: #cdcbb9;
+  --paper: #f6f3e8;
+  --gold: #b98442;
+  --serif: Georgia, "Times New Roman", serif;
+  --mono: ui-monospace, "Courier New", monospace;
+  box-sizing: border-box;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image: radial-gradient(#8b806919 0.65px, transparent 0.8px);
+  background-size: 4px 4px;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  color-scheme: light;
+  text-align: left;
+}
+.ooo-folio *,
+.ooo-folio *::before,
+.ooo-folio *::after {
+  box-sizing: border-box;
+}
+.ooo-folio button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+.ooo-folio button:focus-visible {
+  outline: 3px solid #a37138;
+  outline-offset: 3px;
+}
+.ooo-folio svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.ooo-folio h1,
+.ooo-folio h2,
+.ooo-folio h3,
+.ooo-folio p,
+.ooo-folio figure {
+  margin: 0;
+}
+.ooo-selector {
+  width: min(1200px, 95vw);
+  padding: 0;
+  max-height: 92svh;
+  border: 1px solid #b6b497;
+  box-shadow: 0 24px 110px #102b2455;
+  overscroll-behavior: contain;
+}
+.ooo-selector::backdrop {
+  background: #0e241dda;
+  backdrop-filter: blur(4px);
+}
+.folio-bar {
+  background: #243d31;
+  color: #f6f1d9;
+  border-bottom: 3px solid #b69b66;
+}
+.folio-bar-inner,
+.folio-wrap {
+  width: min(1320px, 100%);
+  margin: auto;
+  padding: 0 clamp(22px, 5.3vw, 78px);
+}
+.folio-bar-inner {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.folio-logo {
+  color: #ead69f;
+  --paper: #243d31;
+  display: flex;
+}
+.folio-logo svg {
+  width: 39px;
+  height: 39px;
+}
+.folio-bar-inner > b {
+  font: 600 22px/1 var(--serif);
+  letter-spacing: -0.045em;
+}
+.folio-division,
+.folio-signal,
+.folio-end,
+.folio-eyebrow,
+.folio-sectionline > small,
+.plate-id,
+.folio-plate figcaption small,
+.trip-card small,
+.folio-launch-note,
+.guide-grid small,
+.paper-index > small {
+  font: 600 10px/1.35 var(--mono);
+  letter-spacing: 0.105em;
+}
+.folio-division {
+  margin-left: 7px;
+  border-left: 1px solid #c8cfac59;
+  padding-left: 18px;
+  color: #c3c9ae;
+  letter-spacing: 0.18em;
+}
+.folio-signal {
+  margin-left: auto;
+  padding: 6px 10px;
+  border: 1px solid #becba450;
+  border-radius: 20px;
+  letter-spacing: 0.055em;
+  font-weight: 500;
+  color: #ecead4;
+}
+.folio-signal i,
+.folio-launch-note i {
+  display: inline-block;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  background: #c3d59a;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.ooo-folio .folio-close {
+  color: #eee5c9;
+  font-size: 24px;
+  line-height: 1;
+  padding: 5px 9px;
+}
+.folio-tools {
+  padding: 15px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  gap: 10px;
+}
+.folio-tools > span,
+.folio-tools nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.folio-tools > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.folio-tools > span svg {
+  width: 16px;
+}
+.folio-tools em,
+.trip-card em {
+  color: #a5a28c;
+  font-style: normal;
+}
+.folio-tools strong {
+  font-weight: 600;
+  color: var(--pine);
+}
+.folio-tools nav {
+  gap: 3px;
+}
+.ooo-folio [data-tab] {
+  font-size: 12px;
+  border-radius: 4px;
+  padding: 6px 12px;
+  color: #5a6559;
+}
+.ooo-folio [data-tab][aria-current="page"] {
+  color: var(--pine);
+  background: #e3e6d5;
+  font-weight: 650;
+}
+.ooo-folio [data-tab]:hover,
+.ooo-folio .atlas-chart:hover,
+.ooo-folio .training:hover {
+  color: #99652e;
+}
+.folio-hero {
+  display: grid;
+  grid-template-columns: minmax(295px, 0.91fr) minmax(0, 1.42fr);
+  gap: clamp(24px, 3.2vw, 48px);
+  align-items: center;
+  padding: clamp(28px, 3.7vw, 55px) 0 clamp(28px, 3.1vw, 46px);
+}
+.folio-eyebrow,
+.folio-sectionline > small {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #5b6d53;
+}
+.folio-eyebrow i {
+  width: 23px;
+  height: 2px;
+  background: #a77d48;
+}
+.folio-eyebrow > span {
+  color: #aa9e83;
+}
+.hero-copy h1 {
+  font: normal clamp(54px, 5.45vw, 83px) / 1.02 var(--serif);
+  letter-spacing: -0.065em;
+  margin: 18px 0 11px;
+  color: #253d30;
+}
+.hero-copy h1 em {
+  color: #557755;
+  font-weight: normal;
+}
+.folio-subtitle {
+  font: italic 22px/1.3 var(--serif);
+  color: #566651;
+}
+.ooo-folio .folio-intro {
+  max-width: 38ch;
+  margin: 17px 0 21px;
+  color: #526052;
+  font:
+    15px/1.64 system-ui,
+    sans-serif;
+}
+.folio-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 14px;
+}
+.folio-facts span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #58634f;
+  font-size: 11px;
+}
+.folio-facts b {
+  font-weight: 700;
+  color: #384d3c;
+}
+.folio-facts svg {
+  width: 15px;
+  height: 15px;
+  margin-right: 2px;
+  color: #7b8668;
+}
+.folio-cta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 26px;
+}
+.ooo-folio .atlas-launch,
+.ooo-folio .atlas-chart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.ooo-folio .atlas-launch {
+  background: var(--pine);
+  color: #f5f1df;
+  border: 1px solid var(--pine);
+  box-shadow: 0 2px 0 #162d21;
+}
+.atlas-launch svg:last-child {
+  margin-left: 5px;
+  width: 16px;
+}
+.ooo-folio .atlas-launch:hover {
+  background: #335842;
+}
+.ooo-folio .atlas-chart {
+  border: 1px solid #b8baa6;
+  background: #f5f2e6;
+}
+.folio-launch-note {
+  display: block;
+  margin: 13px 0 0;
+  color: #6b7562;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  font-weight: 500;
+}
+.folio-launch-note i {
+  width: 5px;
+  height: 5px;
+  background: #849a6a;
+}
+.folio-plate {
+  position: relative;
+  padding: 6px 6px 0;
+  border: 1px solid #a9af94;
+  border-radius: 3px;
+  background: #ebe9d9;
+  box-shadow: 3px 4px 0 #dbdccb;
+}
+.plate-img {
+  position: relative;
+  aspect-ratio: 1.69;
+  overflow: hidden;
+  border: 1px solid #a0aaa0;
+}
+.plate-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 52% 57%;
+  display: block;
+}
+.plate-id {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  background: #f7f1dcf2;
+  border: 1px solid #6f795c8c;
+  color: #445641;
+  padding: 5px 7px;
+  font-size: 8px;
+}
+.plate-cross {
+  position: absolute;
+  bottom: 7px;
+  right: 10px;
+  color: #f5e5b9;
+  font: 28px/1 var(--serif);
+  text-shadow: 0 1px 2px #453;
+}
+.folio-plate figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 6px;
+  color: #536450;
+  gap: 6px;
+}
+.folio-plate figcaption span {
+  font: italic 14px var(--serif);
+}
+.folio-plate figcaption b {
+  font: 600 10px var(--mono);
+  color: #8c6b43;
+}
+.folio-plate figcaption small {
+  font-size: 8px;
+  color: #737a67;
+}
+.folio-trips {
+  border-top: 1px solid #9ca790;
+  padding: 25px 0 29px;
+}
+.folio-sectionline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.folio-sectionline > small {
+  color: #88907a;
+  font-size: 9px;
+}
+.folio-trips h2,
+.folio-content .folio-chart-page h2,
+.folio-content .folio-guide h2 {
+  font: normal 34px/1.12 var(--serif);
+  letter-spacing: -0.045em;
+  margin: 7px 0 18px;
+}
+.trip-grid,
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+.ooo-folio .trip-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 92px;
+  padding: 12px;
+  text-align: left;
+  border: 1px solid #c4c8b3;
+  border-radius: 5px;
+  background: #f7f5eb;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+.ooo-folio .trip-card:hover {
+  border-color: #859679;
+  background: #eef0df;
+}
+.trip-art {
+  width: 65px;
+  height: 62px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  border: 1px solid #adb896;
+  border-radius: 4px;
+  background: #e5e9d1;
+  color: #526d50;
+}
+.trip-art svg {
+  width: 90%;
+  height: 82%;
+}
+.trip-art.mar {
+  color: #4a726d;
+  background: #e0e9dd;
+  border-color: #b0c2b0;
+}
+.trip-art.ceu {
+  color: #856e6d;
+  background: #eae4dc;
+  border-color: #cabeaf;
+}
+.trip-card small {
+  display: block;
+  text-transform: uppercase;
+  font-size: 9px;
+  color: #637559;
+  letter-spacing: 0.06em;
+}
+.trip-card b {
+  display: block;
+  font: 600 clamp(15px, 1.35vw, 20px) / 1.18 var(--serif);
+  letter-spacing: -0.035em;
+  margin-top: 6px;
+}
+.trip-card i {
+  margin-left: auto;
+  align-self: flex-start;
+  color: #859079;
+}
+.trip-card i svg {
+  width: 13px;
+  height: 13px;
+}
+.folio-end {
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 17px 0 19px;
+  color: #7c846d;
+  font-size: 9px;
+  letter-spacing: 0.07em;
+}
+.folio-end > span b {
+  font-size: 16px;
+  vertical-align: middle;
+  color: #7b8967;
+}
+.ooo-folio .training {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 12px system-ui;
+  color: #52674f;
+}
+.training svg {
+  width: 12px;
+}
+.folio-guide,
+.folio-chart-page {
+  padding: 32px 0;
+}
+.folio-content .folio-guide h2,
+.folio-content .folio-chart-page h2 {
+  font-size: 45px;
+  margin: 12px 0;
+}
+.folio-guide > p,
+.folio-chart-page > p {
+  color: #5c6b59;
+  margin: 5px 0 22px;
+}
+.guide-grid article {
+  padding: 21px;
+  border: 1px solid var(--line);
+  background: #faf8eb;
+  border-radius: 4px;
+}
+.guide-grid small {
+  display: block;
+  margin: 16px 0 7px;
+  color: #688066;
+}
+.guide-grid h3 {
+  font: normal 22px var(--serif);
+  margin-bottom: 6px;
+}
+.guide-grid p,
+.guide-keys {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.ooo-folio .guide-keys {
+  margin: 18px 0;
+}
+.folio-atlas-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+}
+.paper-map {
+  line-height: 0;
+  border: 1px solid #9cae96;
+  background: #e8ead5;
+  padding: 5px;
+}
+.paper-map svg {
+  width: 100%;
+  height: auto;
+}
+.paper-map [data-pin] {
+  cursor: pointer;
+  fill: #324c3f;
+  stroke: #eee7c8;
+  stroke-width: 1;
+}
+.paper-map [data-pin].marked {
+  fill: #bf7243;
+  stroke: #fff1cf;
+  stroke-width: 1.8;
+}
+.paper-map [data-pin] text {
+  fill: white;
+  stroke: none;
+  text-anchor: middle;
+  font: bold 6.7px var(--mono);
+}
+.paper-index > div {
+  margin: 13px 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+.ooo-folio .paper-index [data-site] {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+  padding: 6px 4px;
+  color: #485f49;
+  font-size: 12px;
+  border-bottom: 1px solid #d7dac5;
+}
+.paper-index [data-site] small {
+  font: 10px var(--mono);
+  color: #947245;
+}
+.ooo-folio [data-site][aria-pressed="true"] {
+  background: #e0e6cb;
+}
+.ooo-folio .folio-reading {
+  margin: 10px 0 15px;
+  font: italic 15px var(--serif);
+}
+@media (min-width: 1500px) {
+  .folio-hero {
+    padding-block: 62px;
+  }
+  .plate-img {
+    aspect-ratio: 1.5;
+  }
+}
+@media (max-width: 950px) {
+  .folio-bar-inner,
+  .folio-wrap {
+    padding-inline: 24px;
+  }
+  .folio-hero {
+    grid-template-columns: minmax(255px, 0.88fr) minmax(0, 1.12fr);
+    gap: 23px;
+  }
+  .hero-copy h1 {
+    font-size: 55px;
+  }
+  .folio-subtitle {
+    font-size: 19px;
+  }
+  .ooo-folio .folio-intro {
+    font-size: 14px;
+    margin-block: 12px;
+  }
+  .plate-img {
+    aspect-ratio: 1.36;
+  }
+  .trip-art {
+    width: 48px;
+    height: 50px;
+  }
+  .ooo-folio .trip-card {
+    padding: 9px;
+    gap: 8px;
+  }
+  .trip-grid {
+    gap: 8px;
+  }
+  .trip-card small {
+    font-size: 8px;
+  }
+}
+@media (max-width: 700px) {
+  .folio-bar-inner {
+    height: 55px;
+    gap: 8px;
+  }
+  .folio-bar-inner,
+  .folio-wrap {
+    padding-inline: 17px;
+  }
+  .folio-logo svg {
+    width: 30px;
+    height: 30px;
+  }
+  .folio-bar-inner > b {
+    font-size: 20px;
+  }
+  .folio-division {
+    font-size: 8px;
+    padding-left: 9px;
+    margin-left: 1px;
+  }
+  .folio-signal {
+    font-size: 8px;
+  }
+  .folio-tools {
+    padding-block: 9px;
+    flex-wrap: wrap;
+  }
+  .folio-tools > span {
+    font-size: 10px;
+    gap: 4px;
+  }
+  .ooo-folio [data-tab] {
+    font-size: 10px;
+    padding: 5px 6px;
+  }
+  .folio-hero {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 22px 0;
+  }
+  .hero-copy h1 {
+    font-size: 54px;
+    margin: 9px 0 4px;
+  }
+  .folio-subtitle {
+    font-size: 19px;
+  }
+  .ooo-folio .folio-intro {
+    max-width: 52ch;
+    margin: 10px 0 12px;
+  }
+  .folio-cta {
+    margin-top: 16px;
+  }
+  .folio-launch-note {
+    margin-top: 9px;
+  }
+  .plate-img {
+    aspect-ratio: 1.95;
+  }
+  .trip-grid,
+  .guide-grid,
+  .folio-atlas-grid {
+    grid-template-columns: 1fr;
+  }
+  .ooo-folio .trip-card {
+    min-height: 68px;
+  }
+  .folio-sectionline > small,
+  .folio-end > span:last-child {
+    display: none;
+  }
+  .folio-end {
+    align-items: flex-start;
+    font-size: 7px;
+  }
+  .ooo-folio .training {
+    font-size: 10px;
+  }
+  .folio-chart-page,
+  .folio-guide {
+    padding-block: 23px;
+  }
+  .guide-grid article {
+    display: grid;
+    column-gap: 12px;
+    grid-template-columns: 56px 1fr;
+    padding: 12px;
+  }
+  .guide-grid .trip-art {
+    grid-row: span 3;
+  }
+  .guide-grid small {
+    margin: 0;
+  }
+  .guide-grid h3,
+  .guide-grid p {
+    grid-column: 2;
+  }
+  .folio-trips {
+    padding: 17px 0;
+  }
+  .folio-trips h2 {
+    font-size: 28px;
+  }
+}

@@ -158,23 +158,12 @@ if (!process.env.BROWSER_EXECUTABLE) {
         id,
         { timeout: 60000 },
       );
-      const rig = await page.evaluate(() => {
-        const root = window.labDimension.runtime.operator.root;
-        return {
-          revision: root.userData.sculpt.revision,
-          clothing: root.userData.identity.clothing,
-          head: !!root.getObjectByName("operator-head"),
-          face: !!root.getObjectByName("sculpted-face"),
-        };
+      // Gallery above is sculpted; ENTRAR must render a textured world-space quad.
+      await page.waitForFunction(() => {
+        const { quad, display } = window.labDimension.runtime.operator;
+        return display.skin === "civil" && !display.fallback && quad.material.map.image.width > 128;
       });
-      // Civil (4.0) e forma equipada (3B.2) são contratos válidos; o rosto
-      // esculpido precisa existir nos dois casos.
-      assert.ok(
-        ["4.0", "3B.2"].includes(rig.revision),
-        `revisão inesperada: ${rig.revision}`,
-      );
-      if (rig.clothing === "civilian")
-        assert.ok(rig.head && rig.face, "cabeça esculpida presente no civil");
+      assert.equal(await page.evaluate(() => window.labDimension.runtime.operator.quad.geometry.index.count),6);
     }
     // A progressed QA-only lab state exercises the existing level-4 form; no
     // runtime unlock/UI shortcut is added and no save is written.
@@ -198,8 +187,7 @@ if (!process.env.BROWSER_EXECUTABLE) {
     await page.keyboard.press("t");
     await page.waitForFunction(
       () =>
-        window.labDimension.runtime.operator.root.userData.identity.model ===
-        "brute",
+        window.labDimension.runtime.operator.display.skin === "forma_bruta",
       null,
       { timeout: 60000 },
     );
@@ -211,8 +199,8 @@ if (!process.env.BROWSER_EXECUTABLE) {
     await page.keyboard.press("j");
     await page.waitForFunction(
       () =>
-        window.labDimension.runtime.operator.root.userData.performance
-          .action === "pancada_quebra",
+        window.labDimension.runtime.operator.display.clip === "hit" &&
+        window.labDimension.runtime.actions.action.id === "pancada_quebra",
       null,
       { timeout: 60000 },
     );
@@ -225,8 +213,7 @@ if (!process.env.BROWSER_EXECUTABLE) {
     await page.keyboard.press("t");
     await page.waitForFunction(
       () =>
-        window.labDimension.runtime.operator.root.userData.identity.model ===
-        "human",
+        window.labDimension.runtime.operator.display.skin === "civil",
       null,
       { timeout: 60000 },
     );
@@ -265,7 +252,7 @@ if (!process.env.BROWSER_EXECUTABLE) {
     );
     assert.deepEqual(errors, []);
     console.log(
-      "Sculpt real lab: four shared gameplay rigs, front/three-quarter/back, portrait focus, archetype switching, world→gallery disposal, Esc and no storage writes OK.",
+      "Sculpt real lab: four historical rigs and textured gameplay sprites, front/three-quarter/back, portrait focus, archetype switching, world→gallery disposal, Esc and no storage writes OK.",
       stats,
     );
   } finally {

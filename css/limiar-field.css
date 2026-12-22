@@ -1,0 +1,915 @@
+/* Instrumentação do Setor Limiar. A Baía continua dona da sua viewport. */
+#dimension-root {
+  --ink: #e3f2e9;
+  --mint: #9cf1cb;
+  --signal: #f6ce83;
+  --glass: linear-gradient(115deg, #132b34f7, #182732eb);
+  --rim: #91cbb74d;
+}
+#dimension-root .dimension-header {
+  inset: 16px 20px auto;
+  z-index: 8;
+  align-items: flex-start;
+  pointer-events: none;
+  gap: 6px;
+}
+.field-brand,
+.field-dock,
+.field-help article,
+.dimension-status,
+.dimension-objective {
+  background: var(--glass);
+  color: var(--ink);
+}
+.field-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-left: 2px solid var(--mint);
+  padding: 6px 12px;
+}
+.field-brand i {
+  font: 32px/1 serif;
+  color: var(--mint);
+}
+.field-brand small,
+.field-mast small,
+.field-kicker,
+.field-rail > small {
+  display: block;
+  color: #98c6bb;
+  font:
+    9px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 0.14em;
+}
+.field-brand b {
+  font:
+    600 16px/1.2 system-ui,
+    sans-serif;
+  letter-spacing: 0.02em;
+}
+#dimension-root .dimension-settings {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: row;
+  gap: 4px;
+  background: #132630ef;
+  color: var(--ink);
+  padding: 4px;
+  border: 1px solid var(--rim);
+  font: 10px monospace;
+}
+#dimension-root .dimension-settings :is(button, select, summary) {
+  border: 0;
+  padding: 8px;
+  background: transparent;
+  font: 10px monospace;
+}
+.field-help summary {
+  cursor: pointer;
+  list-style: none;
+}
+.field-help article {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  width: min(310px, 92vw);
+  padding: 14px 18px;
+  line-height: 1.65;
+  white-space: normal;
+  border: 1px solid var(--rim);
+}
+.field-help hr {
+  border: 0;
+  border-top: 1px solid var(--rim);
+}
+.field-help .dimension-heading,
+.field-help .dimension-performance {
+  display: block;
+  border: 0;
+  padding: 0;
+  font-size: 9px;
+  white-space: normal;
+}
+#dimension-root .dimension-objective {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  top: 70px;
+  left: 20px;
+  right: auto;
+  width: max-content;
+  max-width: min(440px, 90vw);
+  padding: 6px 11px;
+  border: 0;
+  border-left: 2px solid var(--signal);
+  border-radius: 0;
+}
+.dimension-objective small {
+  color: var(--signal);
+  font: 9px monospace;
+  letter-spacing: 0.08em;
+}
+.field-goal {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font:
+    600 12px/1.5 system-ui,
+    sans-serif;
+}
+#dimension-root .dimension-status {
+  left: 20px;
+  bottom: 18px;
+  z-index: 5;
+  display: grid;
+  gap: 5px;
+  width: 248px;
+  padding: 11px 13px;
+  border: 1px solid var(--rim);
+  border-left: 2px solid var(--mint);
+}
+.field-vital-row {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+#dimension-root .dimension-portrait {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+#dimension-root .dimension-status-text {
+  gap: 1px;
+}
+#dimension-root .dimension-suit {
+  font:
+    600 13px/1.3 system-ui,
+    sans-serif;
+  letter-spacing: 0.05em;
+}
+#dimension-root .dimension-level,
+.field-active {
+  font:
+    9px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 0.05em;
+  color: #a8d5c6;
+}
+#dimension-root .dimension-vitals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font: clamp(9px, 2.1vw, 10px) / 1.3 monospace;
+  color: var(--ink);
+  white-space: normal;
+}
+.dimension-vitals > span {
+  white-space: nowrap;
+}
+.field-bars {
+  display: flex;
+  gap: 4px;
+}
+.field-bars i {
+  width: 50%;
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--mint) var(--hp),
+    #405557 var(--hp)
+  );
+}
+.field-bars i + i {
+  background: linear-gradient(
+    to right,
+    var(--signal) var(--en),
+    #405557 var(--en)
+  );
+}
+#dimension-root .dimension-nucleo {
+  position: relative;
+  inset: auto;
+  width: auto;
+  padding: 4px 0 0;
+  color: var(--ink);
+  background: none;
+  box-shadow: none;
+  border: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 3px;
+}
+#dimension-root .dimension-nucleo[hidden] {
+  display: none;
+}
+.dimension-nucleo details {
+  min-width: 0;
+  font: 10px/1.4 monospace;
+}
+.dimension-nucleo summary {
+  cursor: pointer;
+  color: var(--signal);
+}
+.dimension-nucleo .nucleo-cards {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  background: #142832;
+  border: 1px solid var(--rim);
+  padding: 5px;
+  z-index: 2;
+}
+.dimension-nucleo details:not([open]) .nucleo-cards {
+  display: none;
+}
+#dimension-root .nucleo-card img {
+  height: 34px;
+}
+.dimension-nucleo .nucleo-state {
+  margin: 0;
+  font: 8px/1.3 monospace;
+  text-align: right;
+  color: #abd0bf;
+}
+#dimension-root .dimension-nucleo progress {
+  grid-column: 1/-1;
+  height: 3px;
+}
+#dimension-root .dimension-nucleo footer {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 4px;
+  margin: 3px 0 0;
+}
+#dimension-root .dimension-nucleo button {
+  font: 9px monospace;
+  padding: 5px 3px;
+}
+#dimension-root .dimension-nucleo::after {
+  content: none;
+}
+#dimension-root > .dimension-navigation {
+  display: none;
+}
+.field-dock {
+  position: absolute;
+  z-index: 5;
+  right: 20px;
+  bottom: 18px;
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--rim);
+}
+#dimension-root .field-dock button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font:
+    600 12px system-ui,
+    sans-serif;
+}
+#dimension-root .field-dock button:hover,
+.field-help summary:hover {
+  background: #33534f;
+}
+.field-dock kbd {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid #8bd3b77a;
+  border-radius: 50%;
+  color: var(--mint);
+  font: 10px monospace;
+}
+#dimension-root .dimension-prompt,
+.dimension-notice {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(440px, 90vw);
+  background: #152930eb;
+  color: var(--signal);
+  padding: 6px 11px;
+  margin: 0;
+  text-align: center;
+  border: 1px solid #f4d99c45;
+  font: 11px/1.4 monospace;
+  pointer-events: none;
+}
+#dimension-root .dimension-prompt {
+  bottom: 72px;
+}
+.dimension-notice {
+  top: 118px;
+  color: var(--ink);
+}
+.dimension-prompt:empty,
+.dimension-notice:empty {
+  display: none;
+}
+#dimension-root .dimension-morpher:not([open]) {
+  top: 106px;
+  left: 20px;
+  width: max-content;
+  max-width: 50vw;
+}
+.dimension-morpher:not([open]) summary b {
+  display: inline;
+}
+@media (max-width: 740px) {
+  #dimension-root .dimension-header {
+    inset: 8px 10px auto;
+  }
+  .field-brand {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .field-brand i {
+    font-size: 22px;
+  }
+  .field-brand small {
+    font-size: 7px;
+  }
+  .field-brand b {
+    font-size: 13px;
+  }
+  #dimension-root .dimension-settings :is(button, select, summary) {
+    padding: 6px 4px;
+    font-size: 9px;
+  }
+  .field-help summary span {
+    display: none;
+  }
+  #dimension-root .dimension-objective {
+    left: 10px;
+    top: 50px;
+  }
+  #dimension-root .dimension-morpher:not([open]) {
+    left: 10px;
+    top: 104px;
+  }
+  #dimension-root .dimension-status {
+    left: 10px;
+    bottom: 62px;
+    width: 218px;
+    padding: 7px 10px;
+  }
+  .field-dock {
+    bottom: 8px;
+    right: 10px;
+  }
+  .dimension-notice {
+    top: 140px;
+  }
+  #dimension-root .dimension-prompt {
+    bottom: 48px;
+  }
+}
+@media (pointer: coarse) {
+  #dimension-root .field-dock {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    justify-content: center;
+  }
+  #dimension-root .field-dock button {
+    min-height: 40px;
+    padding: 5px;
+    flex: 1;
+    justify-content: center;
+  }
+  #dimension-root .dimension-touch {
+    left: 10px;
+    right: 10px;
+    bottom: 62px;
+    gap: 5px;
+    z-index: 5;
+  }
+  #dimension-root .dimension-touch > div {
+    max-width: 54%;
+    gap: 3px;
+    align-content: end;
+  }
+  #dimension-root .dimension-touch button {
+    min-width: 34px;
+    min-height: 40px;
+    padding: 6px;
+    font: 10px monospace;
+  }
+  #dimension-root .dimension-combat-touch {
+    left: 10px;
+    right: 10px;
+    bottom: 154px;
+    gap: 2px;
+  }
+  #dimension-root .dimension-combat-touch button {
+    min-height: 42px;
+    font: 9px monospace;
+    padding: 2px;
+  }
+  #dimension-root .dimension-status {
+    bottom: 207px;
+    width: 202px;
+    padding: 6px 9px;
+  }
+  #dimension-root .dimension-prompt {
+    bottom: 200px;
+    right: 8px;
+    left: auto;
+    transform: none;
+    max-width: 40vw;
+    font-size: 9px;
+  }
+}
+@media (pointer: coarse) and (max-height: 550px) {
+  #dimension-root .dimension-status {
+    bottom: 105px;
+    width: 170px;
+  }
+  .field-vital-row .dimension-portrait,
+  .dimension-nucleo details {
+    display: none;
+  }
+  #dimension-root .dimension-touch {
+    bottom: 56px;
+  }
+  .field-dock {
+    max-width: 360px;
+    margin: auto;
+  }
+  #dimension-root .dimension-combat-touch {
+    left: auto;
+    width: 55%;
+    bottom: 104px;
+  }
+  #dimension-root .dimension-prompt:not(:empty) {
+    display: block;
+    left: auto;
+    right: 10px;
+    bottom: 156px;
+    transform: none;
+    max-width: min(42vw, 270px);
+    font-size: 9px;
+  }
+}
+
+/* No telefone alto o status fica acima da linha de visão, não sobre as pernas
+   do nadador. R/T continuam na barra acionável pelos polegares. */
+@media (pointer: coarse) and (min-height: 600px) and (max-width: 740px) {
+  #dimension-root .dimension-status {
+    top: 86px;
+    bottom: auto;
+    left: 10px;
+    width: min(46vw, 206px);
+  }
+  body:has(#lab) #dimension-root .dimension-status {
+    top: 119px;
+  }
+  #dimension-root .dimension-morpher:not([open]) {
+    left: auto;
+    right: 10px;
+    top: 119px;
+    width: min(43vw, 164px);
+  }
+  #dimension-root .dimension-nucleo footer {
+    display: none;
+  }
+  #dimension-root .nucleo-cards {
+    top: 100%;
+    bottom: auto;
+  }
+  #dimension-root .dimension-prompt {
+    bottom: 202px;
+  }
+}
+/* Instrumento permanente: o tambor permanece no pulso também durante uma
+   recarga ou com outro kit. O retrato só ocupa o selo pequeno do operador. */
+#dimension-root .dimension-status {
+  --dial: #a7f2b0;
+  border-radius: 14px 3px 12px 3px;
+  background: linear-gradient(120deg, #20322ff5, #111e24ef);
+  box-shadow:
+    0 4px 18px #14212351,
+    inset 0 1px #bcecc712;
+}
+#dimension-root .dimension-status[data-link="recharge"] {
+  --dial: #f2c389;
+}
+#dimension-root .dimension-status[data-link="relay"] {
+  --dial: #a7d7df;
+}
+.wrist-dial {
+  flex: 0 0 clamp(39px, 4.5vw, 57px);
+  color: var(--dial);
+}
+.wrist-dial svg,
+.bay-dial svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.wrist-caption {
+  color: var(--dial);
+  font: 8px/1.2 monospace;
+  letter-spacing: 0.07em;
+}
+.wrist-line,
+.wrist-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.wrist-line {
+  color: var(--dial);
+  border-top: 1px solid var(--rim);
+  padding-top: 4px;
+}
+.wrist-value,
+.dimension-nucleo .nucleo-state {
+  font: 9px/1.3 monospace;
+  text-align: left;
+  color: inherit;
+}
+.wrist-value {
+  margin-left: auto;
+}
+#dimension-root .dimension-nucleo progress[hidden],
+#dimension-root .wrist-controls [hidden] {
+  display: none;
+}
+#dimension-root .dimension-nucleo footer {
+  margin: 0;
+  flex: 1;
+}
+#dimension-root .dimension-nucleo footer button {
+  font: 9px/1.25 monospace;
+  border-color: #789e8760;
+  background: #233d38;
+}
+.bay-dial {
+  color: #a6d5c1;
+  width: 26px;
+}
+.bay-relay {
+  display: block;
+  font: 9px/1.2 monospace;
+  color: #b8d7ca;
+}
+.wrist-controls summary {
+  font: 9px/1.6 monospace;
+}
+/* A imagem de humor não tinha src antes da primeira sondagem. A entrada agora
+   tem selo próprio, sem request nem vestígios do painel da visita anterior. */
+#dimension-root:is([data-mode="loading"], [data-mode="entering"])
+  > :is(
+    .dimension-status,
+    .dimension-objective,
+    .dimension-morpher,
+    .dimension-touch,
+    .dimension-combat-touch,
+    .field-dock,
+    .dimension-notice,
+    .dimension-prompt
+  ) {
+  visibility: hidden;
+}
+#dimension-root:is([data-mode="loading"], [data-mode="entering"])
+  .dimension-header
+  .field-brand {
+  visibility: hidden;
+}
+#dimension-root[data-mode="loading"] .dimension-rupture {
+  background: radial-gradient(ellipse at center, #233b40, #111e29 75%);
+}
+.arrival-seal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 1px solid #9bcfba80;
+  border-radius: 50%;
+  color: #d7edd6;
+  background: #162b2bbf;
+  box-shadow: 0 0 24px #a7e8dc22;
+  font:
+    32px/1 Georgia,
+    serif;
+}
+.arrival-seal:before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 2px solid transparent;
+  border-left-color: #b7e6cb;
+  border-right-color: #d6ad7e;
+  border-radius: 50%;
+  animation: campo-sintonia 2.8s linear infinite;
+}
+.arrival-seal svg {
+  width: 42px;
+  height: auto;
+}
+#dimension-root:is([data-mode="loading"], [data-mode="entering"])
+  .dimension-settings
+  > :not(.dimension-exit) {
+  display: none;
+}
+.dimension-rupture > :not(i) {
+  position: relative;
+}
+.dimension-rupture strong {
+  max-width: 90vw;
+  text-wrap: balance;
+}
+.dimension-rupture span {
+  font-size: 10px;
+  max-width: 80vw;
+}
+@keyframes campo-sintonia {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrival-seal:before {
+    animation: none;
+  }
+}
+@media (pointer: coarse) and (max-width: 740px) {
+  #dimension-root .wrist-controls footer {
+    display: none;
+  }
+  .field-vital-row {
+    gap: 5px;
+  }
+  .wrist-line {
+    gap: 3px;
+  }
+  .wrist-caption {
+    font-size: 7px;
+  }
+}
+@media (max-width: 580px) {
+  .bay-dial {
+    width: 18px;
+  }
+  .bay-relay {
+    font: 8px/1.2 monospace;
+    letter-spacing: 0;
+  }
+  .mare-brand {
+    gap: 4px;
+    max-width: 43vw;
+  }
+}
+@media (min-width: 741px) {
+  .wrist-line .nucleo-state,
+  .wrist-value,
+  #dimension-root .dimension-nucleo button {
+    font-size: 10px;
+  }
+  .wrist-caption {
+    font-size: 9px;
+  }
+  .dimension-nucleo .wrist-controls {
+    column-gap: 8px;
+  }
+  .wrist-controls details {
+    flex: 0 0 auto;
+  }
+}
+.dimension-portrait[data-decoded="false"] {
+  visibility: hidden;
+}
+
+@media (max-width: 510px) {
+  /* A bússola já fica sob o sinal à direita; a linha do kit cabe inteira. */
+  .mare-brand {
+    max-width: 68vw;
+  }
+}
+@media (max-height: 460px) {
+  .mare-next {
+    top: 45px;
+  }
+}
+
+/* O campo não tem trama de tela por cima do relevo. Reservada à ruptura. */
+#dimension-root[data-mode="3d"] .dimension-scanlines {
+  display: none;
+}
+#dimension-root .dimension-objective {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+}
+#dimension-root .dimension-objective .dimension-prompt {
+  position: static;
+  transform: none;
+  grid-column: 1/-1;
+  width: auto;
+  max-width: none;
+  padding: 4px 0 0;
+  border: 0;
+  border-top: 1px solid #dac39935;
+  color: #f3d59b;
+  background: transparent;
+  text-align: left;
+  font-size: 10px;
+  line-height: 1.3;
+}
+#dimension-root .dimension-prompt:empty {
+  display: none;
+}
+#dimension-root .dimension-status {
+  border-left-color: var(--module-ink, var(--mint));
+}
+#dimension-root .dimension-status[data-link="relay"] {
+  --dial: var(--module-ink);
+}
+#dimension-root .dimension-portrait {
+  position: static;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 40px;
+  border-radius: 3px;
+  object-fit: contain;
+  object-position: center;
+  transform: none;
+  animation: none;
+  image-rendering: pixelated;
+}
+.field-vital-row .dimension-status-text {
+  order: 1;
+}
+#dimension-root .dimension-status:not([data-link="relay"]) .dimension-portrait {
+  order: 2;
+  width: 29px;
+  height: 32px;
+  align-self: flex-start;
+}
+#dimension-root .wrist-dial {
+  position: relative;
+  flex: 0 0 clamp(45px, 4.8vw, 62px);
+}
+#dimension-root .wrist-dial[hidden],
+#dimension-root [data-spatial-key][hidden],
+.dial-insert[hidden] {
+  display: none !important;
+}
+.dial-insert {
+  position: absolute;
+  inset: 28% 30%;
+  width: 40%;
+  height: 44%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.dimension-status[data-link="form"] .dial-hourglass {
+  opacity: 0;
+}
+#dimension-root .nucleo-cards {
+  bottom: calc(100% + 6px);
+  border-color: #819e80;
+  background: #112a25;
+  box-shadow: 0 8px 22px #040d13aa;
+}
+#dimension-root .dimension-nucleo details[open] .nucleo-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 8px;
+}
+#dimension-root .dimension-nucleo button.nucleo-card {
+  padding: 6px 2px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  border: 1px solid #567262;
+  border-radius: 3px;
+  background: #162e29;
+  color: #dbe6da;
+  font: 10px/1.3 monospace;
+}
+#dimension-root .dimension-nucleo button.nucleo-card.selected {
+  border-color: var(--dial);
+  background: #234437;
+}
+#dimension-root .nucleo-card.locked {
+  opacity: 0.65;
+}
+#dimension-root .nucleo-card img {
+  object-fit: contain;
+  width: 76px;
+  height: 46px;
+}
+.wrist-controls details summary {
+  max-width: 100%;
+}
+#dimension-root:not([data-kit="nucleo_dez_forma"]) .arrival-seal::before {
+  animation: none;
+  border: 0;
+}
+@media (pointer: coarse) and (max-width: 740px) {
+  #dimension-root .wrist-controls {
+    min-height: 0;
+  }
+}
+
+#dimension-root[data-kit="nucleo_dez_forma"]
+  .dimension-nucleo
+  details[open]
+  .nucleo-cards {
+  grid-template-columns: 76px 1fr;
+}
+.socket-wheel {
+  position: relative;
+  grid-row: span 2;
+  align-self: center;
+  aspect-ratio: 1;
+  background: url("../assets/sprites/ui/nucleo-roda.png") center/150% auto
+    no-repeat;
+}
+.socket-wheel i {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #c9ffd4;
+  border-radius: 50%;
+  box-shadow: 0 0 7px #85e795;
+}
+.socket-wheel[data-socket="forma_bruta"] i {
+  left: 76%;
+  top: 48%;
+  border-color: #ffd18e;
+}
+#dimension-root .dimension-nucleo .nucleo-card {
+  grid-template-columns: 32px 1fr;
+  gap: 0 4px;
+  text-align: left;
+  align-items: center;
+}
+#dimension-root .dimension-nucleo .nucleo-card img {
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+}
+#dimension-root .nucleo-card small {
+  font: 8px/1.3 monospace;
+  letter-spacing: 0.025em;
+}
+#dimension-root
+  .dimension-objective:has(.dimension-prompt:not(:empty))
+  ~ .dimension-morpher:not([open]) {
+  margin-top: 16px;
+}
+/* Largura suficiente para uma única fileira de movimento: não cruzar os pés
+   do personagem com outra barra no meio do campo. R/T já vivem sob o polegar. */
+@media (pointer: coarse) and (min-width: 741px) and (min-height: 551px) {
+  #dimension-root .dimension-combat-touch {
+    bottom: 110px;
+  }
+  #dimension-root .dimension-status {
+    bottom: 161px;
+    width: 222px;
+  }
+  #dimension-root .wrist-controls footer {
+    display: none;
+  }
+}
+#dimension-root .dimension-nucleo details[open] .nucleo-cards {
+  box-sizing: border-box;
+  width: max(100%, 210px);
+  max-width: calc(100vw - 48px);
+}
+
+/* Fólio 01: instrumentos do visitante, não os verdes de quarentena da Baía. */
+#dimension-root[data-sector="terra_de_ooo"]{--glass:linear-gradient(115deg,#263e32f4,#23382fe8);--ink:#f8f2dc;--mint:#d6dcaa;--signal:#f0cc83;--rim:#cad1aa77}
+#dimension-root[data-sector="terra_de_ooo"] .field-brand b{font:600 20px/1.1 Georgia,serif;letter-spacing:-.02em}
+#dimension-root[data-sector="terra_de_ooo"] .field-brand i{color:#efcf86}
+#dimension-root[data-sector="terra_de_ooo"] .dimension-scanlines{display:none}
+#dimension-root[data-sector="terra_de_ooo"]:not(.underwater) .dimension-viewport::after{background:linear-gradient(transparent 83%,#1d342c25);box-shadow:none}

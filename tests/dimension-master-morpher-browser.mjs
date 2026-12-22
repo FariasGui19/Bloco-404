@@ -265,6 +265,7 @@ else {
     const saved = await page.evaluate(() =>
       localStorage.getItem("BLOCO404_SAVE_SLOT_1"),
     );
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeunload")));
     await page.selectOption("[data-morph-archetype]", "mare_astral");
     await page.waitForFunction(
       () =>

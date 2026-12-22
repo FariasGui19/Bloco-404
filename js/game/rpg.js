@@ -63,7 +63,8 @@ export function getDerivedStats(progress, player = null, archetype = progress?.a
   if (!profile) return null;
   // Forma sustentada com gesto próprio (Quebra Sistemas) troca rótulo,
   // recarga, alcance e strain — o dano continua vindo do mesmo arquétipo.
-  const formProfile = getFormCombatProfile(player?.nucleoForm);
+  const formId = archetype === 'nucleo_dez_forma' ? player?.nucleoForm : null;
+  const formProfile = getFormCombatProfile(formId);
   const level = getArchetypeLevel(progress, archetype);
   const mastery = getMasteryBonuses(progress, archetype);
   // Bônus de Ultimate: temporário, vive no runtime do jogador (nunca no save).
@@ -71,7 +72,7 @@ export function getDerivedStats(progress, player = null, archetype = progress?.a
 
   // Cada forma tem o próprio peso no dano básico: a Veloz multiplica o pulso,
   // a Quebra Sistemas troca o golpe por impacto de marreta (form.damageMult).
-  const form = NUCLEO_FORMS[player?.nucleoForm] ?? null;
+  const form = NUCLEO_FORMS[formId] ?? null;
   const formMult = form
     ? (profile.formMult ?? 1) * (form.form?.damageMult ?? 1)
     : 1;

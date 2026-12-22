@@ -55,6 +55,7 @@ if (!process.env.BROWSER_EXECUTABLE) {
       s.world = { lastMapId: "mare_cromatica_docas", lastSpawnId: "inicio" };
       s.progress.archetype = "nucleo_dez_forma";
       s.progress.abilities = ["forma_veloz", "eco_scan"];
+      s.progress.archetypeProgress.nucleo_dez_forma = { level: 2, xp: 0 };
       s.progress.onboardingCompleted = true;
       s.progress.flags = {
         docas_neblina_alcancada: true,
@@ -104,11 +105,32 @@ if (!process.env.BROWSER_EXECUTABLE) {
       null,
       { timeout: 60000 },
     );
+    // O inventário do próprio slot (não o fixture do laboratório) e a carta
+    // que agora mora na mesa de rotas. Esc recolhe o visor sem sair do setor.
+    await page.keyboard.press("i");
+    await page.waitForSelector('.field-console[open] [data-channel="qa_echo"]');
+    await page.keyboard.press("p");
+    await page
+      .locator(".field-rack button")
+      .filter({ hasText: "FORMA VELOZ" })
+      .click();
+    assert.equal(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("BLOCO404_SAVE_SLOT_1")).progress
+            .tools.nucleo_dez_forma,
+      ),
+      "nucleo_veloz",
+    );
+    await page.keyboard.press("m");
+    await page.waitForSelector(".field-console[open] .dimension-map");
     const poiLegend = await page
       .locator(".dimension-landmark-list")
       .innerText();
     for (const name of ["PÍER", "ÂNCORA", "FAROL", "RUÍNAS", "ANEL"])
       assert(poiLegend.includes(name));
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => window.__dimension404.mode), "3d");
     const start = await page.evaluate(
       () => window.__dimension404.runtime.controller.z,
     );
@@ -158,7 +180,8 @@ if (!process.env.BROWSER_EXECUTABLE) {
     await page.waitForFunction(
       () =>
         window.__dimension404.runtime.operator.pose.bob === 0 &&
-        window.__dimension404.runtime.operator.pose.head === 0,
+        window.__dimension404.runtime.operator.pose.lean === 0 &&
+        window.__dimension404.runtime.operator.pose.stretch === 1,
       null,
       { timeout: 60000 },
     );
@@ -312,10 +335,20 @@ if (!process.env.BROWSER_EXECUTABLE) {
     );
     assert.equal(await page.locator(".dimension-viewport canvas").count(), 0);
     // Repeat entry; direct event uses the same safeguards and context lifecycle.
+    assert(
+      await page.evaluate(() => window.__dimension404.canEnter()),
+      "eligible for the second entry",
+    );
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent("bloco404:rupture")),
     );
-    await page.waitForFunction(() => window.__dimension404.mode === "3d");
+    await page.waitForFunction(
+      () =>
+        window.__dimension404.mode === "3d" || !!window.__dimension404.error,
+      null,
+      { timeout: 120000 },
+    );
+    assert.equal(await page.evaluate(() => window.__dimension404.error), "");
     for (const [archetype, ability] of [
       ["motor_bio_forja", "bio_dash"],
       ["lamina_dominio_anciao", "golpe_ruptura"],

@@ -117,7 +117,8 @@ assert.deepEqual(fases, ['start', 'build', 'done'], 'fases para o clarão');
 
 // Cada arquétipo desenha a PRÓPRIA folha.
 for (const arquetipo of Object.keys(TRANSFORM_SHEETS)) {
-  const quadro = getTransformFrame(progress, emTempo(arquetipo, .5));
+  const quadro = getTransformFrame(progresso(arquetipo), emTempo(arquetipo, .5));
+  if (arquetipo !== progress.archetype) assert.equal(getTransformFrame(progress, emTempo(arquetipo, .5)), null, 'um T residual não veste outro módulo');
   assert.equal(quadro.sprite, TRANSFORM_SHEETS[arquetipo].sprite, `${arquetipo}: folha própria`);
 }
 // Sem efeito, sem quadro; arquétipo desconhecido, sem quadro.

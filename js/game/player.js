@@ -16,6 +16,7 @@ import { iniciarVoo, atualizarVoo, controlarSolturaAposSubida, frearSubida } fro
 
 import { CONFIG } from '../config.js';
 import { state } from './state.js';
+import { activeForm } from '../data/operator-context.js';
 import { input } from '../engine/input.js';
 
 import {
@@ -152,6 +153,7 @@ export function iniciarVooAereo(player, progress, map) {
 export function updatePlayer(dt) {
   const player = state.player;
   const map = getFloor();
+  player.groundRunning = false;
 
   if (!map) return;
   if (player.vooLivre && map.meta?.vooLivre) {
@@ -217,7 +219,13 @@ export function updatePlayer(dt) {
   const radius = CONFIG.PLAYER_RADIUS;
   // `speed` está em TILES/S (CONFIG.PLAYER_SPEED = 4.0). Em terra o passo
   // é linear; na água quem integra a velocidade é `moverNaAgua`.
-  const speed = getPlayerMoveSpeed(state.progress, player);
+  const keyboardDirection = vooDir ? (vooDir.ativo ? { x: vooDir.x, y: vooDir.y } : null) : readKeyboardDirection(map);
+  // Só Shift + direção em piso firme: Shift + clique continua sendo caminho,
+  // Shift na água é propulsão e as formas preservam a própria velocidade.
+  const run = keyboardDirection && keyHeld('shift', 'shiftleft', 'shiftright')
+    && !nado.ativo && !nado.medo && !nado.foraDoAlcance && !(player.recuoNado?.tempo > 0)
+    && !activeForm(state.progress.archetype, player);
+  const speed = getPlayerMoveSpeed(state.progress, player) * (run ? 1.5 : 1);
   const maxStep = speed * dt;
 
   let dx = 0;
@@ -259,7 +267,6 @@ export function updatePlayer(dt) {
   // ---------------------------------------------------------------
   // Teclado tem prioridade sobre caminho por clique.
   // ---------------------------------------------------------------
-  const keyboardDirection = vooDir ? (vooDir.ativo ? { x: vooDir.x, y: vooDir.y } : null) : readKeyboardDirection(map);
 
   if (keyboardDirection) {
     dx = keyboardDirection.x * maxStep;
@@ -370,7 +377,12 @@ export function updatePlayer(dt) {
   if (efeitoNado.engoliuAgua) player.nadoEventos.engoliu = true;
 
   player.moving = moved;
-  if (moved) trackDistance(state.progress, Math.hypot(player.x - beforeX, player.y - beforeY));
+  player.groundRunning = Boolean(run && moved);
+  if (moved) {
+    const distance = Math.hypot(player.x - beforeX, player.y - beforeY);
+    if (!player.nado?.ativo) player.groundTravel = ((player.groundTravel ?? 0) + distance) % 32;
+    trackDistance(state.progress, distance);
+  }
 
   if (dx !== 0 || dy !== 0) {
     updateFacing(dx, dy, map);

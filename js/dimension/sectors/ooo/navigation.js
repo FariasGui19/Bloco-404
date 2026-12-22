@@ -1,5 +1,7 @@
 import { POIS, regionAt } from "./geography.js";
+
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
 // Coleção de viagem efêmera. Não confundir selos de visita com flags da Baía.
 export function oooNavigation() {
   const seen = new Set();
@@ -26,7 +28,7 @@ export function oooNavigation() {
       };
     },
     near(c) {
-      return POIS.find((p) => distance(c, p) <= 5.0);
+      return POIS.find((p) => distance(c, p) <= 6.0);
     },
     has: (p) => seen.has(p.id),
     stamp(p) {
@@ -52,6 +54,7 @@ export function oooNavigation() {
   };
   return nav;
 }
+
 export function oooStations({
   world,
   wayfinding: nav,
@@ -65,30 +68,62 @@ export function oooStations({
       return nav.objective(c);
     },
     prompt(c) {
+      const rm = world?.regionManager;
+      // Dentro de uma região portal montada: interações da região
+      if (rm?.activePortal) {
+        const rp = rm.prompt(c);
+        if (rp) return rp;
+        return "";
+      }
+      // No continente/hub: selo primeiro (se perto e não registrado), depois interação de região
       const p = nav.near(c);
       if (p && !nav.has(p)) return `E · Registrar ${p.name}`;
-      // Acessos externos (portas, portais, escadas, cavernas) vêm depois do selo.
+      const rp = rm?.prompt(c);
+      if (rp) return rp;
       const door = world?.entrances?.near(c);
       if (door) return world.entrances.prompt(door);
       return p ? `✓ ${p.short} · selo recolhido` : "";
     },
     interact() {
-      const p = nav.near(c);
-      if (!p || nav.has(p)) {
-        const door = world?.entrances?.near(c);
-        if (!door) return;
-        sound("contact");
-        report(world.entrances.use(door, c));
+      const rm = world?.regionManager;
+      // Região portal ativa: delega para o manager
+      if (rm?.activePortal) {
+        const msg = rm.interact(c);
+        if (msg) {
+          actions.presentInteraction();
+          sound("contact");
+          report(msg);
+        }
         return;
       }
-      nav.stamp(p);
-      actions.presentInteraction();
-      sound("pillar");
-      report(
-        `SELO ${p.code} · ${p.name} · ${nav.progress.lit}/${nav.progress.total}`,
-      );
+      // Selo de POI (prioridade sobre entrada para não perder o selo)
+      const p = nav.near(c);
+      if (p && !nav.has(p)) {
+        nav.stamp(p);
+        actions.presentInteraction();
+        sound("pillar");
+        report(`SELO ${p.code} · ${p.name} · ${nav.progress.lit}/${nav.progress.total}`);
+        return;
+      }
+      // Interação de região (entrada no portal / evento do hub)
+      const rmsg = rm?.interact(c);
+      if (rmsg) {
+        actions.presentInteraction();
+        sound("contact");
+        report(rmsg);
+        return;
+      }
+      const door = world?.entrances?.near(c);
+      if (!door) return;
+      sound("contact");
+      report(world.entrances.use(door, c));
     },
     objective(c) {
+      const rm = world?.regionManager;
+      if (rm?.activePortal) {
+        const name = rm.activePortalDef?.name || rm.activePortal;
+        return `${name}  /  Explore a região (E para interagir)`;
+      }
       const p = nav.objective(c);
       return `${regionAt(c.x, c.y, c.z)}  /  ${nav.progress.complete ? "Atlas percorrido" : p.label + " · " + Math.round(p.distance) + " m"}`;
     },

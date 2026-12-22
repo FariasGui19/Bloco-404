@@ -217,7 +217,7 @@ export function createSpatialWorld({
             : "MORFADOR DESATIVADO · OPERADOR E PROGRESSO RESTAURADOS",
         );
       },
-      { laboratory: developerTools },
+      { laboratory: developerTools || visiting } // Expedição livre (sem save) também é laboratório do criador,
     );
     morpherPanel = createMasterMorpherPanel(mount, masterMorpher);
     mount
@@ -260,6 +260,22 @@ export function createSpatialWorld({
           }
         }
         return; // Tab, setas e ativação nativa continuam no dialog modal
+      }
+      if (e.code === "F10") {
+        // Painel mestre: F10 é livre (F9 é da guia de vídeo, F8 do morfador) (não usado por movimento/ações/HUD).
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (down && !e.repeat) {
+          reset();
+          morpherPanel.toggle();
+        }
+        return;
+      }
+      if (e.code === "Escape" && morpherPanel.isOpen?.()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (down && !e.repeat) morpherPanel.toggle(false);
+        return;
       }
       if (e.code === "F8") {
         e.preventDefault();

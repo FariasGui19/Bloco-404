@@ -299,13 +299,28 @@ export function createRegionManager({ scene, lights, state }) {
     const mat = new T.MeshLambertMaterial({ color });
 
     if (def.id === 'reino_gelado') {
-      // picos de gelo simplificados
+      // castelo de gelo: picos + torres com janelas acesas + anel de aurora
       const base = new T.Mesh(new T.CylinderGeometry(90, 120, 18, 7), new T.MeshLambertMaterial({ color: 0xd8ecf4 }));
       base.position.y = 9; g.add(base);
       for (const [dx,dz,h,r] of [[0,0,90,40],[ -50,20,60,26],[55,-10,70,30],[10,-50,52,22]]) {
         const m = new T.Mesh(new T.ConeGeometry(r, h, 6), mat);
         m.position.set(dx, 18 + h/2, dz); g.add(m);
       }
+      const winMat = new T.MeshBasicMaterial({ color: 0xbfeaff });
+      for (const [dx,dz,h] of [[-26,34,52],[30,30,64],[0,-34,44]]) {
+        const tower = new T.Mesh(new T.CylinderGeometry(7, 9, h, 6), new T.MeshLambertMaterial({ color: 0xe8f4fa }));
+        tower.position.set(dx, 18 + h/2, dz); g.add(tower);
+        const cap = new T.Mesh(new T.ConeGeometry(10, 18, 6), new T.MeshLambertMaterial({ color: 0x9fd4ee }));
+        cap.position.set(dx, 18 + h + 9, dz); g.add(cap);
+        for (let i = 0; i < 3; i++) {
+          const w = new T.Mesh(new T.BoxGeometry(2.4, 3.4, 0.6), winMat);
+          w.position.set(dx, 30 + i * (h / 3), dz + 8.4); g.add(w);
+        }
+      }
+      const aurora = new T.Mesh(new T.TorusGeometry(96, 2.2, 6, 42),
+        new T.MeshBasicMaterial({ color: 0x7dffc8, transparent: true, opacity: 0.4, fog: false }));
+      aurora.rotation.x = Math.PI / 2.25; aurora.position.y = 132; aurora.name = 'beacon';
+      g.add(aurora); g.userData.beacons = [aurora];
     } else if (def.id === 'reino_doce') {
       // silhueta de castelo doce
       const base = new T.Mesh(new T.CylinderGeometry(110, 130, 14, 10), new T.MeshLambertMaterial({ color: 0xf7d2e2 }));
@@ -330,12 +345,67 @@ export function createRegionManager({ scene, lights, state }) {
       const crater = new T.Mesh(new T.CylinderGeometry(22, 30, 18, 8), new T.MeshLambertMaterial({ color: 0x2a1a16 }));
       crater.position.y = 112; g.add(crater);
       const glow = new T.Mesh(new T.CylinderGeometry(16, 16, 4, 8), new T.MeshBasicMaterial({ color: 0xff6a2a }));
-      glow.position.y = 106; g.add(glow);
+      glow.position.y = 106; glow.name = 'beacon'; g.add(glow);
+      // rios de lava descendo a encosta + torres negras com janelas de brasa
+      const lavaMat = new T.MeshBasicMaterial({ color: 0xff5a1a });
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.4;
+        const flow = new T.Mesh(new T.BoxGeometry(5, 78, 2), lavaMat);
+        flow.position.set(Math.cos(a) * 58, 52, Math.sin(a) * 58);
+        flow.rotation.z = Math.cos(a) * 0.62; flow.rotation.x = -Math.sin(a) * 0.62;
+        flow.rotation.y = -a; g.add(flow);
+      }
+      for (const [dx,dz,h] of [[-86,52,58],[92,38,72],[20,104,46]]) {
+        const tower = new T.Mesh(new T.CylinderGeometry(10, 14, h, 6), new T.MeshLambertMaterial({ color: 0x2e201c }));
+        tower.position.set(dx, h/2, dz); g.add(tower);
+        const win = new T.Mesh(new T.BoxGeometry(3, 5, 0.8), lavaMat);
+        win.position.set(dx, h - 12, dz + 11); g.add(win);
+      }
+      g.userData.beacons = [glow];
     } else if (def.id === 'marceline') {
       const rock = new T.Mesh(new T.DodecahedronGeometry(70, 0), mat);
       rock.position.y = 50; rock.scale.set(1.4, 0.8, 1.2); g.add(rock);
       const door = new T.Mesh(new T.BoxGeometry(26, 34, 20), new T.MeshBasicMaterial({ color: 0x120d18 }));
       door.position.set(0, 17, 70); g.add(door);
+      // cogumelos luminosos + árvores mortas ao redor da caverna
+      const capMat = new T.MeshBasicMaterial({ color: 0xff7ad9 });
+      const stemMat = new T.MeshLambertMaterial({ color: 0xe8ddf2 });
+      const beacons = [];
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2, r = 96 + (i % 3) * 22, h = 12 + (i % 4) * 5;
+        const stem = new T.Mesh(new T.CylinderGeometry(1.6, 2.4, h, 6), stemMat);
+        stem.position.set(Math.cos(a) * r, h/2, Math.sin(a) * r); g.add(stem);
+        const cap = new T.Mesh(new T.ConeGeometry(7 + (i % 3) * 2, 6, 8), capMat.clone());
+        cap.position.set(Math.cos(a) * r, h + 3, Math.sin(a) * r); cap.name = 'beacon'; g.add(cap);
+        beacons.push(cap);
+      }
+      for (const [dx,dz] of [[-120,60],[128,44],[-70,-104]]) {
+        const trunk = new T.Mesh(new T.CylinderGeometry(1.4, 2.6, 34, 5), new T.MeshLambertMaterial({ color: 0x241a2e }));
+        trunk.position.set(dx, 17, dz); trunk.rotation.z = 0.12; g.add(trunk);
+        for (const k of [-1, 1]) {
+          const branch = new T.Mesh(new T.CylinderGeometry(0.5, 1, 18, 4), trunk.material);
+          branch.position.set(dx + k * 7, 36, dz); branch.rotation.z = k * 0.9; g.add(branch);
+        }
+      }
+      g.userData.beacons = beacons;
+    } else if (def.id === 'reino_geleca') {
+      // torres em ruína do deserto + poças de geleca luminosa
+      const ruinMat = new T.MeshLambertMaterial({ color: 0xc9b083 });
+      for (const [dx,dz,h,r] of [[0,0,64,26],[-58,30,42,18],[62,-16,52,20],[16,66,34,14]]) {
+        const t = new T.Mesh(new T.CylinderGeometry(r * 0.72, r, h, 7), ruinMat);
+        t.position.set(dx, h/2, dz); g.add(t);
+        const cap = new T.Mesh(new T.ConeGeometry(r * 0.8, 14, 7), new T.MeshLambertMaterial({ color: 0xa88a5e }));
+        cap.position.set(dx, h + 7, dz); g.add(cap);
+      }
+      const slimeMat = new T.MeshBasicMaterial({ color: 0x7cf06a, transparent: true, opacity: 0.75 });
+      const beacons = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.7, r = 92 + (i % 2) * 30;
+        const pool = new T.Mesh(new T.CylinderGeometry(13 + (i % 3) * 5, 15 + (i % 3) * 5, 1.6, 12), slimeMat.clone());
+        pool.position.set(Math.cos(a) * r, 1, Math.sin(a) * r); pool.name = 'beacon'; g.add(pool);
+        beacons.push(pool);
+      }
+      g.userData.beacons = beacons;
     } else {
       const m = new T.Mesh(new T.BoxGeometry(40, 30, 40), mat);
       m.position.y = 15; g.add(m);
@@ -972,8 +1042,17 @@ export function createRegionManager({ scene, lights, state }) {
   }
 
   // ---- update principal ----
+  let beaconT = 0;
   function update(dt, ctx) {
     const { controller } = ctx;
+    beaconT += dt;
+    const pulse = 0.72 + Math.sin(beaconT * 2.2) * 0.28;
+    lodGroup.traverse((o) => {
+      if (o.name === 'beacon' && o.material) {
+        if (o.material.transparent) o.material.opacity = 0.35 + pulse * 0.45;
+        else o.scale.setScalar(0.96 + pulse * 0.07);
+      }
+    });
     syncPlayerProxy(controller);
     if (exitGrace > 0) exitGrace -= dt;
 
@@ -1164,6 +1243,14 @@ export function createRegionManager({ scene, lights, state }) {
       }
     }
 
+    // props de reconhecimento ao redor de cada reino (antes da transição)
+    for (const def of defs) {
+      if (def.kind !== 'portal' || def.hasSilhouette || def.placeholder) continue;
+      const ring = makeSimpleSilhouette({ ...def, id: def.id });
+      // só os detalhes (beacons/props), sem duplicar a massa principal:
+      ring.children = ring.children.filter(c => c.name === 'beacon' || c.geometry?.type === 'CylinderGeometry');
+      if (ring.children.length) { lodGroup.add(ring); }
+    }
     log('RegionManager pronto. Regiões: ' + defs.map(d => `${d.id}${d.kind==='hub'?'(hub)':d.placeholder?'(slot)':''}`).join(', '));
   })().catch((e) => warn('RegionManager init error:', e));
 
@@ -1184,6 +1271,59 @@ export function createRegionManager({ scene, lights, state }) {
     interact,
     update,
     teleportTo,
+    // --- painel mestre (F10) ---
+    teleportPoints() {
+      const pts = defs.map(d => ({ id: d.id, label: d.name }));
+      pts.push(
+        { id: 'continente', label: 'Continente (centro)' },
+        { id: 'ponto:planicie_sul', label: 'Planície Sul (cauda)' },
+        { id: 'ponto:asa_leste', label: 'Asa Leste' },
+        { id: 'ponto:asa_oeste', label: 'Asa Oeste' },
+        { id: 'ponto:costa_norte', label: 'Costa Norte' },
+        { id: 'ponto:mirante_hub', label: 'Mirante do Hub (alto)' },
+      );
+      return pts;
+    },
+    async teleportPoint(id, controller) {
+      const spots = {
+        planicie_sul: [0, 1150], asa_leste: [1050, 40], asa_oeste: [-1050, 40],
+        costa_norte: [0, -1050], mirante_hub: [0, 520],
+      };
+      const key = String(id).replace('ponto:', '');
+      if (!spots[key]) return teleportTo(id, controller);
+      if (activePortal) await exitPortalRegion(controller);
+      const [x, z] = spots[key];
+      controller.x = x; controller.z = z;
+      controller.y = key === 'mirante_hub' ? 190 : continentTerrainHeight(x, z) + 3;
+      controller.vx = controller.vy = controller.vz = 0;
+      syncPlayerProxy(controller);
+      return { ok: true, region: key };
+    },
+    randomEvents() {
+      return {
+        hub: ['revoada','estrela_cadente','peixe_dourado','festa_geleia','enxame_vagalumes','chuva_de_petalas','vagalume_dourado','tempestade_subita','neblina_misteriosa','chuva_torrencial','cometa_verde','banda_dos_sapos','ventania_repentina','eclipse','chuva_meteoros','migracao_aves','chuva_de_sapos','cardume_pulando','travessia_de_veados','coro_noturno','raposa_curiosa'],
+        continente: ['revoada','chuva_de_petalas','estrela_cadente','ventania','vagalumes','travessia'],
+      };
+    },
+    triggerRandomEvent(scope, id) {
+      if (scope === 'continente') return window.__oooContinent?.triggerEvent(id) || null;
+      const life = hub?.life || hubAdapter?.region?.life;
+      if (life?.triggerRandom) { life.triggerRandom(id); return { id }; }
+      return null;
+    },
+    weatherStates() {
+      return ['ensolarado','calor','brisa','ventania','nublado','neblina','garoa','chuva','tempestade'];
+    },
+    setWeather(stateId) {
+      const w = hub?.weather || hubAdapter?.region?.weather;
+      if (w?.setState) { w.setState(stateId); return true; }
+      return false;
+    },
+    setHour(hour) {
+      const w = hub?.weather || hubAdapter?.region?.weather;
+      if (w?.setHour) { w.setHour(hour); return true; }
+      return false;
+    },
     dispose,
     // compat
     getRegionDef,

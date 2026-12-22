@@ -53,6 +53,7 @@ export function oooNavigation() {
   return nav;
 }
 export function oooStations({
+  world,
   wayfinding: nav,
   controller: c,
   actions,
@@ -65,15 +66,21 @@ export function oooStations({
     },
     prompt(c) {
       const p = nav.near(c);
-      return p
-        ? nav.has(p)
-          ? `✓ ${p.short} · selo recolhido`
-          : `E · Registrar ${p.name}`
-        : "";
+      if (p && !nav.has(p)) return `E · Registrar ${p.name}`;
+      // Acessos externos (portas, portais, escadas, cavernas) vêm depois do selo.
+      const door = world?.entrances?.near(c);
+      if (door) return world.entrances.prompt(door);
+      return p ? `✓ ${p.short} · selo recolhido` : "";
     },
     interact() {
       const p = nav.near(c);
-      if (!p || nav.has(p)) return;
+      if (!p || nav.has(p)) {
+        const door = world?.entrances?.near(c);
+        if (!door) return;
+        sound("contact");
+        report(world.entrances.use(door, c));
+        return;
+      }
       nav.stamp(p);
       actions.presentInteraction();
       sound("pillar");

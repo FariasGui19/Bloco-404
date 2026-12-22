@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as T from "../js/vendor/three.module.js";
 
 import { SpatialController } from "../js/dimension/controller.js";
 import { LIMIAR_SPACE } from "../js/dimension/sector-data.js";
 import { SPATIAL_SECTORS } from "../js/dimension/sector-registry.js";
 import { RUPTURE_ID } from "../js/dimension/rupture.js";
 import { OOO } from "../js/dimension/sectors/ooo.js";
+import { createDoors } from "../js/dimension/sectors/ooo/doors.js";
+import { model as oooModel } from "../js/dimension/sectors/ooo/space.js";
 import {
   SHORE,
   POIS,
@@ -19,6 +22,7 @@ import {
   CLOUD,
   terrainHeight as H,
   SPAWN,
+  P,
 } from "../js/dimension/sectors/ooo/geography.js";
 const state = () => ({
   player: { energy: 100, maxEnergy: 100 },
@@ -80,7 +84,9 @@ test("só Domínio + Baía concluída entra no mapa oficial; a Fenda e o sandbox
 test("matriz, proporção continental, batimetria e diagonal exata do chão visível", () => {
   const range = (k) =>
     Math.max(...SHORE.map((p) => p[k])) - Math.min(...SHORE.map((p) => p[k]));
-  assert(Math.abs(range(0) / range(1) - 1.15) < 0.02);
+  // r16: a península nordeste do Reino Doce estica o continente ao norte
+  // (302 × 354 plantas) — proporção atual ~0,85 (mais alto que largo)
+  assert(Math.abs(range(0) / range(1) - 0.85) < 0.02);
   assert(space.extent > Math.max(...SHORE.flat().map(Math.abs)) + 30);
   assert.equal(POIS.length, 13);
   assert.equal(new Set(POIS.map((p) => p.code)).size, 13);
@@ -106,8 +112,12 @@ test("matriz, proporção continental, batimetria e diagonal exata do chão vis�
         ) < 1e-6,
       );
     }
-  assert(H(27, 12) < -5 && H(-59, 39) < -2 && H(0, -97) > H(22, -48) + 24);
-  assert(H(-152, 29) > 3 && H(-150, 54) < -8);
+  assert(
+    H(...P(27, 12)) < -5 &&
+      H(...P(-59, 39)) < -2 &&
+      H(...P(0, -97)) > H(...P(22, -48)) + 24,
+  );
+  assert(H(...P(-152, 29)) > 3 && H(...P(-150, 54)) < -8);
   for (const p of POIS) assert(!space.blocked(p.x, p.y, p.z), p.name);
   for (let x = -2; x <= 2; x++)
     for (let z = -2; z <= 2; z++)
@@ -140,7 +150,8 @@ test("as estradas não são trechos soltos: uma rede parte da clareira e respeit
     ["casa", "C"],
     ["lago", "C"],
     ["gelo", "N"],
-    ["doce", "N"],
+    // r16: o POI doce é o PORTÃO do GLB na península nordeste — setor NE
+    ["doce", "NE"],
     ["negra", "NO"],
     ["fruta", "O"],
     ["fogo", "SO"],
@@ -164,6 +175,10 @@ test("doze trilhas terrestres percorridas nos dois sentidos com o controlador de
           y: space.groundAt(x, z, id === "cais" ? Infinity : H(x, z) + 0.8),
         });
       for (const pt of path.slice(1)) toward(c, pt);
+      // Assentar: o fim de trilha pode pegar o passo no ar numa encosta
+      // (beira de praia/duna) — a canário é a travessia completa em terra,
+      // não o instante exato de parada.
+      tick(c, 12, []);
       assert(!c.flying);
       assert(c.grounded);
     }
@@ -182,14 +197,17 @@ test("corrida sustentada e salto na clareira; acesso de corpo inteiro sob o teto
   const cave = POIS.find((p) => p.id === "ooo.geleca");
   assert(space.groundAt(cave.x, cave.z) > cave.y + 5);
   assert.equal(space.groundAt(cave.x, cave.z, cave.y + 0.4), cave.y);
-  for (const z of [51, 49, 47, 45, 43, 41])
-    assert(!space.blocked(104, H(104, z), z));
+  for (const z of [51, 49, 47, 45, 43, 41]) {
+    const [x, Z] = P(104, z);
+    assert(!space.blocked(x, H(x, Z), Z));
+  }
 });
 test("mar: cais → canal navegável → arco submerso → superfície; sem mudar de arquétipo", () => {
   const s = state(),
     p = structuredClone(s.progress),
-    c = ctrl({ x: -146, z: 4 }, s);
-  toward(c, [-149, 4]);
+    [dx, dz] = P(-145, 4),
+    c = ctrl({ x: dx, z: dz }, s);
+  toward(c, P(-145.5, 4));
   tick(c, 90, []);
   assert.equal(c.mode, "NADO");
   const route = ROUTES.find((r) => r.mode === "water");
@@ -205,8 +223,8 @@ test("mar: cais → canal navegável → arco submerso → superfície; sem muda
   assert.equal(c.mode, "NADO");
   assert(c.y > -0.7);
   for (const pt of route.points.slice(0, -1).reverse()) toward(c, pt);
-  toward(c, [-148, 0]);
-  toward(c, [-135, 0]);
+  toward(c, P(-145, 0));
+  toward(c, P(-135, 0));
   tick(c, 70, []);
   assert.equal(c.mode, "TERRA");
   assert(c.grounded);
@@ -217,11 +235,13 @@ test("voo: decolagem do ponto de entrada, navegação e pouso a 65 m; chão dist
   const s = state(),
     p = structuredClone(s.progress),
     c = ctrl(SPAWN, s);
-  tick(c, 570, ["Space"], ["KeyF"]);
+  // Voo de jornada: subida e travessia mais lentas (jornada épica) —
+  // mais ticks para decolar e cruzar até a plataforma da nuvem.
+  tick(c, 900, ["Space"], ["KeyF"]);
   assert(c.flying && c.y > CLOUD.y + 8);
   const mark = POIS.find((p) => p.id === "ooo.nuvem");
   toward(c, [mark.x, mark.z]);
-  tick(c, 270, ["ControlLeft"]);
+  tick(c, 420, ["ControlLeft"]);
   assert.equal(c.mode, "TERRA");
   assert(!c.flying && c.grounded);
   assert.equal(c.y, CLOUD.y);
@@ -250,4 +270,35 @@ test("selos em qualquer ordem e rumo selecionável só nesta visita", () => {
   assert(nav.record(s.progress, ctrl()).complete);
   assert.deepEqual(s, copy);
   assert.equal(OOO.navigation().progress.lit, 0);
+});
+
+test("acessos externos: 14 entradas livres, sinalizadas e acionáveis", () => {
+  const scene = new T.Scene(),
+    doors = createDoors(scene, oooModel.entrances);
+  // r15: o reino procedural tinha 2 entradas próprias (portão sul e castelo);
+  // substituído pelo GLB do Reino Doce (interações internas viram população
+  // futura — dinamicos_export do GLB guarda as 24 portas para depois).
+  assert(doors.list.length >= 14, `${doors.list.length} entradas`);
+  for (const e of oooModel.entrances) {
+    // Nascem desbloqueadas e identificáveis no próprio ponto.
+    const g = space.groundAt(e.x, e.z, e.y + 1);
+    assert(!space.blocked(e.x, g + 0.02, e.z), `${e.id} bloqueada`);
+    assert.equal(doors.near({ x: e.x, z: e.z, y: e.y }), e, e.id);
+    assert.match(doors.prompt(e), /^E · /);
+  }
+  // Escada da Casa na Árvore teletransporta ao varanda com chão firme.
+  const escada = oooModel.entrances.find((e) => e.lift),
+    c = { x: escada.x, z: escada.z, y: escada.y, vy: 9, grounded: false };
+  assert.match(doors.use(escada, c), new RegExp(escada.name.split(" ")[0]));
+  assert(c.grounded && c.vy === 0 && c.y === space.groundAt(c.x, c.z, c.y));
+  // Folha de porta abre perto (suave) e o faróis e folhas ficam na cena.
+  const porta = oooModel.entrances.find((e) => e.door);
+  const operador = { x: porta.x, z: porta.z, y: porta.y };
+  for (let i = 0; i < 40; i++) doors.update(operador, i / 60, false);
+  assert(doors.isOpen(porta.id));
+  assert(
+    scene.children.some((m) => m.name === "ooo-portas") &&
+      scene.children.some((m) => m.name === "ooo-farois"),
+  );
+  doors.dispose();
 });

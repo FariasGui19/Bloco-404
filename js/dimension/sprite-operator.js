@@ -215,7 +215,8 @@ export function createSpriteOperator({
     previousMedium,
     changeAge = 1,
     fromMedium,
-    chestLevel;
+    chestLevel,
+    floatClock = 0;
 
   function animate(c, camera, dt, { reducedMotion, action, visualDt = dt }) {
     const { progress, player } = state,
@@ -382,6 +383,15 @@ export function createSpriteOperator({
     chestLevel += (natural - chestLevel) * (1 - Math.exp(-dt * 12));
     if (!p.effect) lift += chestLevel - (p.clip === "tread" ? 0.44 : natural);
     pose.transfer = bridge;
+    // Pairar vivo: no voo a figura balança num leve vaivém no plano da tela
+    // (mais amplo parada, discreto em cruzeiro). O esterno continua ancorado
+    // no centro físico; só a inclinação do desenho respira.
+    floatClock = (floatClock + visualDt) % 1000;
+    const hover =
+      c.flying && !reducedMotion && !p.effect
+        ? (p.moving ? 0.022 : 0.05) * Math.sin(floatClock * 1.9) +
+          0.012 * Math.sin(floatClock * 4.7 + 1)
+        : 0;
     const strike = p.effect === "strike";
     // O azimute escolhe uma pintura já projetada. Inclinar só em Z, no
     // plano da tela: uma segunda projeção de Y achataria inclusive os óculos.
@@ -395,6 +405,7 @@ export function createSpriteOperator({
       visualYaw: strike ? action.yaw : fluidYaw,
       lean:
         pose.lean +
+        hover +
         (!p.painted && !reducedMotion && strike
           ? -0.11 * Math.sin(action.yaw - yaw) * Math.sin(Math.PI * p.u)
           : 0),

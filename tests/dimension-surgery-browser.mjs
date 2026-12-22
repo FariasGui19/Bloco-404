@@ -165,12 +165,18 @@ else {
     const energy = await page.evaluate(
       () => window.labDimension.runtime.controller.state.player.energy,
     );
-    await page.keyboard.press("l"); // Same cooldown is not bypassed by the new button.
+    // Same cooldown is not bypassed by the new button. A energia regenera a
+    // cada tick, então as duas leituras acontecem no mesmo evaluate — um
+    // frame de regen não pode se esconder entre probes assíncronas.
     assert.equal(
-      await page.evaluate(
-        () => window.labDimension.runtime.controller.state.player.energy,
-      ),
-      energy,
+      await page.evaluate(() => {
+        const player = window.labDimension.runtime.controller.state.player,
+          before = player.energy;
+        window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL" }));
+        window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyL" }));
+        return player.energy - before;
+      }),
+      0,
     );
     await page.selectOption("#archetype", "nucleo_dez_forma");
     await page.waitForFunction(

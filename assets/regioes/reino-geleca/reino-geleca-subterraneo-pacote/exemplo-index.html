@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bloco 404 · Reino Geleca</title>
+<script>
+function showErr(m){var d=document.getElementById('err');d.style.display='block';d.textContent=m;}
+addEventListener('error',function(e){showErr('Erro: '+(e.message||('falha ao carregar '+((e.target&&(e.target.src||e.target.href))||'recurso')+' (verifique a internet / servidor)')));},true);
+addEventListener('unhandledrejection',function(e){showErr('Erro: '+(e.reason&&e.reason.message||e.reason));});
+addEventListener('DOMContentLoaded',function(){document.getElementById('bEnter').addEventListener('click',function(){if(!window.__loaded)showErr('O motor 3D ainda não carregou. Precisa de internet (CDN do three.js) e, no modo modular, de um servidor HTTP.');});setTimeout(function(){if(!window.__loaded)showErr('O motor 3D não iniciou. Abra o console (F12) para ver o erro.');},8000);});
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","jszip":"https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm"}}</script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0f0a;font:14px/1.4 "Trebuchet MS","Segoe UI",system-ui,sans-serif;color:#eaffd8}
+canvas{display:block;width:100%;height:100%}
+.p{position:fixed;background:rgba(10,24,12,.78);border:2px solid #6fd33a;border-radius:14px;padding:10px 14px}
+#hud{top:12px;left:12px;min-width:250px}#hud div{display:flex;justify-content:space-between;gap:16px}#hud b{color:#c8ff7a;font-weight:600;text-align:right}
+#bar{bottom:12px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:94vw}
+select{font:inherit;color:#eaffd8;background:#16301a;border:1px solid #6fd33a;border-radius:10px;padding:7px 8px;max-width:190px}
+button{font:inherit;color:#0b1a0a;background:#b6f562;border:0;border-radius:10px;padding:8px 12px;cursor:pointer}button:hover{background:#d4ff8a}button:focus-visible{outline:3px solid #fff}
+#quests{left:12px;bottom:110px;max-width:290px;font-size:13px}#quests div{margin-top:3px}#msg{top:12px;right:12px;max-width:300px}#log{color:#ffe98a;margin-top:6px}#status{color:#c8ff7a}
+#err{display:none;position:fixed;left:12px;right:12px;top:50%;z-index:99;background:#4a0f0f;border:2px solid #ff6a5a;border-radius:12px;padding:14px;color:#ffd9d4}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(5,12,6,.55);text-align:center;padding:20px}
+#intro h1{margin:0;font-size:clamp(28px,6vw,54px);color:#c8ff7a}#intro button{font-size:20px;padding:14px 28px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="err"></div>
+<div id="hud" class="p">
+ <div>Camada <b id="hLayer">—</b></div><div>Hora / Ciclo <b id="hTime">—</b></div><div>Clima / Atmosfera <b id="hClimate">—</b></div><div>Previsão <b id="hFore">—</b></div><div>Temperatura <b id="hTemp">—</b></div>
+ <div>Molhado <b id="hWet">0%</b></div><div>Proteção <b id="hShelter">—</b></div><div>Nível da água/geleia <b id="hWater">—</b></div>
+ <div>Lore lida <b id="hLore">0 / 17</b></div><div>Vida <b id="hHp">—</b></div><div>Itens <b id="hInv">—</b></div><div>Eventos ativos <b id="hEvents">—</b></div><div>Evento / Interação <b id="hEvent">—</b></div>
+</div>
+<div id="msg" class="p"><div>WASD move · Espaço pula · Shift corre · arraste o mouse para girar · <b>[E]</b> interage · <b>[F]</b> ataca</div><div id="log"></div><div id="status"></div></div>
+<div id="quests" class="p"></div>
+<div id="bar" class="p">
+ <button id="bLayer">Alternar Superfície / Reino Geleca Subterrâneo (Transição)</button><button id="bMode">Visão Aérea / Câmera Livre</button>
+ <select id="selClimate" title="Clima"></select><button id="bClimate">Próximo Clima</button><button id="bDay">Dia / Noite</button><select id="selEvent" title="Disparar evento"></select><button id="bEvent">Evento Aleatório</button><select id="selTp" title="Ir para"></select><select id="selQ" title="Qualidade"><option value="alta">Qualidade: alta</option><option value="media">média</option><option value="baixa">baixa</option></select><button id="bSound">Som: ligado</button><button id="bAuto">Aleatórios: ligados</button>
+ <button id="bInteract">Interagir [E]</button><button id="bAttack">Atacar [F]</button><button id="bExport">Exportar GLB + módulos</button>
+</div>
+<div id="intro"><h1>Bloco 404 · Reino Geleca</h1><div>Deserto da Morte e Terras Ruins, com um reino gelatinoso brilhando logo abaixo.</div><button id="bEnter">Entrar na Região</button></div>
+<script type="module" src="exemplo-main.js"></script>
+</body></html>

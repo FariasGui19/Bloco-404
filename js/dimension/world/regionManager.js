@@ -70,8 +70,9 @@ const REGION_DEFS = [
     center: R.reino_doce,
     triggerRadius: 140,
     // entrada: ao sul do reino (frente do portão, voltado para o hub)
-    entry: { x: R.reino_doce.x, z: R.reino_doce.z + 260, yaw: Math.PI },
-    exit: { x: R.reino_doce.x, z: R.reino_doce.z + 360, yaw: 0 },
+    entry: { x: R.reino_doce.x, z: R.reino_doce.z + 340, yaw: Math.PI },
+    exit: { x: R.reino_doce.x, z: R.reino_doce.z + 420, yaw: 0 },
+    enterRadius: 270, exitRadius: 520,
     glb: 'assets/models/reino_doce.glb',
     lodGlb: null, // usa fachada procedural leve (silhueta externa)
     hasFacade: true,
@@ -84,6 +85,7 @@ const REGION_DEFS = [
     triggerRadius: 120,
     entry: { x: R.reino_gelado.x, z: R.reino_gelado.z + 180, yaw: Math.PI },
     exit: { x: R.reino_gelado.x, z: R.reino_gelado.z + 260, yaw: 0 },
+    enterRadius: 150, exitRadius: 280,
     glb: 'assets/regioes/reino-gelado/vale_aurora/assets/vale_aurora.glb',
     lodGlb: null, // sem LOD externo: usa silhueta leve
     hasSilhouette: true,
@@ -94,8 +96,9 @@ const REGION_DEFS = [
     kind: 'portal',
     center: R.reino_geleca,
     triggerRadius: 140,
-    entry: { x: R.reino_geleca.x, z: R.reino_geleca.z + 180, yaw: Math.PI },
-    exit: { x: R.reino_geleca.x, z: R.reino_geleca.z + 280, yaw: 0 },
+    entry: { x: R.reino_geleca.x, z: R.reino_geleca.z + 320, yaw: Math.PI },
+    exit: { x: R.reino_geleca.x, z: R.reino_geleca.z + 400, yaw: 0 },
+    enterRadius: 240, exitRadius: 560, lodScale: 0.6,
     glbSuperficie: 'assets/regioes/reino-geleca/reino-geleca-subterraneo-pacote/deserto_terras_ruins_superficie.glb',
     glbSubterraneo: 'assets/regioes/reino-geleca/reino-geleca-subterraneo-pacote/reino_geleca_subterraneo.glb',
     lodGlb: 'assets/regioes/reino-geleca/reino-geleca-subterraneo-pacote/deserto_terras_ruins_lod_externo.glb',
@@ -106,8 +109,9 @@ const REGION_DEFS = [
     kind: 'portal',
     center: R.marceline,
     triggerRadius: 120,
-    entry: { x: R.marceline.x, z: R.marceline.z + 160, yaw: Math.PI },
-    exit: { x: R.marceline.x, z: R.marceline.z + 240, yaw: 0 },
+    entry: { x: R.marceline.x, z: R.marceline.z + 290, yaw: Math.PI },
+    exit: { x: R.marceline.x, z: R.marceline.z + 370, yaw: 0 },
+    enterRadius: 220, exitRadius: 480, lodScale: 0.75,
     glb: 'assets/regioes/marceline/ninho-do-eco-pacote/ninho_do_eco.glb',
     lodGlb: 'assets/regioes/marceline/ninho-do-eco-pacote/ninho_do_eco_lod_externo.glb',
   },
@@ -261,6 +265,7 @@ export function createRegionManager({ scene, lights, state }) {
       const pz = def.center.z;
       const py = continentTerrainHeight(px, pz);
       obj.position.set(px, py, pz);
+      if (def.lodScale) obj.scale.setScalar(def.lodScale);
       obj.traverse((o) => {
         if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; }
       });
@@ -453,7 +458,7 @@ export function createRegionManager({ scene, lights, state }) {
       if (def.id === 'marceline') adapter = await mountMarceline(def, controller);
       else if (def.id === 'reino_gelado') adapter = await mountIceKingdom(def, controller);
       else if (def.id === 'reino_geleca') adapter = await mountGelecaRegion(def, controller);
-      else if (def.id === 'reino_doce') adapter = await mountCandyKingdom(def, controller);
+      else if (def.id === 'reino_doce') adapter = await mountCandyKingdom(def, controller, { scene, loader, log });
       else throw new Error(`Região sem montador: ${def.id}`);
 
       activePortalAdapter = adapter;
@@ -567,7 +572,7 @@ export function createRegionManager({ scene, lights, state }) {
     });
 
     return {
-      def,
+      def, sea: -999, extent: 460, ceiling: 220, minY: -160,
       region,
       anchors: region.anchors || {},
       files: [def.glb, def.lodGlb].filter(Boolean),
@@ -639,7 +644,7 @@ export function createRegionManager({ scene, lights, state }) {
     }
 
     return {
-      def,
+      def, sea: -999, extent: 220, ceiling: 180, minY: -120,
       region,
       anchors: region.anchors || {},
       files: [def.glb],
@@ -728,7 +733,7 @@ export function createRegionManager({ scene, lights, state }) {
     } catch (e) { warn('geleca bus hook:', e); }
 
     return {
-      def,
+      def, sea: -999, extent: 560, ceiling: 220, minY: -220,
       region,
       anchors: region.anchors?.[region.layer] || region.anchors?.superficie || {},
       files: [def.glbSuperficie, def.glbSubterraneo, def.lodGlb].filter(Boolean),
@@ -982,7 +987,8 @@ export function createRegionManager({ scene, lights, state }) {
       activePortalAdapter.update(dt, ctx);
     }
 
-    // auto-trigger de entrada em portal (quando no continente)
+    // auto-trigger: cruzar o perímetro do reino (a pé, pelo portão ou
+    // voando baixo) carrega a região; o LOD/fachada é só a vista de longe.
     if (!activePortal && !busy) {
       for (const def of defs) {
         if (def.kind !== 'portal' || def.placeholder) continue;
@@ -990,14 +996,22 @@ export function createRegionManager({ scene, lights, state }) {
         if (cd > 0) { entryCooldown.set(def.id, cd - dt); continue; }
         const ex = def.entry?.x ?? def.center.x;
         const ez = def.entry?.z ?? def.center.z;
-        const d = Math.hypot(controller.x - ex, controller.z - ez);
-        if (d < 18) {
-          // cruzou o perímetro de entrada
+        const dGate = Math.hypot(controller.x - ex, controller.z - ez);
+        const dCenter = Math.hypot(controller.x - def.center.x, controller.z - def.center.z);
+        const crossed = dGate < 22 || (dCenter < (def.enterRadius || 160) && controller.y < 230);
+        if (crossed) {
           entryCooldown.set(def.id, 6); // evita reentrar imediatamente
           requestEnter(def.id, controller);
           break;
         }
       }
+    }
+
+    // auto-saída: voar/andar para fora do mapa da região volta ao continente
+    if (activePortal && !busy && exitGrace <= 0) {
+      const def = getRegionDef(activePortal);
+      const r = def?.exitRadius || 520;
+      if (Math.hypot(controller.x, controller.z) > r) requestExit(controller);
     }
 
     // cooldown de saída (quando volta ao continente)
@@ -1177,7 +1191,7 @@ export function createRegionManager({ scene, lights, state }) {
 }
 
   // ---- Reino Doce (GLB + fachada) ----
-  async function mountCandyKingdom(def, controller) {
+  async function mountCandyKingdom(def, controller, { scene, loader, log }) {
     // Importa dados do reino (já copiados para world/reino-doce/)
     const data = await import('./reino-doce/reinoDoceData.js');
     const { REINO_DOCE_SITE, REINO_DOCE_META, REINO_DOCE_GATE, REINO_DOCE_FLOOR, REINO_DOCE_SOLIDS } = data;
@@ -1224,10 +1238,14 @@ export function createRegionManager({ scene, lights, state }) {
       o.castShadow = false;
       o.receiveShadow = false;
       o.frustumCulled = true;
-      if (grupo === 'colisao_chao' || grupo === 'colisao_parede') {
+      if (grupo === 'colisao_parede') {
         o.visible = false;
         return;
       }
+      // colisao_chao é também o terreno visual do reino (vertex colors
+      // verdes/rosa, ±440 m): escondê-lo deixava casas e jogador
+      // flutuando sobre o fundo. Só a parede de colisão é invisível.
+      if (grupo === 'colisao_chao') o.material = matDoce;
       o.material = grupo === 'decoracao_visual_vidro' ? matVidro : matDoce;
       o.updateMatrix();
       o.updateMatrixWorld(true);
@@ -1302,7 +1320,11 @@ export function createRegionManager({ scene, lights, state }) {
     // âncora de spawn: portão (entrada sul)
     const gateWorldX = OX + REINO_DOCE_GATE.x * S;
     const gateWorldZ = OZ + REINO_DOCE_GATE.z * S;
-    const spawnPos = new T.Vector3(gateWorldX, floorSample(gateWorldX, gateWorldZ) + 0.5, gateWorldZ + 14);
+    // Spawn DENTRO do portão (norte dele, rumo ao castelo): +14 ao sul
+    // caía fora da malha do terreno (z local 442 > 440) e de frente
+    // para o muro, flutuando sobre o fundo.
+    const spawnZ = gateWorldZ - 16;
+    const spawnPos = new T.Vector3(gateWorldX, floorSample(gateWorldX, spawnZ) + 0.5, spawnZ);
 
     const anchors = {
       ancora_spawn: { position: spawnPos.clone() },
@@ -1314,7 +1336,7 @@ export function createRegionManager({ scene, lights, state }) {
     log(`Reino Doce montado: ${Object.values(stats).join('/')} meshes por grupo, ${solidBoxes.length} sólidos`);
 
     return {
-      def,
+      def, sea: -999, extent: 500, ceiling: 240, minY: -80,
       region: { root, model },
       anchors,
       files: [def.glb],

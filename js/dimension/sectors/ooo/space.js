@@ -28,6 +28,7 @@ export function terrainHeight(x, z) {
     const h = a.terrainHeight(x, z);
     if (h != null && Number.isFinite(h)) return h;
   }
+  if (rm?.activePortal) return -60; // dentro de região: sem chão fantasma do continente
   // hub (casa na árvore) tem prioridade no centro
   const hub = rm?.hubAdapter;
   if (hub && !rm?.activePortal && Math.hypot(x, z) < HUB_PHYSICS_R) {
@@ -45,6 +46,7 @@ export function groundAt(x, z, feet = Infinity) {
     const h = a.groundAt(x, z, feet);
     if (h != null && Number.isFinite(h)) return h;
   }
+  if (rm?.activePortal) return -60;
   // hub (casa na árvore) tem prioridade no centro
   const hub = rm?.hubAdapter;
   if (hub && !rm?.activePortal && Math.hypot(x, z) < HUB_PHYSICS_R) {
@@ -98,7 +100,10 @@ export const OOO_SPACE = {
   },
   get sea() {
     const a = activeAdapter();
-    return a?.sea ?? 0;
+    // dentro de região portal não há mar do continente (subsolo/caverna
+    // abaixo de y=0 não podem virar nado)
+    if (a) return a.sea ?? -999;
+    return 0;
   },
   terrainHeight,
   groundAt,

@@ -142,7 +142,7 @@ export async function mountRegion({ scene, glbUrl, glbBuffer, config, playerRef,
   }
   function dispose() {
     if (disposed) return; disposed = true;
-    environment.dispose(); caveLights.forEach((l) => { scene.remove(l); l.dispose(); }); audio.dispose(); life.dispose(); weather.dispose(); ambience.dispose(); scene.remove(model, fire); fire.dispose();
+    environment.dispose(); caveLights.forEach((l) => { scene.remove(l); l.dispose(); }); audio.dispose(); life.dispose(); weather.dispose(); ambience.dispose(); scene.remove(model, fire); fire.dispose(); caveLights.forEach((l) => { scene.remove(l); l.dispose(); });
     const seen = new Set();
     model.traverse((o) => {
       if (!o.isMesh) return;

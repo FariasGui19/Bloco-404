@@ -9,7 +9,8 @@ export function createReinoDoceFacade({ x = 0, y = 0, z = 0 } = {}) {
   const S = REINO_DOCE_SITE.escala;
   const [wlo, whi] = REINO_DOCE_META.wallBBox;
   const x0 = wlo[0], x1 = whi[0], z0 = wlo[2], z1 = whi[2];
-  const topo = whi[1];
+  // wallBBox[1][1] vem com sentinel do extrator (-1e9); altura real do muro ~12
+  const topo = Number.isFinite(whi[1]) && whi[1] > 0 && whi[1] < 1e6 ? whi[1] : 12;
   const esp = 9;
   const gap = REINO_DOCE_GATE.largura / 2 + 4;
   const gx = REINO_DOCE_GATE.x;

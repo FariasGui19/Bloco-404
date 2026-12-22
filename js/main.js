@@ -1,3 +1,4 @@
+import { initGuiaVideo } from './guia-video.js';
 import { SPRITES_ENCAIXE } from './data/worlds/arquipelago-rotas-perdidas/docas-encaixe.js';
 import { initDimensionModule } from './dimension/ui.js';
 import { avancarAnimacaoDocas } from './engine/docas-animation.js';
@@ -15,6 +16,10 @@ import { initTravessiaNeblina, atualizarRadioNeblina, atualizarViagemNeblina, de
 //
 // Diretor do jogo.
 // =====================================================================
+
+// Guia de enquadramento 9:16 (F9): overlay só-CSS para gravação vertical,
+// desligado por padrão — zero impacto em jogo/câmera/perf.
+initGuiaVideo();
 
 import { updateBasicCombat, tryBasicAttack } from './game/combat.js';
 import { updateHealth } from './game/health.js';

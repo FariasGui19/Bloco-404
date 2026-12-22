@@ -1,94 +1,210 @@
-import * as T from "../../../vendor/three.module.js";
-import { POIS, ROUTES } from "./geography.js";
-import { landscape, paths, ocean, mapPalette } from "./terrain.js";
-import { model } from "./space.js";
-import { scenery } from "./scenery.js";
-export function createOooScene() {
-  const scene = new T.Scene(),
-    skyColor = new T.Color("#c6e3da"),
-    under = new T.Color("#579b9b");
-  scene.background = skyColor;
-  scene.fog = new T.Fog(skyColor, 104, 360);
-  const sky = new T.Mesh(
-    new T.SphereGeometry(530, 32, 17),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms: {
-        zen: { value: new T.Color("#529fc2") },
-        mid: { value: new T.Color("#86cbd6") },
-        rim: { value: skyColor },
-        sun: { value: new T.Color("#ffedb6") },
-      },
-      vertexShader:
-        "varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `uniform vec3 zen,mid,rim,sun;varying vec3 direction;void main(){vec3 n=normalize(direction);vec3 col=mix(rim,mid,smoothstep(-.055,.27,n.y));col=mix(col,zen,smoothstep(.18,.88,n.y));float d=distance(n,normalize(vec3(-.52,.52,-.79)));col=mix(col,sun,(1.-smoothstep(.037,.040,d))*.94+.07*(1.-smoothstep(.04,.23,d)));gl_FragColor=vec4(col,1.);\n#include <colorspace_fragment>\n}`,
-    }),
-  );
-  sky.renderOrder = -10;
-  sky.frustumCulled = false;
-  scene.add(sky);
-  scene.add(new T.HemisphereLight("#fff9e6", "#ccbf9f", 1.63));
-  const sun = new T.DirectionalLight("#ffefd7", 1.75);
-  sun.position.set(-50, 80, 37);
+import * as T from '../../../vendor/three.module.js';
+import { createContinentTerrain } from '../../world/continentTerrain.js';
+import { createRegionManager } from '../../world/regionManager.js';
+import { bindOooSpace } from './space.js';
+import { POIS, ROUTES } from './geography.js';
+
+export function createOooScene({ state }) {
+  const scene = new T.Scene();
+  scene.background = new T.Color('#c6e3da');
+
+  // Luzes globais (pacotes de região podem manipulá-las quando montados)
+  const hemi = new T.HemisphereLight(0xfff6de, 0x6e7a58, 1.25);
+  scene.add(hemi);
+  const sun = new T.DirectionalLight(0xffefd7, 1.55);
+  sun.position.set(-120, 220, 140);
+  sun.castShadow = false;
   scene.add(sun);
-  const chunks = Array.from({ length: 9 }, (_, i) => {
-    const group = new T.Group();
-    group.name = ["NO", "N", "NE", "O", "C", "L", "SO", "S", "SE"][i];
-    scene.add(group);
-    return { group };
+  scene.add(sun.target);
+  const lights = { sun, hemi };
+
+  // Fog/atmosfera base do continente
+  const fogColor = new T.Color('#c6e3da');
+  scene.fog = new T.Fog(fogColor, 220, 1800);
+
+  // Céu simples
+  const skyGeo = new T.SphereGeometry(2600, 24, 12);
+  const skyMat = new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    uniforms: {
+      top: { value: new T.Color('#4f9ec7') },
+      mid: { value: new T.Color('#8ecfda') },
+      bot: { value: new T.Color('#dbeee8') },
+    },
+    vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;
+      void main(){ float h = normalize(vP).y * 0.5 + 0.5; vec3 c = mix(bot, mid, smoothstep(0.35,0.62,h)); c = mix(c, top, smoothstep(0.62,1.0,h)); gl_FragColor = vec4(c,1.0); }`,
   });
-  landscape(chunks, model.shadows);
-  scene.add(paths());
-  const water = ocean();
-  scene.add(water.mesh);
-  const art = scenery(scene, chunks, model);
-  for (const ch of chunks) ch.bounds = new T.Box3().setFromObject(ch.group);
-  const frustum = new T.Frustum(),
-    vp = new T.Matrix4();
-  let submerged = null;
+  const sky = new T.Mesh(skyGeo, skyMat);
+  sky.frustumCulled = false;
+  sky.name = 'sky-dome';
+  scene.add(sky);
+
+  // Continente base
+  const continent = createContinentTerrain({ scene });
+
+  // Region manager (hub + portais)
+  const regionManager = createRegionManager({ scene, lights, state });
+  regionManager.setContinentGroup(continent.group);
+
+  // Liga o espaço físico ao continente + region manager
+  bindOooSpace({ continent, regionManager });
+
+  // Chunks virtuais para o HUD de performance (1 chunk = continente)
+  const chunks = [
+    { group: continent.group, bounds: new T.Box3().setFromCenterAndSize(new T.Vector3(0,0,0), new T.Vector3(4800, 600, 4800)) },
+  ];
+
+  // Camera solids (paredes invisíveis não necessárias no continente base)
+  const cameraSolids = [];
+
+  // Entrances/portais (compatível com stations: near/prompt/use)
+  const entrances = {
+    near(controller) {
+      return regionManager.nearPortal(controller);
+    },
+    prompt(door) {
+      if (!door) return '';
+      if (door.type === 'portal') return `E · Entrar em ${door.name}`;
+      if (door.type === 'exit') return `E · Voltar às Terras de Ooo`;
+      if (door.type === 'slot') return `Reino de Fogo (em breve)`;
+      return '';
+    },
+    use(door, controller) {
+      if (!door) return 'Nada aqui.';
+      if (door.type === 'portal') {
+        regionManager.requestEnter(door.id, controller);
+        return `Entrando em ${door.name}...`;
+      }
+      if (door.type === 'exit') {
+        regionManager.requestExit(controller);
+        return 'Saindo da região...';
+      }
+      if (door.type === 'slot') {
+        return 'Este slot está reservado para o Reino de Fogo (ZIP será plugado em seguida).';
+      }
+      return '';
+    },
+  };
+
+  const layout = { pois: POIS, routes: ROUTES, mapPalette: null };
+  const environment = {
+    textures: [],
+    setCamera(camera, below, _y) {
+      sky.position.copy(camera.position);
+      if (regionManager.activePortal) {
+        // região portal controla seu próprio fog/background
+        sky.visible = false;
+        return;
+      }
+      sky.visible = !below;
+      // Se o hub (casa-arvore) já está montado, ele controla fog/background/luzes.
+      // Só definimos fallback se ainda não houver weather do hub.
+      const hubWeather = regionManager.hubAdapter?.region?.weather;
+      if (!hubWeather) {
+        scene.fog = scene.fog || new T.Fog(fogColor, 220, 1800);
+        scene.fog.color.copy(below ? new T.Color('#4a8b95') : fogColor);
+        scene.fog.near = below ? 1 : 220;
+        scene.fog.far = below ? 90 : 1800;
+        scene.background = scene.fog.color;
+      }
+      camera.far = below ? 120 : 2600;
+      camera.updateProjectionMatrix();
+    },
+    dispose() {
+      disposed = true;
+      try { if (window.__oooRegionManager === regionManager) { delete window.tpRegiao; delete window.__oooRegionManager; delete window.__oooController; } } catch {}
+      try { regionManager.dispose(); } catch (e) { console.warn('[OOO] regionManager dispose:', e); }
+      try { continent.dispose(); } catch (e) { console.warn('[OOO] continent dispose:', e); }
+      try {
+        scene.remove(sky);
+        skyGeo.dispose();
+        skyMat.dispose();
+      } catch {}
+    },
+  };
+
+  let disposed = false;
+  let lastT = 0;
+
+  // Comando de teste (console): window.tpRegiao('reino_doce')
+  function installTpRegiao() {
+    window.__oooController = null;
+    window.__oooRegionManager = regionManager;
+    window.tpRegiao = (nome) => {
+      const c = window.__oooController;
+      if (!c) {
+        console.warn('[tpRegiao] controller indisponível (entre no modo 3D primeiro).');
+        return Promise.resolve({ ok: false, error: 'no-controller' });
+      }
+      console.log(`[tpRegiao] solicitando teleporte para "${nome}"...`);
+      return regionManager.teleportTo(nome, c).then((r) => {
+        const active = regionManager.activePortalDef;
+        console.log('[tpRegiao] resultado:', r);
+        if (active) {
+          console.log('[tpRegiao] região ativa:', active.name, '| arquivos:', (regionManager.activePortalAdapter?.files || []), '| coords:', { x: c.x, y: c.y, z: c.z });
+        } else {
+          console.log('[tpRegiao] no continente/hub | coords:', { x: c.x, y: c.y, z: c.z });
+        }
+        return r;
+      }).catch((err) => {
+        console.error('[tpRegiao] erro:', err);
+        return { ok: false, error: String(err) };
+      });
+    };
+    console.log('[OOO] window.tpRegiao(nome) pronto. Regiões: casa_arvore, reino_doce, reino_gelado, reino_geleca, marceline, reino_fogo');
+  }
+  installTpRegiao();
+
+  // quando o hub terminar de montar, loga
+  regionManager.ready.then(() => {
+    const hub = regionManager.hubAdapter;
+    console.log('[OOO] Hub Casa na Árvore pronto.');
+    console.log('[OOO] Pasta/arquivos carregados (hub): assets/regioes/casa-arvore/casa-arvore-pacote/ (casa_arvore.glb + modulos)');
+    console.log('[OOO] Spawn:', { x: 34, y: 3, z: 2 });
+    if (hub?.anchors) console.log('[OOO] Âncoras hub:', Object.keys(hub.anchors).length);
+    console.log('[OOO] Regiões registradas:');
+    for (const d of regionManager.defs) {
+      console.log(`  - ${d.id}: ${d.name} | tipo=${d.kind}${d.placeholder?' (SLOT RESERVADO)':''} | centro continente=(${d.center?.x ?? 0}, ${d.center?.z ?? 0}) | glb=${d.glb || d.glbSuperficie || '(nenhum)'} | lod=${d.lodGlb || '(silhueta/fachada)'}`);
+    }
+  }).catch((e) => console.warn('[OOO] Hub mount falhou:', e));
+
   return {
     scene,
     chunks,
-    cameraSolids: art.proxies,
-    layout: { pois: POIS, routes: ROUTES, mapPalette },
-    update(c, time, reduced) {
-      water.uniforms.uTime.value = reduced ? 0 : time;
-    },
-    environment: {
-      setCamera(camera, below) {
-        if (submerged !== below) {
-          submerged = below;
-          sky.visible = !below;
-          camera.far = below ? 48 : 720;
-          camera.updateProjectionMatrix();
-          scene.background = below ? under : skyColor;
-          scene.fog.color.copy(scene.background);
-          scene.fog.near = below ? 3 : 104;
-          scene.fog.far = below ? 42 : 360;
-          water.uniforms.sub.value = below ? 1 : 0;
+    cameraSolids,
+    layout,
+    life: { frame() { return {}; } },
+    entrances,
+    environment,
+    regionManager,
+    materials: {},
+    update(controller, time, reduced, dt) {
+      if (disposed) return;
+      lastT = time;
+      window.__oooController = controller;
+
+      // atualiza o region manager (ele sincroniza playerProxy e regiões)
+      regionManager.update(dt, { controller, time, reduced, state });
+
+      // atualiza continente (animação leve / água se houver)
+      continent.update(dt, time);
+
+      // ambiente (ajustes simples do sky quando fora de região portal)
+      if (!regionManager.activePortal) {
+        // leve variação de dia/noite baseada no tempo do hub, se houver
+        const hubWeather = regionManager.hubAdapter?.region?.weather;
+        if (hubWeather) {
+          const dark = clamp(1 - (hubWeather.daylight ?? 1), 0, 1);
+          fogColor.setRGB(lerp(0.78, 0.08, dark), lerp(0.89, 0.10, dark), lerp(0.86, 0.18, dark));
+        } else {
+          fogColor.set('#c6e3da');
         }
-        sky.position.copy(camera.position);
-        art.setCamera(camera.position);
-        camera.updateMatrixWorld();
-        vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-        frustum.setFromProjectionMatrix(vp);
-        for (const ch of chunks) {
-          ch.group.visible = frustum.intersectsBox(ch.bounds);
-          if (ch.group.visible) {
-            const b = ch.landBounds,
-              { x, z, y } = camera.position,
-              dist = Math.hypot(
-                Math.max(b.x - x, 0, x - b.x2),
-                Math.max(b.z - z, 0, z - b.z2),
-                Math.max(0, y - 40),
-              );
-            ch.ground.visible = dist < (ch.ground.visible ? 70 : 63);
-            ch.distantGround.visible = !ch.ground.visible;
-          }
-        }
-      },
-      dispose: () => art.dispose(),
+      }
     },
   };
 }
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }

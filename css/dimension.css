@@ -886,6 +886,13 @@ body.dimension-active {
 .morpher-body small { color:#adc0c9; font-size:9px; }
 .morpher-body p { margin:0; font-size:9px; }
 .morpher-body :disabled { opacity:.45; }
+.morpher-body fieldset { border:1px solid #92adbc55; margin:0; padding:8px; display:grid; gap:7px; }
+.morpher-body legend { padding:0 4px; color:#f3c372; font-size:10px; }
+.morpher-body [data-tp-buttons] { display:flex; flex-wrap:wrap; gap:5px; }
+.morpher-body button { background:#1d3547; color:#d5e8e9; border:1px solid #92adbc88; padding:5px 8px; font:10px monospace; cursor:pointer; }
+.morpher-body button:hover { border-color:#f3c372; color:#f3c372; }
+.morpher-body [data-master-status] { min-height:14px; color:#9ad7c8; font-size:10px; }
+.morpher-body input[type=range] { width:100%; }
 @media(max-width:760px) { .dimension-morpher { left:10px; top:116px; width:260px; } .morpher-body { max-height:48vh; } }
 @media(max-height:600px) { .dimension-morpher { top:75px; } .morpher-body { max-height:55vh; } }
 

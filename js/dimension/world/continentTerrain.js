@@ -126,6 +126,28 @@ function biomeWeights(x, z) {
   return { north, ice, candy, marceline, desert, geleca, fire, fireSlot, plains };
 }
 
+export function biomeAt(x, z) {
+  const b = biomeWeights(x, z);
+  const entries = [
+    ['gelado', Math.max(b.ice, b.north * 0.85)], ['doce', b.candy],
+    ['marceline', b.marceline], ['geleca', Math.max(b.geleca, b.desert * 0.8)],
+    ['fogo', Math.max(b.fireSlot, b.fire * 0.8)], ['planicie', b.plains],
+  ];
+  const total = entries.reduce((a, [, w]) => a + w, 0) || 1;
+  const weights = Object.fromEntries(entries.map(([k, w]) => [k, w / total]));
+  const dominant = entries.reduce((a, e) => (e[1] > a[1] ? e : a), entries[0])[0];
+  return { dominant, weights };
+}
+// Atmosfera por bioma: a cena mistura estes valores pelos pesos (sem corte seco).
+export const BIOME_ATMOSPHERE = Object.freeze({
+  planicie:  { fog: '#c6e3da', fogNear: 260, fogFar: 1900, sun: '#ffefd7', sunI: 1.55, hemiI: 1.25, skyTop: '#4f9ec7', skyMid: '#8ecfda' },
+  gelado:    { fog: '#dceef6', fogNear: 140, fogFar: 1250, sun: '#eaf6ff', sunI: 1.35, hemiI: 1.35, skyTop: '#6fb3d8', skyMid: '#cfe9f4' },
+  doce:      { fog: '#f6dbe8', fogNear: 240, fogFar: 1750, sun: '#fff0dd', sunI: 1.6,  hemiI: 1.3,  skyTop: '#7db8dd', skyMid: '#f2cfe0' },
+  marceline: { fog: '#8d84b8', fogNear: 110, fogFar: 1050, sun: '#cfc4ee', sunI: 1.05, hemiI: 0.95, skyTop: '#4a4a86', skyMid: '#8d84b8' },
+  geleca:    { fog: '#e8d9a8', fogNear: 170, fogFar: 1350, sun: '#ffe9b8', sunI: 1.75, hemiI: 1.2,  skyTop: '#6fb6cf', skyMid: '#e8d9a8' },
+  fogo:      { fog: '#c98a6a', fogNear: 130, fogFar: 1150, sun: '#ffb37a', sunI: 1.45, hemiI: 1.0,  skyTop: '#7a5a6a', skyMid: '#c98a6a' },
+});
+
 function roadFactor(x, z) {
   // trilhas leves do centro para os portais
   let road = 0;
@@ -225,7 +247,11 @@ export function terrainHeight(x, z) {
 }
 
 function colorAt(x, z, h) {
-  const b = biomeWeights(x, z);
+  // fronteira de bioma orgânica: deforma a amostra com ruído de baixa
+  // frequência para a mistura não seguir círculos perfeitos.
+  const wx = x + (fbm(x * 0.004 + 40, z * 0.004, 3) - 0.5) * 260;
+  const wz = z + (fbm(x * 0.004, z * 0.004 - 40, 3) - 0.5) * 260;
+  const b = biomeWeights(wx, wz);
   const n = fbm(x * 0.04, z * 0.04, 2);
   const n2 = fbm(x * 0.12 + 11, z * 0.12 - 7, 2);
 
@@ -551,6 +577,158 @@ function buildVegetation() {
   };
 }
 
+
+// ---- Fauna do continente + eventos aleatórios ----
+// Rotinas leves e visíveis fora do hub: pastar/vagar/fugir, bandos em
+// círculo, borboletas. Eventos disparam sozinhos (45–100 s) e também via
+// triggerEvent(id) pelo painel mestre.
+export const CONTINENT_EVENTS = Object.freeze({
+  revoada: 'Revoada sobre o continente',
+  chuva_de_petalas: 'Chuva de pétalas',
+  estrela_cadente: 'Estrela cadente',
+  ventania: 'Ventania repentina',
+  vagalumes: 'Enxame de vagalumes',
+  travessia: 'Travessia de veados',
+});
+function buildContinentLife() {
+  const group = new T.Group(); group.name = 'continent-fauna';
+  const mats = [];
+  const mat = (c, o = {}) => { const m = new T.MeshLambertMaterial({ color: c, ...o }); mats.push(m); return m; };
+  const sph = new T.SphereGeometry(1, 8, 6), box = new T.BoxGeometry(1, 1, 1);
+  const part = (g, geo, m, pos, sc) => { const o = new T.Mesh(geo, m); o.position.set(...pos); if (sc) o.scale.set(...sc); g.add(o); return o; };
+  const rng = (() => { let seed = 404; return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; })();
+  const agents = [];
+  const spots = [];
+  for (let i = 0; i < 220 && spots.length < 46; i++) {
+    const a = rng() * Math.PI * 2, d = 380 + rng() * 1250;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (phoenixMask(x, z) < 0.45) continue;
+    const h = terrainHeight(x, z); if (h < 1.5 || h > 60) continue;
+    if (Object.values(R).some(r => Math.hypot(x - r.x, z - r.z) < r.radius * 0.75)) continue;
+    spots.push({ x, z, h, biome: biomeAt(x, z).dominant });
+  }
+  const bodyMats = { planicie: mat(0xb07a48), doce: mat(0xf2a8c8), gelado: mat(0xeef4f8), geleca: mat(0x9ac35a), marceline: mat(0x5b4a7a), fogo: mat(0x8a4a2a) };
+  spots.forEach((sp, i) => {
+    const kind = i % 5 === 4 ? 'borboleta' : i % 3 === 2 ? 'coelho' : 'veado';
+    const g = new T.Group();
+    if (kind === 'veado') {
+      const m = bodyMats[sp.biome] || bodyMats.planicie;
+      part(g, sph, m, [0, 1.0, 0], [0.5, 0.42, 0.85]);
+      g.userData.head = part(g, sph, m, [0, 1.75, 1.0], [0.2, 0.18, 0.3]);
+      for (const sx of [-1, 1]) part(g, box, mat(0xd8c8a0), [sx * 0.14, 2.05, 0.95], [0.04, 0.5, 0.04]).rotation.z = -sx * 0.4;
+      g.userData.legs = [[0.2, 0.5], [-0.2, 0.5], [0.2, -0.5], [-0.2, -0.5]].map(([x, z]) => part(g, box, m, [x, 0.4, z], [0.09, 0.8, 0.09]));
+    } else if (kind === 'coelho') {
+      const m = mat(0xefe6d2);
+      part(g, sph, m, [0, 0.35, 0], [0.35, 0.3, 0.5]);
+      g.userData.head = part(g, sph, m, [0, 0.55, 0.45], [0.2, 0.2, 0.2]);
+      part(g, box, mat(0xffb0b8), [0.08, 0.9, 0.42], [0.06, 0.34, 0.08]);
+      part(g, box, mat(0xffb0b8), [-0.08, 0.9, 0.42], [0.06, 0.34, 0.08]);
+    } else {
+      const m = mat([0xff9ad5, 0xffd84a, 0x8ad0ff][i % 3], { side: T.DoubleSide });
+      g.userData.wings = [1, -1].map(k => { const q = new T.Group(); part(q, box, m, [0.16 * k, 0, 0], [0.3, 0.02, 0.24]); g.add(q); return q; });
+      g.scale.setScalar(1.6);
+    }
+    g.position.set(sp.x, sp.h, sp.z);
+    group.add(g);
+    agents.push({ kind, o: g, home: sp, tx: sp.x, tz: sp.z, t: rng() * 6, ph: rng() * 6, speed: kind === 'veado' ? 2.4 : kind === 'coelho' ? 2.8 : 3 });
+  });
+  // bando de pássaros (revoada permanente leve + evento intensifica)
+  const flock = new T.Group();
+  const birdMat = mat(0x3a5a8a);
+  for (let i = 0; i < 11; i++) {
+    const b = new T.Group();
+    part(b, sph, birdMat, [0, 0, 0], [0.22, 0.18, 0.36]);
+    b.userData.wings = [1, -1].map(k => { const q = new T.Group(); part(q, box, birdMat, [0.35 * k, 0, 0], [0.7, 0.03, 0.3]); b.add(q); return q; });
+    const k = (i + 1) >> 1, sg = i % 2 ? 1 : -1;
+    b.position.set(i ? sg * k * 4.5 : 0, (i % 3) * 1.2, -k * 5.5);
+    flock.add(b);
+  }
+  group.add(flock);
+  // partículas de evento (pétalas / folhas / vagalumes reutilizam o mesmo pool)
+  const P = 240, pPos = new Float32Array(P * 3);
+  const pGeo = new T.BufferGeometry(); pGeo.setAttribute('position', new T.BufferAttribute(pPos, 3));
+  const pMat = new T.PointsMaterial({ color: 0xffb6d5, size: 1.1, transparent: true, opacity: 0.9, depthWrite: false });
+  const points = new T.Points(pGeo, pMat); points.frustumCulled = false; points.visible = false; group.add(points);
+  const star = new T.Mesh(new T.BoxGeometry(0.6, 0.6, 42), new T.MeshBasicMaterial({ color: 0xffffff, fog: false }));
+  star.visible = false; group.add(star);
+
+  let ev = null, evTimer = 35 + Math.random() * 40, clock = 0;
+  const listeners = new Set();
+  function triggerEvent(id) {
+    if (!CONTINENT_EVENTS[id]) id = Object.keys(CONTINENT_EVENTS)[(Math.random() * 6) | 0];
+    ev = { id, label: CONTINENT_EVENTS[id], t: 0, dur: id === 'estrela_cadente' ? 5 : 26 };
+    points.visible = ['chuva_de_petalas', 'ventania', 'vagalumes'].includes(id);
+    pMat.color.set(id === 'vagalumes' ? 0xd8ff5a : id === 'ventania' ? 0xa8d88a : 0xffb6d5);
+    pMat.size = id === 'vagalumes' ? 0.8 : 1.1;
+    if (id === 'estrela_cadente') { star.position.set(-420, 320, -380); star.lookAt(420, 180, 200); star.visible = true; }
+    for (const fn of listeners) { try { fn(ev); } catch {} }
+    return ev;
+  }
+  function update(dt, time, player) {
+    clock += dt;
+    evTimer -= dt;
+    if (!ev && evTimer <= 0) { triggerEvent(); evTimer = 45 + Math.random() * 55; }
+    if (ev) { ev.t += dt; if (ev.t > ev.dur) { ev = null; points.visible = false; star.visible = false; } }
+    const px = player?.x ?? 0, pz = player?.z ?? 0, py = player?.y ?? 0;
+    // bando circula o jogador de longe (mais baixo/rápido na revoada)
+    const revoada = ev?.id === 'revoada';
+    const fa = clock * (revoada ? 0.16 : 0.05);
+    flock.position.set(px + Math.cos(fa) * (revoada ? 90 : 260), py + (revoada ? 42 : 95) + Math.sin(clock * 0.7) * 6, pz + Math.sin(fa) * (revoada ? 90 : 260));
+    flock.rotation.y = -fa;
+    flock.children.forEach((b, i) => b.userData.wings.forEach((w, k) => { w.rotation.z = (k ? -1 : 1) * Math.sin(clock * 9 + i) * 0.7; }));
+    if (star.visible) { star.position.x += dt * 190; star.position.y -= dt * 32; star.position.z += dt * 130; if (star.position.x > 520) star.visible = false; }
+    if (points.visible) {
+      const wind = ev?.id === 'ventania' ? 26 : 4;
+      for (let i = 0; i < P; i++) {
+        if (pPos[i * 3 + 1] === 0 || pPos[i * 3 + 1] < py - 4) {
+          pPos[i * 3] = px + (Math.random() - 0.5) * 130;
+          pPos[i * 3 + 1] = py + 14 + Math.random() * 30;
+          pPos[i * 3 + 2] = pz + (Math.random() - 0.5) * 130;
+        }
+        pPos[i * 3] += (wind + Math.sin(clock * 2 + i)) * dt;
+        pPos[i * 3 + 1] -= (ev?.id === 'vagalumes' ? Math.sin(clock * 3 + i) * 1.4 : 3.2) * dt;
+        pPos[i * 3 + 2] += Math.cos(clock * 1.6 + i) * dt * 2;
+      }
+      pGeo.attributes.position.needsUpdate = true;
+    }
+    for (const a of agents) {
+      const o = a.o; a.ph += dt; a.t -= dt;
+      const dP = Math.hypot(o.position.x - px, o.position.z - pz);
+      if (a.t <= 0) {
+        a.t = 4 + Math.random() * 7;
+        const trav = ev?.id === 'travessia' && a.kind === 'veado';
+        a.tx = trav ? -a.home.x * 0.85 : a.home.x + (Math.random() - 0.5) * 70;
+        a.tz = trav ? -a.home.z * 0.85 : a.home.z + (Math.random() - 0.5) * 70;
+      }
+      let tx = a.tx, tz = a.tz, sp = a.speed;
+      if (dP < (a.kind === 'veado' ? 16 : 8) && a.kind !== 'borboleta') { tx = o.position.x + (o.position.x - px); tz = o.position.z + (o.position.z - pz); sp *= 3.2; }
+      const dx = tx - o.position.x, dz = tz - o.position.z, d = Math.hypot(dx, dz);
+      const moving = d > 1.2;
+      if (moving) {
+        const step = Math.min(d, sp * dt) / d;
+        o.position.x += dx * step; o.position.z += dz * step;
+        o.rotation.y = Math.atan2(dx, dz);
+      }
+      const ground = terrainHeight(o.position.x, o.position.z);
+      if (a.kind === 'borboleta') {
+        o.position.y = ground + 1.6 + Math.sin(a.ph * 3) * 0.7;
+        o.userData.wings.forEach((w, k) => { w.rotation.z = (k ? -1 : 1) * Math.sin(a.ph * 24) * 0.9; });
+      } else {
+        o.position.y = ground + (a.kind === 'coelho' && moving ? Math.abs(Math.sin(a.ph * 11)) * 0.32 : 0);
+        if (o.userData.head) o.userData.head.position.y = (a.kind === 'veado' ? 1.75 : 0.55) - (moving ? 0 : 0.34 * Math.max(0, Math.sin(a.ph * 0.8)));
+        if (o.userData.legs) o.userData.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(a.ph * 7 + (i % 2) * Math.PI) * 0.55 : 0; });
+      }
+      o.visible = dP < 620;
+    }
+  }
+  return {
+    group, agents, update, triggerEvent,
+    get currentEvent() { return ev; },
+    onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    dispose() { mats.forEach(m => m.dispose()); sph.dispose(); box.dispose(); pGeo.dispose(); pMat.dispose(); star.geometry.dispose(); star.material.dispose(); },
+  };
+}
+
 /**
  * Cria o continente-base (terreno + oceano + vegetação).
  * @param {{ scene: T.Scene }} opts
@@ -560,6 +738,7 @@ export function createContinentTerrain({ scene }) {
   const ocean = buildOcean();
   const floor = buildOceanFloor();
   const veg = buildVegetation();
+  const life = buildContinentLife();
 
   const group = new T.Group();
   group.name = 'continent';
@@ -567,6 +746,7 @@ export function createContinentTerrain({ scene }) {
   group.add(floor.mesh);
   group.add(ocean.mesh);
   group.add(veg.group);
+  group.add(life.group);
   scene.add(group);
 
   // colisores estáticos simples (pedras grandes podem virar bloqueio opcional; por ora nenhum)
@@ -588,8 +768,8 @@ export function createContinentTerrain({ scene }) {
     return false;
   }
 
-  function update(_dt, _time) {
-    // oceano sutil (opcional: mover UV seria caro; mantemos estático)
+  function update(dt, time, player) {
+    life.update(Math.min(dt || 0, 0.05), time, player);
   }
 
   function dispose() {
@@ -598,6 +778,7 @@ export function createContinentTerrain({ scene }) {
     ocean.geo.dispose(); ocean.mat.dispose();
     floor.geo.dispose(); floor.mat.dispose();
     veg.dispose();
+    life.dispose();
   }
 
   return {
@@ -610,5 +791,8 @@ export function createContinentTerrain({ scene }) {
     update,
     dispose,
     solids,
+    life,
+    triggerEvent: (id) => life.triggerEvent(id),
+    get currentEvent() { return life.currentEvent; },
   };
 }

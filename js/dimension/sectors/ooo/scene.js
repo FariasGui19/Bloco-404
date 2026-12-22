@@ -1,5 +1,5 @@
 import * as T from '../../../vendor/three.module.js';
-import { createContinentTerrain } from '../../world/continentTerrain.js';
+import { createContinentTerrain, biomeAt, BIOME_ATMOSPHERE } from '../../world/continentTerrain.js';
 import { createRegionManager } from '../../world/regionManager.js';
 import { bindOooSpace } from './space.js';
 import { POIS, ROUTES } from './geography.js';
@@ -43,6 +43,30 @@ export function createOooScene({ state }) {
 
   // Continente base
   const continent = createContinentTerrain({ scene });
+
+  // Atmosfera por bioma (mistura gradual pelos pesos, suavizada no tempo)
+  const atmo = { fog: new T.Color('#c6e3da'), near: 260, far: 1900, sun: new T.Color('#ffefd7'), sunI: 1.55, hemiI: 1.25, top: new T.Color('#4f9ec7'), mid: new T.Color('#8ecfda') };
+  const atmoTmp = { fog: new T.Color(), sun: new T.Color(), top: new T.Color(), mid: new T.Color() };
+  function blendAtmosphere(controller, dt) {
+    const { weights } = biomeAt(controller.x, controller.z);
+    let near = 0, far = 0, sunI = 0, hemiI = 0;
+    atmoTmp.fog.setRGB(0,0,0); atmoTmp.sun.setRGB(0,0,0); atmoTmp.top.setRGB(0,0,0); atmoTmp.mid.setRGB(0,0,0);
+    for (const [id, w] of Object.entries(weights)) {
+      if (w < 0.01) continue;
+      const a = BIOME_ATMOSPHERE[id]; if (!a) continue;
+      near += a.fogNear * w; far += a.fogFar * w; sunI += a.sunI * w; hemiI += a.hemiI * w;
+      atmoTmp.fog.add(new T.Color(a.fog).multiplyScalar(w));
+      atmoTmp.sun.add(new T.Color(a.sun).multiplyScalar(w));
+      atmoTmp.top.add(new T.Color(a.skyTop).multiplyScalar(w));
+      atmoTmp.mid.add(new T.Color(a.skyMid).multiplyScalar(w));
+    }
+    const k = Math.min(1, dt * 0.55); // ~2 s para atravessar a fronteira
+    atmo.fog.lerp(atmoTmp.fog, k); atmo.sun.lerp(atmoTmp.sun, k);
+    atmo.top.lerp(atmoTmp.top, k); atmo.mid.lerp(atmoTmp.mid, k);
+    atmo.near = lerp(atmo.near, near, k); atmo.far = lerp(atmo.far, far, k);
+    atmo.sunI = lerp(atmo.sunI, sunI, k); atmo.hemiI = lerp(atmo.hemiI, hemiI, k);
+    return atmo;
+  }
 
   // Region manager (hub + portais)
   const regionManager = createRegionManager({ scene, lights, state });
@@ -102,19 +126,23 @@ export function createOooScene({ state }) {
       // Se o hub (casa-arvore) já está montado, ele controla fog/background/luzes.
       // Só definimos fallback se ainda não houver weather do hub.
       const hubWeather = regionManager.hubAdapter?.region?.weather;
-      if (!hubWeather) {
-        scene.fog = scene.fog || new T.Fog(fogColor, 220, 1800);
-        scene.fog.color.copy(below ? new T.Color('#4a8b95') : fogColor);
-        scene.fog.near = below ? 1 : 220;
-        scene.fog.far = below ? 90 : 1800;
+      if (!hubWeather || Math.hypot(camera.position.x, camera.position.z) > 430) {
+        // fora do hub manda o bioma do continente (mistura gradual)
+        scene.fog = scene.fog || new T.Fog(atmo.fog, atmo.near, atmo.far);
+        scene.fog.color.copy(below ? new T.Color('#4a8b95') : atmo.fog);
+        scene.fog.near = below ? 1 : atmo.near;
+        scene.fog.far = below ? 90 : atmo.far;
         scene.background = scene.fog.color;
+        skyMat.uniforms.top.value.copy(atmo.top);
+        skyMat.uniforms.mid.value.copy(atmo.mid);
+        sun.color.copy(atmo.sun); sun.intensity = atmo.sunI; hemi.intensity = atmo.hemiI;
       }
       camera.far = below ? 120 : 2600;
       camera.updateProjectionMatrix();
     },
     dispose() {
       disposed = true;
-      try { if (window.__oooRegionManager === regionManager) { delete window.tpRegiao; delete window.__oooRegionManager; delete window.__oooController; } } catch {}
+      try { if (window.__oooRegionManager === regionManager) { delete window.tpRegiao; delete window.__oooRegionManager; delete window.__oooController; delete window.__oooContinent; } } catch {}
       try { regionManager.dispose(); } catch (e) { console.warn('[OOO] regionManager dispose:', e); }
       try { continent.dispose(); } catch (e) { console.warn('[OOO] continent dispose:', e); }
       try {
@@ -132,6 +160,7 @@ export function createOooScene({ state }) {
   function installTpRegiao() {
     window.__oooController = null;
     window.__oooRegionManager = regionManager;
+    window.__oooContinent = continent;
     window.tpRegiao = (nome) => {
       const c = window.__oooController;
       if (!c) {
@@ -156,6 +185,11 @@ export function createOooScene({ state }) {
     console.log('[OOO] window.tpRegiao(nome) pronto. Regiões: casa_arvore, reino_doce, reino_gelado, reino_geleca, marceline, reino_fogo');
   }
   installTpRegiao();
+  continent.life.onEvent((ev) => {
+    console.log('[OOO] evento aleatório:', ev.id, ev.label);
+    const notice = document.querySelector('.dimension-notice');
+    if (notice) notice.textContent = `✦ ${ev.label}`;
+  });
 
   // quando o hub terminar de montar, loga
   regionManager.ready.then(() => {
@@ -189,7 +223,8 @@ export function createOooScene({ state }) {
       regionManager.update(dt, { controller, time, reduced, state });
 
       // atualiza continente (animação leve / água se houver)
-      continent.update(dt, time);
+      continent.update(dt, time, controller);
+      if (!regionManager.activePortal) blendAtmosphere(controller, dt);
 
       // ambiente (ajustes simples do sky quando fora de região portal)
       if (!regionManager.activePortal) {

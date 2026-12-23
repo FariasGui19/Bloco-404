@@ -2,6 +2,7 @@ import * as T from '../../vendor/three.module.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { CONTINENT, terrainHeight as continentTerrainHeight } from './continentTerrain.js';
 import { createReinoDoceFacade } from './reino-doce/reinoDoceFacade.js';
+import { mountReinoFogo } from './reinoFogo.js';
 
 // Pacotes extraídos (APIs próprias de cada pasta)
 import { mountRegion as mountCasaArvore } from '../../../assets/regioes/casa-arvore/casa-arvore-pacote/modulos/sceneLoaderAndMount.js';
@@ -117,15 +118,18 @@ const REGION_DEFS = [
   },
   {
     id: 'reino_fogo',
-    name: 'Reino de Fogo (slot reservado)',
+    name: 'Reino de Fogo',
     kind: 'portal',
     center: R.reino_fogo,
-    triggerRadius: 120,
-    entry: { x: R.reino_fogo.x, z: R.reino_fogo.z + 160, yaw: Math.PI },
-    exit: { x: R.reino_fogo.x, z: R.reino_fogo.z + 240, yaw: 0 },
-    glb: null, // a ser adicionado
+    triggerRadius: 140,
+    entry: { x: R.reino_fogo.x, z: R.reino_fogo.z + 300, yaw: Math.PI },
+    exit: { x: R.reino_fogo.x, z: R.reino_fogo.z + 380, yaw: 0 },
+    enterRadius: 240, exitRadius: 520,
+    // sem pacote em assets/regioes: interior procedural (reinoFogo.js),
+    // silhueta de longe (vulcão/rios de lava) no continente
+    glb: null,
     lodGlb: null,
-    placeholder: true,
+    hasSilhouette: true,
   },
 ];
 
@@ -139,6 +143,9 @@ export function createRegionManager({ scene, lights, state }) {
   let activePortal = null;        // id da região portal ativa
   let activePortalAdapter = null; // adaptador da região portal ativa
   let busy = false;               // transição em andamento
+  let clockHour = null;           // relógio compartilhado dentro de região portal
+  let sharedWeather = 'ensolarado';
+  let horizonRing = null;         // anel de horizonte da região ativa
   const lods = new Map();         // id -> { group, mixer?, url }
   const playerProxy = makePlayerProxy();
   let reportFn = (msg) => { log(msg); };
@@ -449,6 +456,7 @@ export function createRegionManager({ scene, lights, state }) {
         onEventTrigger: (id) => { log('Hub event:', id); reportFn(`Evento: ${id}`); },
         onRandomEvent: (id, ev) => { log('Hub random event:', id, ev?.label); },
       });
+      fixHubChocolateBase(hub?.root);
       log(`Casa na Árvore montada @ (0,0,0) <- ${def.glb}`);
       log('Âncoras hub:', Object.keys(hub.anchors || {}).slice(0, 20).join(', '), '...');
       return hub;
@@ -495,6 +503,158 @@ export function createRegionManager({ scene, lights, state }) {
     savedLightState = null;
   }
 
+  // O GLB do hub traz uma caixa-base de diorama (±350 m, topo em y=-0,1,
+  // marrom chocolate 0x261207-ish) dentro da malha `estatico`. O terreno
+  // das Terras Gramadas desce abaixo de -0,1 nas depressões, então o topo
+  // da caixa furava o gramado como um "lago de chocolate" cobrindo até a
+  // árvore. Abaixa o topo da caixa para baixo do terreno e repinta as
+  // laterais de terra musgosa: chocolate só no Reino Doce e arredores.
+  const lerpC = (a, b, t) => a + (b - a) * t;
+  function fixHubChocolateBase(root) {
+    if (!root) return;
+    root.traverse((o) => {
+      if (o.isMesh && o.name === 'terreno') {
+        // as grandes manchas marrons do terreno do hub (terra batida em
+        // depressões) liam como lago de chocolate; Terras Gramadas são
+        // grama — mistura o marrom para verde mantendo a variação
+        const col = o.geometry.getAttribute('color');
+        let n = 0;
+        if (col) for (let i = 0; i < col.count; i++) {
+          const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
+          if (r > g && g > b) { col.setXYZ(i, lerpC(r, 0.33, 0.82), lerpC(g, 0.60, 0.82), lerpC(b, 0.20, 0.82)); n++; }
+        }
+        if (col) col.needsUpdate = true;
+        log(`Hub: manchas marrons do terreno viraram grama (${n} vértices).`);
+        return;
+      }
+      if (!o.isMesh || o.name !== 'estatico') return;
+      const pos = o.geometry.getAttribute('position');
+      const col = o.geometry.getAttribute('color');
+      let lowered = 0, repainted = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        if (Math.abs(x) < 349.5 && Math.abs(z) < 349.5) continue; // só a caixa-base
+        if (y > -1) { pos.setY(i, -13.5); lowered++; }
+        if (col && col.getX(i) < 0.2 && col.getY(i) < 0.1 && col.getZ(i) < 0.06) {
+          col.setXYZ(i, 0.32, 0.40, 0.20); repainted++;
+        }
+      }
+      pos.needsUpdate = true;
+      if (col) col.needsUpdate = true;
+      log(`Hub: caixa-base chocolate abaixada (${lowered} vértices) e laterais repintadas (${repainted}).`);
+    });
+  }
+
+  // ---- atmosfera compartilhada das regiões sem clima próprio ----
+  // Reino Doce (só GLB) e Reino de Fogo (procedural) não têm weather
+  // system: quem manda em sol/hemisférica/fog/fundo é este driver, lendo
+  // o relógio compartilhado (hora + clima do hub, ou clima próprio do
+  // Fogo). Antes, entrar no Doce congelava as luzes no estado em que
+  // estavam (noite eterna se teleportasse à noite) e o F10 não mudava
+  // nada, porque o weather do hub só atualiza no continente.
+  const REGION_ATMO = {
+    reino_doce: { fogDay: '#f2d7e4', fogNight: '#2c2648', skyDay: '#7db8dd', skyNight: '#141c38', near: 200, far: 1180, sunDay: '#fff0dd' },
+    reino_fogo: { fogDay: '#d8a078', fogNight: '#381e22', skyDay: '#d9b08a', skyNight: '#241418', near: 170, far: 1280, sunDay: '#ffb37a' },
+  };
+  const _atmoFog = new T.Color(), _atmoTmp = new T.Color();
+  function applyRegionAtmosphere(controller) {
+    const adapter = activePortalAdapter;
+    if (!adapter?.usesSharedAtmosphere) return;
+    const cfg = REGION_ATMO[activePortal] || REGION_ATMO.reino_doce;
+    const hour = clockHour ?? hub?.weather?.hour ?? 12;
+    const a = (hour / 24 - 0.25) * Math.PI * 2;
+    const sa = Math.sin(a);
+    const day = clamp(sa * 3 + 0.35, 0, 1);
+    const cloud = adapter.weatherCloud?.() ?? casaArvoreConfig.weather.states[sharedWeather]?.cloud ?? 0;
+    const tint = adapter.atmosphereTint?.() || null;
+    lights.sun.visible = true;
+    lights.hemi.visible = true;
+    lights.sun.intensity = (sa > 0 ? 2.2 * sa * (1 - 0.7 * cloud) + 0.15 : 0.35) * (tint?.sunMul ?? 1);
+    lights.sun.color.set(sa > 0 ? cfg.sunDay : '#6f8fff');
+    if (sa > 0) lights.sun.color.lerp(_atmoTmp.set('#ff9a55'), 1 - clamp(sa * 4, 0, 1));
+    lights.sun.position.set(controller.x + Math.cos(a) * 300, Math.max(36, Math.abs(sa) * 300), controller.z + 80);
+    lights.sun.target.position.set(controller.x, 0, controller.z);
+    lights.hemi.intensity = 0.36 + 1.15 * day * (1 - 0.35 * cloud);
+    _atmoFog.set(cfg.fogNight).lerp(_atmoTmp.set(cfg.fogDay), day);
+    if (tint?.fog) _atmoFog.lerp(_atmoTmp.set(tint.fog), (tint.amount ?? 0.5) * (0.35 + 0.65 * day));
+    lights.hemi.color.copy(_atmoFog);
+    if (!scene.fog || scene.fog.isFogExp2) scene.fog = new T.Fog(_atmoFog.clone(), cfg.near, cfg.far);
+    scene.fog.color.copy(_atmoFog);
+    scene.fog.near = tint?.near ?? cfg.near;
+    scene.fog.far = (tint?.far ?? cfg.far) * (1 - cloud * 0.35);
+    _atmoTmp.set(cfg.skyNight).lerp(new T.Color(cfg.skyDay), day);
+    if (tint?.fog) _atmoTmp.lerp(new T.Color(tint.fog), (tint.amount ?? 0.5) * 0.35 * day);
+    if (scene.background?.isColor) scene.background.copy(_atmoTmp);
+    else scene.background = _atmoTmp.clone();
+  }
+
+  // ---- anel de horizonte (dentro das regiões) ----
+  // Sem isto, olhar para fora de um reino era void: continente e hub
+  // escondidos, céu desligado. O anel é leve (silhuetas reaproveitadas,
+  // sem carregar pacote): chão ao redor, montanhas e as silhuetas dos
+  // outros reinos + Casa na Árvore nas direções reais do continente.
+  const HORIZON = {
+    reino_doce:   { r: 660, ground: '#9fd47e', y: -3, hill: '#7ab86a' },
+    reino_gelado: { r: 500, ground: '#dceef6', y: -4, hill: '#b8d4e8' },
+    reino_geleca: { r: 840, ground: '#d8c08a', y: -3, hill: '#c0a068' },
+    marceline:    { r: 720, ground: '#4a4258', y: -6, hill: '#3a3448' },
+    reino_fogo:   { r: 640, ground: '#5a4030', y: -3, hill: '#4a3428' },
+  };
+  function makeHorizonRing(def) {
+    const cfg = HORIZON[def.id] || HORIZON.reino_doce;
+    const g = new T.Group();
+    g.name = `horizon-${def.id}`;
+    const disc = new T.Mesh(
+      new T.CircleGeometry(cfg.r * 1.3, 48).rotateX(-Math.PI / 2),
+      new T.MeshLambertMaterial({ color: cfg.ground }));
+    disc.position.y = cfg.y;
+    g.add(disc);
+    const hillMat = new T.MeshLambertMaterial({ color: cfg.hill });
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2 + hashRing(i) * 0.16;
+      const r = cfg.r * (0.94 + hashRing(i + 50) * 0.22);
+      const h = 46 + hashRing(i + 90) * 96;
+      const hill = new T.Mesh(new T.ConeGeometry(h * 0.85, h, 6), hillMat);
+      hill.position.set(Math.cos(a) * r, cfg.y + h / 2 - 4, Math.sin(a) * r);
+      g.add(hill);
+    }
+    // silhuetas dos outros reinos nas direções reais (a partir do centro
+    // desta região no continente) + Casa na Árvore
+    for (const other of defs) {
+      if (other.id === def.id) continue;
+      const dx = (other.center?.x ?? 0) - def.center.x;
+      const dz = (other.center?.z ?? 0) - def.center.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const px = (dx / d) * cfg.r * 0.98, pz = (dz / d) * cfg.r * 0.98;
+      if (other.kind === 'hub') {
+        const tree = new T.Group();
+        const trunk = new T.Mesh(new T.CylinderGeometry(7, 13, 74, 7), new T.MeshLambertMaterial({ color: '#6a4a30' }));
+        trunk.position.y = 37; tree.add(trunk);
+        const canopyMat = new T.MeshLambertMaterial({ color: '#4a8a3a' });
+        for (const [ox, oy, oz, s] of [[0, 96, 0, 34], [-24, 78, 8, 24], [25, 80, -6, 25], [0, 70, 22, 21]]) {
+          const c = new T.Mesh(new T.SphereGeometry(s, 9, 7), canopyMat);
+          c.position.set(ox, oy, oz); tree.add(c);
+        }
+        tree.position.set(px, cfg.y, pz);
+        g.add(tree);
+      } else {
+        const sil = makeSimpleSilhouette({ ...other, center: { x: 0, z: 0 } });
+        sil.position.set(px, cfg.y, pz);
+        sil.scale.setScalar(0.62);
+        sil.rotation.y = Math.atan2(-px, -pz);
+        g.add(sil);
+      }
+    }
+    return g;
+  }
+  function hashRing(i) { const s = Math.sin(i * 127.1) * 43758.5453; return s - Math.floor(s); }
+  function disposeHorizonRing() {
+    if (!horizonRing) return;
+    scene.remove(horizonRing);
+    disposeObject3D(horizonRing);
+    horizonRing = null;
+  }
+
   async function mountPortalRegion(def, controller) {
     if (busy) return null;
     if (def.placeholder) {
@@ -529,10 +689,22 @@ export function createRegionManager({ scene, lights, state }) {
       else if (def.id === 'reino_gelado') adapter = await mountIceKingdom(def, controller);
       else if (def.id === 'reino_geleca') adapter = await mountGelecaRegion(def, controller);
       else if (def.id === 'reino_doce') adapter = await mountCandyKingdom(def, controller, { scene, loader, log });
+      else if (def.id === 'reino_fogo') adapter = mountReinoFogo({
+        scene, def, log, reportFn,
+        getHour: () => clockHour ?? hub?.weather?.hour ?? 12,
+      });
       else throw new Error(`Região sem montador: ${def.id}`);
 
       activePortalAdapter = adapter;
       activePortal = def.id;
+      // relógio compartilhado: continua de onde o hub estava
+      clockHour = hub?.weather?.hour ?? 12;
+      sharedWeather = hub?.weather?.state ?? 'ensolarado';
+      // horizonte ao redor da região (sem void ao olhar para fora)
+      disposeHorizonRing();
+      horizonRing = makeHorizonRing(def);
+      scene.add(horizonRing);
+      applyRegionAtmosphere(controller);
 
       // posiciona o operador na âncora de entrada
       placeControllerAtEntry(adapter, controller, def);
@@ -576,6 +748,7 @@ export function createRegionManager({ scene, lights, state }) {
         try { activePortalAdapter.dispose?.(); } catch (e) { warn('dispose:', e); }
       }
       activePortalAdapter = null;
+      disposeHorizonRing();
       const prevId = activePortal;
       activePortal = null;
 
@@ -1063,7 +1236,19 @@ export function createRegionManager({ scene, lights, state }) {
 
     // atualiza região portal ativa
     if (activePortal && activePortalAdapter) {
+      // o relógio anda dentro da região (antes congelava: hora/clima do
+      // F10 não faziam efeito e o Doce ficava preso no estado da entrada)
+      if (clockHour != null) {
+        const dh = dt * 24 / 300; // dayDuration do hub: 300 s por dia
+        clockHour = (clockHour + dh) % 24;
+        try { hub?.weather?.advance?.(dh); } catch {}
+      }
       activePortalAdapter.update(dt, ctx);
+      applyRegionAtmosphere(controller);
+      // Geleca subterrâneo: sem horizonte de superfície
+      if (horizonRing && activePortal === 'reino_geleca') {
+        horizonRing.visible = activePortalAdapter.region?.layer !== 'subterraneo';
+      }
     }
 
     // auto-trigger: cruzar o perímetro do reino (a pé, pelo portão ou
@@ -1173,6 +1358,7 @@ export function createRegionManager({ scene, lights, state }) {
   }
 
   function dispose() {
+    disposeHorizonRing();
     try { if (activePortalAdapter) activePortalAdapter.dispose?.(); } catch {}
     activePortalAdapter = null;
     activePortal = null;
@@ -1230,6 +1416,14 @@ export function createRegionManager({ scene, lights, state }) {
           const facade = createReinoDoceFacade({ x: def.center.x, y, z: def.center.z });
           facade.group.name = `lod-facade-${def.id}`;
           lodGroup.add(facade.group);
+          // fosso de chocolate ao redor do Reino Doce (chocolate é daqui,
+          // não das Terras Gramadas)
+          const moat = new T.Mesh(
+            new T.RingGeometry(326, 358, 48).rotateX(-Math.PI / 2),
+            new T.MeshLambertMaterial({ color: 0x6a3d2c }));
+          moat.name = 'fosso-de-chocolate';
+          moat.position.set(def.center.x, y + 0.45, def.center.z);
+          lodGroup.add(moat);
           lods.set(def.id, { obj: facade.group, url: null, defId: def.id, facade: true, dispose: () => facade.dispose() });
           log(`Fachada leve criada: ${def.id} @ (${def.center.x}, ${y.toFixed(1)}, ${def.center.z})`);
         } catch (e) {
@@ -1303,27 +1497,34 @@ export function createRegionManager({ scene, lights, state }) {
       return {
         hub: ['revoada','estrela_cadente','peixe_dourado','festa_geleia','enxame_vagalumes','chuva_de_petalas','vagalume_dourado','tempestade_subita','neblina_misteriosa','chuva_torrencial','cometa_verde','banda_dos_sapos','ventania_repentina','eclipse','chuva_meteoros','migracao_aves','chuva_de_sapos','cardume_pulando','travessia_de_veados','coro_noturno','raposa_curiosa'],
         continente: ['revoada','chuva_de_petalas','estrela_cadente','ventania','vagalumes','travessia'],
+        regiao: activePortalAdapter?.randomEvents?.() || [],
       };
     },
     triggerRandomEvent(scope, id) {
       if (scope === 'continente') return window.__oooContinent?.triggerEvent(id) || null;
+      if (scope === 'regiao') return activePortalAdapter?.triggerEvent?.(id) || null;
       const life = hub?.life || hubAdapter?.region?.life;
       if (life?.triggerRandom) { life.triggerRandom(id); return { id }; }
       return null;
     },
     weatherStates() {
-      return ['ensolarado','calor','brisa','ventania','nublado','neblina','garoa','chuva','tempestade'];
+      // dentro de região com clima próprio (Reino de Fogo), os estados dela
+      return activePortalAdapter?.weatherStates?.()
+        || ['ensolarado','calor','brisa','ventania','nublado','neblina','garoa','chuva','tempestade'];
     },
     setWeather(stateId) {
+      if (activePortalAdapter?.setWeather) return activePortalAdapter.setWeather(stateId);
       const w = hub?.weather || hubAdapter?.region?.weather;
-      if (w?.setState) { w.setState(stateId); return true; }
+      if (w?.setState) { w.setState(stateId); sharedWeather = stateId; return true; }
       return false;
     },
     setHour(hour) {
+      clockHour = ((hour % 24) + 24) % 24;
       const w = hub?.weather || hubAdapter?.region?.weather;
       if (w?.setHour) { w.setHour(hour); return true; }
       return false;
     },
+    get clockHour() { return clockHour ?? hub?.weather?.hour ?? null; },
     dispose,
     // compat
     getRegionDef,
@@ -1477,6 +1678,7 @@ export function createRegionManager({ scene, lights, state }) {
 
     return {
       def, sea: -999, extent: 500, ceiling: 240, minY: -80,
+      usesSharedAtmosphere: true, // sem weather próprio: driver do manager
       region: { root, model },
       anchors,
       files: [def.glb],

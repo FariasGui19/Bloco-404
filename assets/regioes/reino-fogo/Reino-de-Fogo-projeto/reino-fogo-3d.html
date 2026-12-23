@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reino de Fogo — Bloco 404</title>
+<style>
+  :root { --bg:#0d0608; --ink:#ffe9d2; --dim:#c79a82; --ember:#ff7a1a; --gold:#ffc040; --panel:rgba(22,9,10,.78); --line:rgba(255,150,70,.28); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.35 "Segoe UI",system-ui,sans-serif; overflow:hidden; }
+  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; outline:none; }
+  .hide { display:none !important; }
+  /* telas */
+  .screen { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; }
+  #loading { background:radial-gradient(ellipse at 50% 60%,#3a1208 0%,#0d0608 70%); }
+  #loading h2 { margin:0 0 14px; font-weight:600; letter-spacing:.08em; color:var(--gold); }
+  .bar { width:min(360px,80vw); height:8px; border-radius:6px; background:#2a1210; overflow:hidden; border:1px solid var(--line); }
+  .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#ff3a1a,#ffc040); transition:width .15s; }
+  #loadMsg { margin-top:12px; color:var(--dim); min-height:1.4em; }
+  #title { background:linear-gradient(180deg,rgba(13,6,8,.15),rgba(13,6,8,.7) 70%); justify-content:flex-end; padding-bottom:9vh; }
+  #title small { letter-spacing:.4em; color:var(--dim); text-transform:uppercase; }
+  #title h1 { margin:.15em 0 .3em; font-size:clamp(38px,8vw,92px); font-weight:800; letter-spacing:.04em; background:linear-gradient(180deg,#fff0b0,#ff9a30 45%,#d8281a); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 4px 24px rgba(255,90,20,.5)); }
+  #title p { max-width:540px; color:var(--dim); margin:0 0 22px; }
+  button { font:inherit; color:var(--ink); background:rgba(60,20,12,.85); border:1px solid var(--line); border-radius:9px; padding:8px 12px; cursor:pointer; transition:background .15s,transform .1s; }
+  button:hover { background:rgba(120,40,16,.9); } button:active { transform:translateY(1px); }
+  button.big { font-size:19px; font-weight:700; padding:14px 34px; border-radius:12px; background:linear-gradient(180deg,#ff8a2a,#c8280e); border:1px solid #ffc080; box-shadow:0 0 34px rgba(255,100,20,.55); letter-spacing:.04em; }
+  button.big:hover { background:linear-gradient(180deg,#ffa040,#e03a14); }
+  button:disabled { opacity:.5; cursor:wait; }
+  /* transição de entrada */
+  #wipe { position:fixed; inset:0; z-index:30; pointer-events:none; opacity:0; background:radial-gradient(circle at 50% 100%,#fff0b0 0%,#ff9a30 18%,#d8281a 40%,#2a0806 70%,#000 100%); }
+  #wipe.go { animation:wipe 3.2s ease-in-out forwards; }
+  @keyframes wipe { 0%{opacity:0;clip-path:circle(0% at 50% 100%)} 30%{opacity:1;clip-path:circle(150% at 50% 100%)} 55%{opacity:1;clip-path:circle(150% at 50% 100%)} 100%{opacity:0;clip-path:circle(150% at 50% 100%)} }
+  #banner { position:fixed; left:0; right:0; top:26%; z-index:31; text-align:center; pointer-events:none; opacity:0; }
+  #banner.go { animation:banner 4s ease-out forwards; }
+  #banner b { display:block; font-size:clamp(28px,6vw,64px); letter-spacing:.12em; color:#fff0c0; text-shadow:0 0 30px #ff6a10; }
+  #banner span { color:var(--dim); letter-spacing:.3em; text-transform:uppercase; font-size:12px; }
+  @keyframes banner { 0%,25%{opacity:0;transform:translateY(14px)} 40%,75%{opacity:1;transform:none} 100%{opacity:0} }
+  /* HUD */
+  #hud { position:fixed; left:12px; top:12px; z-index:10; width:232px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; backdrop-filter:blur(6px); }
+  #hud .clk { display:flex; justify-content:space-between; align-items:baseline; }
+  #hud .clk b { font-size:24px; letter-spacing:.04em; color:var(--gold); } #hud .clk span { color:var(--dim); font-size:12px; }
+  #hud .wx { font-size:15px; margin:2px 0 8px; }
+  .row { display:flex; justify-content:space-between; font-size:12.5px; color:var(--dim); margin-top:5px; } .row b { color:var(--ink); font-weight:600; }
+  .meter { height:6px; border-radius:4px; background:#2a1210; margin-top:3px; overflow:hidden; } .meter i { display:block; height:100%; width:0; background:#4aa0ff; transition:width .3s,background .3s; }
+  #shel { margin-top:8px; padding:4px 8px; border-radius:7px; text-align:center; font-weight:700; font-size:12.5px; letter-spacing:.06em; }
+  #shel.in { background:rgba(60,160,90,.25); color:#9af0b0; } #shel.out { background:rgba(220,80,30,.22); color:#ffb080; }
+  #lava i { background:linear-gradient(90deg,#ff3a1a,#ffc040) !important; }
+  #btns { position:fixed; right:12px; top:12px; z-index:10; display:flex; flex-direction:column; gap:6px; align-items:stretch; width:196px; }
+  #btns button { text-align:left; background:var(--panel); backdrop-filter:blur(6px); }
+  #prompt { position:fixed; left:50%; bottom:16%; transform:translateX(-50%); z-index:10; padding:9px 18px; border-radius:30px; background:rgba(25,8,6,.82); border:1px solid #ffb060; color:#ffe0b0; font-weight:600; box-shadow:0 0 22px rgba(255,120,30,.35); }
+  #help { position:fixed; left:12px; bottom:12px; z-index:10; color:var(--dim); font-size:12px; background:var(--panel); padding:7px 10px; border-radius:9px; border:1px solid var(--line); max-width:420px; }
+  #events { position:fixed; left:12px; top:206px; z-index:10; font-size:12px; color:#ffd090; display:flex; flex-direction:column; gap:3px; }
+  #events span { background:rgba(120,40,16,.7); padding:2px 8px; border-radius:6px; width:fit-content; }
+  #toasts { position:fixed; right:12px; bottom:12px; z-index:12; display:flex; flex-direction:column; gap:7px; align-items:flex-end; max-width:min(380px,90vw); pointer-events:none; }
+  .toast { background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--ember); border-radius:9px; padding:8px 12px; animation:tin .25s ease-out; backdrop-filter:blur(6px); }
+  .toast b { display:block; color:var(--gold); font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+  .toast.segredo { border-left-color:#c060ff; } .toast.aleatorio { border-left-color:#ff4a8a; } .toast.dialogo { border-left-color:#60c0ff; }
+  .toast.out { opacity:0; transform:translateX(20px); transition:.4s; }
+  @keyframes tin { from{opacity:0;transform:translateX(24px)} to{opacity:1;transform:none} }
+  #flash { position:fixed; inset:0; z-index:9; background:#fff; opacity:0; pointer-events:none; mix-blend-mode:screen; }
+  #vig { position:fixed; inset:0; z-index:8; pointer-events:none; box-shadow:inset 0 0 160px rgba(0,0,0,.45); }
+  @media (max-width:760px){ #btns{width:150px;font-size:12px} #hud{width:190px} #help{display:none} }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div id="vig"></div><div id="flash"></div>
+
+<div id="loading" class="screen">
+  <h2>REINO DE FOGO</h2>
+  <div class="bar"><i id="loadBar"></i></div>
+  <div id="loadMsg">Preparando…</div>
+</div>
+
+<div id="title" class="screen hide">
+  <small>Bloco 404 · região</small>
+  <h1>REINO DE FOGO</h1>
+  <p>Uma cidadela de basalto negro sobre rios de lava. Vilas, forja, cristais e um vulcão que respira. O clima muda tudo — e o reino não espera por você.</p>
+  <button id="enter" class="big">Entrar no Reino de Fogo</button>
+</div>
+<div id="wipe"></div>
+<div id="banner"><span>Você chegou a</span><b>REINO DE FOGO</b></div>
+
+<div id="hud" class="hide">
+  <div class="clk"><b id="clock">12:00</b><span id="phase">dia</span></div>
+  <div class="wx" id="wx">—</div>
+  <div class="row"><span>Molhado</span><b id="wet">0%</b></div>
+  <div class="meter"><i id="wetBar"></i></div>
+  <div class="row"><span>Exposição</span><b id="expo">neutro 0%</b></div>
+  <div class="row"><span>Nível da lava</span><b id="lavaTx">0%</b></div>
+  <div class="meter" id="lava"><i id="lavaBar"></i></div>
+  <div id="shel" class="out">EXPOSTO</div>
+</div>
+<div id="events"></div>
+<div id="btns" class="hide">
+  <button id="bWx">🌦️ Alternar clima</button>
+  <button id="bDn">🌗 Dia / Noite</button>
+  <button id="bEv">🎆 Disparar evento</button>
+  <button id="bE">⌨️ Simular [E]</button>
+  <button id="bCam">🦅 Câmera aérea</button>
+  <button id="bExp">📦 Exportar GLB + módulos</button>
+</div>
+<div id="prompt" class="hide"></div>
+<div id="help" class="hide"><b>WASD</b> mover · <b>Espaço</b> pular · <b>Shift</b> correr · <b>arrastar</b> girar câmera · <b>roda / Z X</b> zoom · <b>R F</b> altura · <b>E</b> interagir · <b>C</b> câmera aérea</div>
+<div id="toasts"></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { construirRegiao } from './construtor/montar.js';
+import { mountRegion } from './modulos/sceneLoaderAndMount.js';
+import { regionConfig } from './modulos/regionConfig.reinoFogo.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 2600);
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+
+const setLoad = (f, msg) => { $('loadBar').style.width = (f * 100).toFixed(0) + '%'; if (msg) $('loadMsg').textContent = msg; };
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+// ---------------------------------------------------------------- jogador
+const player = new THREE.Group(); player.name = 'jogador';
+const avatar = (() => {
+  const g = new THREE.Group(), m = (c, e) => new THREE.MeshStandardMaterial({ color: c, roughness: .8, flatShading: true, emissive: e || 0, emissiveIntensity: e ? .6 : 0 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.62, .8, .38), m(0x2a2a3a)); body.position.y = 1.05;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(.42, .42, .42), m(0xe8b890)); head.position.y = 1.68;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(.44, .1, .1), m(0xffc040, 0xff8a20)); visor.position.set(0, 1.7, .2);
+  const cape = new THREE.Mesh(new THREE.BoxGeometry(.6, .9, .08), m(0xa02818)); cape.position.set(0, 1.02, -.24);
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(.24, .65, .26), m(0x3a2a22)); legL.position.set(-.16, .33, 0); legL.geometry.translate(0, -.1, 0);
+  const legR = legL.clone(); legR.position.x = .16;
+  g.add(body, head, visor, cape, legL, legR); g.userData = { legL, legR, cape };
+  return g;
+})();
+player.add(avatar); scene.add(player);
+
+const P = { vy: 0, grounded: false, yaw: 0, speed: 0, walk: 0, canMove: false, alive: true };
+const keys = new Set();
+addEventListener('keydown', (e) => { if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); keys.add(e.code); if (e.code === 'KeyC' && !e.repeat) toggleCam(); });
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+// ---------------------------------------------------------------- câmera
+const CAM = { yaw: 0, pitch: 0.38, dist: 9, aerial: false, aYaw: 0.6, aPitch: 0.75, aDist: 240, shake: 0, shakeT: 0, cine: null, title: true, tAng: 0 };
+let dragging = false, lx = 0, ly = 0;
+canvas.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+  if (CAM.aerial) { CAM.aYaw -= dx * .006; CAM.aPitch = THREE.MathUtils.clamp(CAM.aPitch + dy * .005, .12, 1.5); }
+  else { CAM.yaw -= dx * .006; CAM.pitch = THREE.MathUtils.clamp(CAM.pitch + dy * .005, -.25, 1.2); }
+});
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); const k = Math.exp(e.deltaY * .001); if (CAM.aerial) CAM.aDist = THREE.MathUtils.clamp(CAM.aDist * k, 40, 900); else CAM.dist = THREE.MathUtils.clamp(CAM.dist * k, 3, 40); }, { passive: false });
+function toggleCam() { CAM.aerial = !CAM.aerial; $('bCam').textContent = CAM.aerial ? '🧍 Câmera 3ª pessoa' : '🦅 Câmera aérea'; }
+$('bCam').onclick = () => { toggleCam(); canvas.focus(); };
+
+// ---------------------------------------------------------------- áudio sintético (opcional)
+let actx = null;
+function sfx(name) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.connect(g); g.connect(actx.destination);
+    const S = { chime: [660, 'sine', .5, .12], fanfarra: [330, 'sawtooth', .8, .1], clang: [180, 'square', .25, .12], rumble: [50, 'sawtooth', 1.6, .2], quack: [300, 'square', .18, .1], pop: [520, 'sine', .12, .15], plim: [880, 'sine', .4, .1], firework: [140, 'sawtooth', .5, .08], corneta: [392, 'sawtooth', .9, .1], fenix: [740, 'triangle', 1.2, .08], impacto: [70, 'sawtooth', .5, .12] }[name] || [440, 'sine', .15, .06];
+    o.type = S[1]; o.frequency.setValueAtTime(S[0], t); if (name === 'fanfarra') o.frequency.linearRampToValueAtTime(495, t + .4); if (name === 'chime' || name === 'plim') o.frequency.exponentialRampToValueAtTime(S[0] * 1.5, t + S[2]);
+    g.gain.setValueAtTime(S[3], t); g.gain.exponentialRampToValueAtTime(.001, t + S[2]); o.start(t); o.stop(t + S[2] + .05);
+  } catch (e) { /* sem áudio */ }
+}
+
+// ---------------------------------------------------------------- HUD / toasts
+function toast({ title, text, kind = 'info' }) {
+  const d = document.createElement('div'); d.className = 'toast ' + kind; d.innerHTML = '<b></b><span></span>'; d.firstChild.textContent = title || ''; d.lastChild.textContent = text || '';
+  const box = $('toasts'); box.appendChild(d); while (box.children.length > 5) box.firstChild.remove();
+  setTimeout(() => d.classList.add('out'), 4600); setTimeout(() => d.remove(), 5100);
+}
+
+// ---------------------------------------------------------------- construção + montagem
+let region = null, pack = null;
+const ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _dn = new THREE.Vector3(0, -1, 0);
+
+async function boot() {
+  setLoad(0.02, 'Gerando o reino proceduralmente…');
+  const built = await construirRegiao(async (f, t) => { setLoad(0.02 + f * 0.6, t); await tick(); });
+  setLoad(0.64, 'Exportando GLB (mesmo pipeline do pacote final)…'); await tick();
+  const exp = new GLTFExporter();
+  const bin = (obj) => new Promise((res, rej) => exp.parse(obj, res, rej, { binary: true, onlyVisible: false, maxTextureSize: 64 }));
+  const glb = await bin(built.root); await tick();
+  setLoad(0.78, 'Exportando LOD externo…');
+  const lodGlb = await bin(built.lod); await tick();
+  pack = { glb, lodGlb, stats: built.stats };
+  setLoad(0.86, 'Carregando o GLB na cena…');
+  const url = URL.createObjectURL(new Blob([glb], { type: 'model/gltf-binary' }));
+  region = await mountRegion({ scene, glbUrl: url, config: regionConfig, playerRef: player, camera, onProgress: (f) => setLoad(0.86 + f * 0.1) });
+  URL.revokeObjectURL(url);
+  // sky/fundo: o weatherSystem cuida de fog/luz/céu.
+  player.position.copy(region.spawn); player.rotation.y = Math.PI;
+  region.on('toast', toast);
+  region.on('sfx', (e) => sfx(e.name));
+  region.on('shake', (e) => { CAM.shake = Math.max(CAM.shake, e.amp); CAM.shakeT = e.dur; });
+  region.on('camera', (e) => { CAM.cine = { t: 0, dur: e.dur || 4, look: new THREE.Vector3(...(e.look || [0, 150, -330])) }; });
+  region.on('lightning', () => { $('flash').style.opacity = .55; setTimeout(() => ($('flash').style.opacity = 0), 90); });
+  region.on('weather', (e) => toast({ title: 'Clima', text: ((e?.icone || '') + ' ' + (e?.nome || region.weather.state.weatherName || '')).trim(), kind: 'info' }));
+  setLoad(1, `Pronto — GLB: ${built.stats.tris.toLocaleString('pt-BR')} tris, ${built.stats.materiais} materiais`);
+  await new Promise((r) => setTimeout(r, 500));
+  $('loading').classList.add('hide'); $('title').classList.remove('hide');
+  window.__region = region; // facilita depurar no console
+}
+boot().catch((e) => { console.error(e); setLoad(0, 'Falha ao montar: ' + (e.message || e)); $('loadBar').style.background = '#c00'; });
+
+// ---------------------------------------------------------------- entrada (transição)
+$('enter').onclick = () => {
+  $('enter').disabled = true; sfx('fanfarra'); $('wipe').classList.add('go'); $('banner').classList.add('go');
+  setTimeout(() => { $('title').classList.add('hide'); CAM.title = false; CAM.entry = { t: 0, dur: 3.2 }; CAM.yaw = 0; CAM.pitch = .34; }, 1000);
+  setTimeout(() => { P.canMove = true; for (const id of ['hud', 'btns', 'help']) $(id).classList.remove('hide'); canvas.focus(); toast({ title: 'Bem-vindo', text: 'Explore. Fale com os habitantes e aperte [E] perto de coisas brilhantes.', kind: 'info' }); }, 3300);
+};
+
+// ---------------------------------------------------------------- botões do painel
+const wxIds = Object.keys(regionConfig.weather.states);
+$('bWx').onclick = () => { const w = region.weather; const i = wxIds.indexOf(w.target || w.state.weatherId); const id = wxIds[(i + 1) % wxIds.length]; w.setWeather(id); canvas.focus(); };
+$('bDn').onclick = () => { region.weather.toggleDayNight(); canvas.focus(); };
+let evI = 0;
+$('bEv').onclick = () => {
+  const fixed = Object.keys(regionConfig.events.fixed), rnd = regionConfig.events.random.list.map((e) => e.id);
+  const all = [...rnd, ...fixed]; const id = all[evI++ % all.length];
+  if (rnd.includes(id)) region.life.startRandomEvent(id, { source: 'test' }); else region.life.triggerEvent(id, { source: 'test' });
+  canvas.focus();
+};
+$('bE').onclick = () => { region.life.simulateInteract(); canvas.focus(); };
+
+// ---------------------------------------------------------------- exportar pacote
+$('bExp').onclick = async () => {
+  const b = $('bExp'), old = b.textContent; b.disabled = true; b.textContent = '⏳ Montando pacote…';
+  try {
+    if (!window.JSZip) throw new Error('JSZip não carregou (CDN)');
+    const zip = new JSZip(), mods = ['regionConfig.reinoFogo.js', 'weatherSystem.js', 'lifeAndRoutinesSystem.js', 'sceneLoaderAndMount.js'];
+    zip.file('reino_fogo.glb', pack.glb); zip.file('reino_fogo_lod_externo.glb', pack.lodGlb);
+    for (const m of mods) { const r = await fetch('./modulos/' + m); if (!r.ok) throw new Error('não achei modulos/' + m); zip.file('modulos/' + m, await r.text()); }
+    for (const f of ['exemplo-main.js', 'LEIA-ME.md']) { const r = await fetch('./' + f); if (!r.ok) throw new Error('não achei ' + f); zip.file(f, await r.text()); }
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'reino-fogo-pacote.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    b.textContent = `✅ GLB: ${pack.stats.tris.toLocaleString('pt-BR')} tris, ${pack.stats.materiais} materiais`;
+  } catch (e) { console.error(e); b.textContent = '❌ Falha: ' + (e.message || e); }
+  b.disabled = false; setTimeout(() => { b.textContent = old; }, 9000);
+};
+
+// ---------------------------------------------------------------- física do jogador
+const RADIUS = 0.45, STEP = 0.75, GRAV = 28, JUMP = 9.2;
+const hitDown = (x, y, z, far) => { ray.set(_o.set(x, y, z), _dn); ray.near = 0; ray.far = far; const h = ray.intersectObjects(region.colliders, false); return h.length ? h[0] : null; };
+const blocked = (x, y, z, dx, dz, len) => {
+  _d.set(dx, 0, dz).normalize(); ray.near = 0; ray.far = len + RADIUS;
+  for (const h of [0.45, 1.1]) { ray.set(_o.set(x, y + h, z), _d); const hit = ray.intersectObjects(region.colliders, false)[0]; if (hit && hit.face && Math.abs(hit.face.normal.y) < 0.75) return hit; }
+  return null;
+};
+function stepPlayer(dt) {
+  if (!P.canMove || !region) return;
+  const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 11 : 6.2);
+  const fw = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const st = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  const yaw = CAM.aerial ? CAM.aYaw : CAM.yaw;
+  // direção relativa à câmera: frente = longe da câmera
+  let mx = -Math.sin(yaw) * fw + Math.cos(yaw) * st, mz = -Math.cos(yaw) * fw - Math.sin(yaw) * st;
+  const len = Math.hypot(mx, mz); let moving = len > 0.01;
+  const p = player.position;
+  if (moving) {
+    mx /= len; mz /= len; const dist = sp * dt;
+    const tryMove = (dx, dz) => {
+      const l = Math.hypot(dx, dz); if (l < 1e-5) return false;
+      if (blocked(p.x, p.y, p.z, dx, dz, l)) return false;
+      const nx = p.x + dx, nz = p.z + dz, g = hitDown(nx, p.y + STEP + 0.4, nz, STEP + 0.4 + (P.grounded ? 1.2 : 0.05));
+      if (!g && P.grounded) { // não sai de bordas altas/precipícios andando devagar demais? permite cair
+        p.x = nx; p.z = nz; P.grounded = false; return true;
+      }
+      if (g && g.point.y > p.y + STEP) return false;
+      p.x = nx; p.z = nz; return true;
+    };
+    if (!tryMove(mx * dist, mz * dist)) { if (!tryMove(mx * dist, 0)) tryMove(0, mz * dist); }
+    const target = Math.atan2(mx, mz); let da = target - P.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); P.yaw += da * Math.min(1, dt * 14);
+  }
+  if (keys.has('Space') && P.grounded) { P.vy = JUMP; P.grounded = false; }
+  P.vy -= GRAV * dt; p.y += P.vy * dt;
+  const g = hitDown(p.x, p.y + STEP + 0.5, p.z, STEP + 0.5 + Math.max(0.2, -P.vy * dt + 0.2) + (P.grounded ? 0.6 : 0));
+  if (g && p.y <= g.point.y + 0.02 && P.vy <= 0) { p.y = THREE.MathUtils.lerp(p.y, g.point.y, P.grounded ? Math.min(1, dt * 28) : 1); if (Math.abs(p.y - g.point.y) < 0.05) p.y = g.point.y; P.vy = 0; P.grounded = true; }
+  else if (g && P.grounded && P.vy <= 0 && p.y - g.point.y < 0.7) { p.y = g.point.y; P.vy = 0; }
+  else if (!g || p.y > g.point.y + 0.1) P.grounded = false;
+  // limites do mundo e respawn
+  p.x = THREE.MathUtils.clamp(p.x, -420, 420); p.z = THREE.MathUtils.clamp(p.z, -420, 420);
+  const lava = region.isLava(p.x, p.z) && P.grounded && p.y < region.groundAt(p.x, p.z, p.y) + 1.2 && regionLavaSurface(p);
+  if (p.y < -30 || lava) { toast({ title: 'Cinzas…', text: lava ? 'Lava! Você foi puxado de volta ao portal.' : 'Você caiu do mundo.', kind: 'info' }); region.respawn(player); P.vy = 0; P.yaw = Math.PI; CAM.yaw = 0; }
+  avatar.rotation.y = P.yaw;
+  P.speed = moving ? sp : 0; P.walk += dt * (moving ? sp * 1.5 : 0);
+  const sw = moving ? Math.sin(P.walk) * 0.7 : 0; avatar.userData.legL.rotation.x = sw; avatar.userData.legR.rotation.x = -sw;
+  avatar.userData.cape.rotation.x = 0.1 + (moving ? 0.25 + Math.sin(P.walk * .5) * .06 : 0);
+}
+// a lava só mata se o jogador estiver realmente na altura da superfície (não em ponte/cima do terreno)
+function regionLavaSurface(p) { for (const a of region.anchorsBy('ancora_agua_')) { if (a.data?.pequena) continue; if (Math.abs(p.y - a.position.y) < 3.5) return true; } return false; }
+
+// ---------------------------------------------------------------- câmera por frame
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), _t = new THREE.Vector3(), _c = new THREE.Vector3();
+function updateCamera(dt, time) {
+  const p = player.position;
+  if (CAM.title) { // órbita cinematográfica no título
+    CAM.tAng += dt * 0.07; const r = 330;
+    _c.set(Math.sin(CAM.tAng) * r, 170, 60 + Math.cos(CAM.tAng) * r); _t.set(0, 45, -60);
+    camPos.copy(_c); camLook.copy(_t);
+  } else if (CAM.entry) { // descida da entrada
+    const e = CAM.entry; e.t += dt; const k = THREE.MathUtils.smootherstep(e.t / e.dur, 0, 1);
+    const fin = _c.set(p.x + Math.sin(CAM.yaw) * CAM.dist, p.y + 1.5 + Math.sin(CAM.pitch) * CAM.dist, p.z + Math.cos(CAM.yaw) * CAM.dist);
+    const st = _t.set(p.x + 60, p.y + 260, p.z + 220);
+    camPos.lerpVectors(st, fin, k); camLook.set(p.x, p.y + 1.5 + (1 - k) * 60, p.z - (1 - k) * 80);
+    if (e.t >= e.dur) CAM.entry = null;
+  } else if (CAM.cine) {
+    const c = CAM.cine; c.t += dt; const k = Math.sin(Math.min(1, c.t / c.dur) * Math.PI);
+    const base = CAM.aerial ? 0 : 1; _c.set(p.x + Math.sin(CAM.yaw) * CAM.dist, p.y + 1.5 + Math.sin(CAM.pitch) * CAM.dist, p.z + Math.cos(CAM.yaw) * CAM.dist);
+    _t.set(p.x - Math.sin(CAM.yaw) * 80, p.y + 120, p.z - Math.cos(CAM.yaw) * 80);
+    camPos.copy(_c).lerp(_t.clone().setY(p.y + 40), k * 0.35 * base); camLook.set(p.x, p.y + 1.5, p.z).lerp(c.look, k);
+    if (c.t >= c.dur) CAM.cine = null;
+  } else if (CAM.aerial) {
+    if (keys.has('KeyR')) CAM.aPitch = Math.min(1.5, CAM.aPitch + dt * .8); if (keys.has('KeyF')) CAM.aPitch = Math.max(.12, CAM.aPitch - dt * .8);
+    if (keys.has('KeyZ')) CAM.aDist = Math.max(40, CAM.aDist * (1 - dt * .9)); if (keys.has('KeyX')) CAM.aDist = Math.min(900, CAM.aDist * (1 + dt * .9));
+    if (keys.has('ArrowLeft') && !P.canMove) CAM.aYaw += dt;
+    const cp = Math.cos(CAM.aPitch); _c.set(p.x + Math.sin(CAM.aYaw) * cp * CAM.aDist, p.y + Math.sin(CAM.aPitch) * CAM.aDist + 4, p.z + Math.cos(CAM.aYaw) * cp * CAM.aDist);
+    camPos.lerp(_c, 1 - Math.exp(-dt * 4)); camLook.lerp(_t.set(p.x, p.y + 2, p.z), 1 - Math.exp(-dt * 6));
+  } else {
+    if (keys.has('KeyR')) CAM.pitch = Math.min(1.2, CAM.pitch + dt * .8); if (keys.has('KeyF')) CAM.pitch = Math.max(-.25, CAM.pitch - dt * .8);
+    if (keys.has('KeyZ')) CAM.dist = Math.max(3, CAM.dist * (1 - dt * .9)); if (keys.has('KeyX')) CAM.dist = Math.min(40, CAM.dist * (1 + dt * .9));
+    const cp = Math.cos(CAM.pitch), tx = p.x, ty = p.y + 1.6, tz = p.z;
+    let d = CAM.dist; _d.set(Math.sin(CAM.yaw) * cp, Math.sin(CAM.pitch), Math.cos(CAM.yaw) * cp);
+    ray.set(_o.set(tx, ty, tz), _d); ray.near = 0; ray.far = d + 0.4; const h = region ? ray.intersectObjects(region.colliders, false)[0] : null; if (h) d = Math.max(1.2, h.distance - 0.4);
+    _c.set(tx + _d.x * d, ty + _d.y * d, tz + _d.z * d); camPos.lerp(_c, 1 - Math.exp(-dt * 12)); camLook.lerp(_t.set(tx, ty + 0.2, tz), 1 - Math.exp(-dt * 16));
+  }
+  camera.position.copy(camPos);
+  if (CAM.shakeT > 0) { CAM.shakeT -= dt; const a = CAM.shake * Math.min(1, CAM.shakeT * 2); camera.position.x += (Math.random() - .5) * a; camera.position.y += (Math.random() - .5) * a; camera.position.z += (Math.random() - .5) * a; if (CAM.shakeT <= 0) CAM.shake = 0; }
+  camera.lookAt(camLook);
+}
+
+// ---------------------------------------------------------------- HUD
+let hudT = 0;
+function updateHUD(dt) {
+  hudT -= dt; if (hudT > 0 || !region) return; hudT = 0.12;
+  const s = region.weather.state;
+  $('clock').textContent = s.clock; $('phase').textContent = s.phase + (s.isNight ? ' · noite' : '');
+  $('wx').textContent = `${s.weatherIcon} ${s.weatherName}` + (s.erupting ? ' · 🌋 erupção' : '');
+  $('wet').textContent = Math.round(s.wet) + '%'; $('wetBar').style.width = Math.min(100, s.wet) + '%';
+  $('expo').textContent = `${s.effectKind} ${Math.round(s.exposure)}%`;
+  $('lavaTx').textContent = Math.round(s.lavaPct) + '%'; $('lavaBar').style.width = Math.min(100, s.lavaPct) + '%';
+  const sh = $('shel'); sh.className = s.sheltered ? 'in' : 'out'; sh.textContent = s.sheltered ? 'ABRIGADO' + (s.shelterName ? ' · ' + s.shelterName : '') : 'EXPOSTO';
+  const n = region.life.nearest, pr = $('prompt');
+  if (n && P.canMove) { pr.textContent = n.label; pr.classList.remove('hide'); } else pr.classList.add('hide');
+  const act = region.life.active; $('events').innerHTML = act.map((e) => `<span>✦ ${e.nome} · ${Math.max(0, Math.round(e.dur - e.t))}s</span>`).join('');
+}
+
+// ---------------------------------------------------------------- loop
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (region) { stepPlayer(dt); region.update(dt, camera); updateHUD(dt); }
+  updateCamera(dt, now / 1000);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

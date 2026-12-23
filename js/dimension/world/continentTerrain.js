@@ -340,6 +340,13 @@ function colorAt(x, z, h) {
     bl = lerp(bl, 0.58, shore * 0.7);
   }
 
+  // dentro do hub o continente é só preenchimento sob o terreno da Casa
+  // na Árvore: verde-grama, nunca areia/lago nas depressões
+  const hb = hubBlend(x, z);
+  if (hb < 1) {
+    const t = (1 - hb) * 0.92;
+    r = lerp(r, 0.34, t); g = lerp(g, 0.58, t); bl = lerp(bl, 0.22, t);
+  }
   // sombra por inclinação simples (aproximada depois na malha; aqui só variação)
   return [clamp(r,0,1), clamp(g,0,1), clamp(bl,0,1)];
 }

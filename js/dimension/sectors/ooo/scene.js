@@ -92,7 +92,7 @@ export function createOooScene({ state }) {
       if (!door) return '';
       if (door.type === 'portal') return `E · Entrar em ${door.name}`;
       if (door.type === 'exit') return `E · Voltar às Terras de Ooo`;
-      if (door.type === 'slot') return `Reino de Fogo (em breve)`;
+      if (door.type === 'slot') return `Reino de Fogo`;
       return '';
     },
     use(door, controller) {
@@ -106,7 +106,7 @@ export function createOooScene({ state }) {
         return 'Saindo da região...';
       }
       if (door.type === 'slot') {
-        return 'Este slot está reservado para o Reino de Fogo (ZIP será plugado em seguida).';
+        return 'O Reino de Fogo fica a oeste, além das terras vulcânicas.';
       }
       return '';
     },
@@ -118,8 +118,18 @@ export function createOooScene({ state }) {
     setCamera(camera, below, _y) {
       sky.position.copy(camera.position);
       if (regionManager.activePortal) {
-        // região portal controla seu próprio fog/background
-        sky.visible = false;
+        // Dentro de região portal o céu continua visível (antes era
+        // desligado e o redor virava void), tingido pelo fog/background
+        // que a região/driver de atmosfera definiu.
+        sky.visible = !below;
+        const bg = scene.background?.isColor ? scene.background : scene.fog?.color;
+        if (bg) {
+          skyMat.uniforms.mid.value.copy(bg);
+          skyMat.uniforms.top.value.copy(bg).offsetHSL(0.01, 0.06, -0.14);
+          skyMat.uniforms.bot.value.copy(bg).offsetHSL(0, -0.02, 0.05);
+        }
+        camera.far = below ? 120 : 2600;
+        camera.updateProjectionMatrix();
         return;
       }
       sky.visible = !below;

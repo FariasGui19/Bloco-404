@@ -2,7 +2,7 @@ import * as T from '../../vendor/three.module.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { CONTINENT, terrainHeight as continentTerrainHeight } from './continentTerrain.js';
 import { createReinoDoceFacade } from './reino-doce/reinoDoceFacade.js';
-import { mountReinoFogo } from './reinoFogo.js';
+import { mountReinoFogoPacote } from './reinoFogoPacote.js';
 
 // Pacotes extraídos (APIs próprias de cada pasta)
 import { mountRegion as mountCasaArvore } from '../../../assets/regioes/casa-arvore/casa-arvore-pacote/modulos/sceneLoaderAndMount.js';
@@ -124,9 +124,9 @@ const REGION_DEFS = [
     triggerRadius: 140,
     entry: { x: R.reino_fogo.x, z: R.reino_fogo.z + 300, yaw: Math.PI },
     exit: { x: R.reino_fogo.x, z: R.reino_fogo.z + 380, yaw: 0 },
-    enterRadius: 240, exitRadius: 520,
-    // sem pacote em assets/regioes: interior procedural (reinoFogo.js),
-    // silhueta de longe (vulcão/rios de lava) no continente
+    enterRadius: 240, exitRadius: 640,
+    // pacote do Guilherme em assets/regioes/reino-fogo (construtor +
+    // clima/vida próprios), silhueta de longe no continente
     glb: null,
     lodGlb: null,
     hasSilhouette: true,
@@ -546,7 +546,7 @@ export function createRegionManager({ scene, lights, state }) {
   }
 
   // ---- atmosfera compartilhada das regiões sem clima próprio ----
-  // Reino Doce (só GLB) e Reino de Fogo (procedural) não têm weather
+  // Reino Doce (só GLB) não tem weather
   // system: quem manda em sol/hemisférica/fog/fundo é este driver, lendo
   // o relógio compartilhado (hora + clima do hub, ou clima próprio do
   // Fogo). Antes, entrar no Doce congelava as luzes no estado em que
@@ -689,8 +689,9 @@ export function createRegionManager({ scene, lights, state }) {
       else if (def.id === 'reino_gelado') adapter = await mountIceKingdom(def, controller);
       else if (def.id === 'reino_geleca') adapter = await mountGelecaRegion(def, controller);
       else if (def.id === 'reino_doce') adapter = await mountCandyKingdom(def, controller, { scene, loader, log });
-      else if (def.id === 'reino_fogo') adapter = mountReinoFogo({
-        scene, def, log, reportFn,
+      else if (def.id === 'reino_fogo') adapter = await mountReinoFogoPacote({
+        scene, def, lights, log, reportFn,
+        playerRef: makeRegionPlayerRef(controller),
         getHour: () => clockHour ?? hub?.weather?.hour ?? 12,
       });
       else throw new Error(`Região sem montador: ${def.id}`);
@@ -1520,6 +1521,7 @@ export function createRegionManager({ scene, lights, state }) {
     },
     setHour(hour) {
       clockHour = ((hour % 24) + 24) % 24;
+      activePortalAdapter?.setHour?.(clockHour);
       const w = hub?.weather || hubAdapter?.region?.weather;
       if (w?.setHour) { w.setHour(hour); return true; }
       return false;

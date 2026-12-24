@@ -16,6 +16,10 @@ import { regionConfig as reinoGelecaConfig } from '../../../assets/regioes/reino
 import { mountRegion as mountValeAurora } from '../../../assets/regioes/reino-gelado/vale_aurora/src/sceneLoaderAndMount.js';
 import valeAuroraConfig from '../../../assets/regioes/reino-gelado/vale_aurora/src/regionConfig.valeAurora.js';
 
+import { mountRegion as mountReinoDocePacote } from '../../../assets/regioes/reino-doce/reino-doce-pacote/modulos/sceneLoaderAndMount.js';
+import reinoDoceConfig from '../../../assets/regioes/reino-doce/reino-doce-pacote/modulos/regionConfig.reinoDoce.js';
+import { regionConfig as ninhoDoEcoConfig } from '../../../assets/regioes/marceline/ninho-do-eco-pacote/modulos/regionConfig.ninhoDoEco.js';
+
 const R = CONTINENT.REGIONS;
 
 function assetUrl(rel) {
@@ -73,8 +77,8 @@ const REGION_DEFS = [
     // entrada: ao sul do reino (frente do portão, voltado para o hub)
     entry: { x: R.reino_doce.x, z: R.reino_doce.z + 340, yaw: Math.PI },
     exit: { x: R.reino_doce.x, z: R.reino_doce.z + 420, yaw: 0 },
-    enterRadius: 270, exitRadius: 520,
-    glb: 'assets/models/reino_doce.glb',
+    enterRadius: 270, exitRadius: 700,
+    glb: 'assets/regioes/reino-doce/reino-doce-pacote/reino_doce.glb',
     lodGlb: null, // usa fachada procedural leve (silhueta externa)
     hasFacade: true,
   },
@@ -148,7 +152,27 @@ export function createRegionManager({ scene, lights, state }) {
   let horizonRing = null;         // anel de horizonte da região ativa
   const lods = new Map();         // id -> { group, mixer?, url }
   const playerProxy = makePlayerProxy();
-  let reportFn = (msg) => { log(msg); };
+  // reportFn é a voz das regiões para o jogador (eventos, falas, avisos).
+  // Antes ele só escrevia no console: evento disparava e ninguém via nada
+  // na tela — parecia que "evento/NPC não acontece". Agora vai para o
+  // aviso do HUD (.dimension-notice), além do log e de um contador de QA.
+  const reportLog = [];
+  let noticeTimer = null;
+  let reportFn = (msg) => {
+    if (!msg) return;
+    const text = String(msg);
+    log(text);
+    reportLog.push(text);
+    if (reportLog.length > 200) reportLog.shift();
+    try {
+      const notice = document.querySelector('.dimension-notice');
+      if (notice) {
+        notice.textContent = text;
+        if (noticeTimer) clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => { if (notice.textContent === text) notice.textContent = ''; }, 7000);
+      }
+    } catch {}
+  };
 
   // Overlay de transição
   const fade = document.createElement('div');
@@ -594,60 +618,157 @@ export function createRegionManager({ scene, lights, state }) {
   // sem carregar pacote): chão ao redor, montanhas e as silhuetas dos
   // outros reinos + Casa na Árvore nas direções reais do continente.
   const HORIZON = {
-    reino_doce:   { r: 660, ground: '#9fd47e', y: -3, hill: '#7ab86a' },
-    reino_gelado: { r: 500, ground: '#dceef6', y: -4, hill: '#b8d4e8' },
-    reino_geleca: { r: 840, ground: '#d8c08a', y: -3, hill: '#c0a068' },
-    marceline:    { r: 720, ground: '#4a4258', y: -6, hill: '#3a3448' },
-    reino_fogo:   { r: 640, ground: '#5a4030', y: -3, hill: '#4a3428' },
+    reino_doce:   { inner: 440, r: 1020, y: -3, dome: true, ground: ['#8fd16a', '#74bd57', '#5da34e'], hill: '#69a854', prop: '#f28ab8', sea: '#4f9ec4' },
+    reino_gelado: { inner: 175, r: 820,  y: -4, ground: ['#e6f2f8', '#d4e8f2', '#b9d2e4'], hill: '#c3dcee', prop: '#3f6a5e', sea: '#7fb6d4' },
+    reino_geleca: { inner: 475, r: 1180, y: -3, dome: true, ground: ['#e0c48e', '#d3b47c', '#bd9c66'], hill: '#c8a870', prop: '#8a9a4a', sea: '#5fa8c8' },
+    marceline:    { inner: 390, r: 1020, y: -6, dome: true, ground: ['#554c66', '#49415c', '#3c3650'], hill: '#443c58', prop: '#2e5a4a', sea: '#3a5a78' },
+    reino_fogo:   { inner: 455, r: 1040, y: -3, ground: ['#6a4a34', '#5c3e2c', '#4c3428'], hill: '#54382a', prop: '#2e201c', sea: '#7a4a3a' },
   };
   function makeHorizonRing(def) {
     const cfg = HORIZON[def.id] || HORIZON.reino_doce;
     const g = new T.Group();
     g.name = `horizon-${def.id}`;
-    const disc = new T.Mesh(
-      new T.CircleGeometry(cfg.r * 1.3, 48).rotateX(-Math.PI / 2),
-      new T.MeshLambertMaterial({ color: cfg.ground }));
-    disc.position.y = cfg.y;
-    g.add(disc);
-    const hillMat = new T.MeshLambertMaterial({ color: cfg.hill });
-    for (let i = 0; i < 30; i++) {
-      const a = (i / 30) * Math.PI * 2 + hashRing(i) * 0.16;
-      const r = cfg.r * (0.94 + hashRing(i + 50) * 0.22);
-      const h = 46 + hashRing(i + 90) * 96;
-      const hill = new T.Mesh(new T.ConeGeometry(h * 0.85, h, 6), hillMat);
-      hill.position.set(Math.cos(a) * r, cfg.y + h / 2 - 4, Math.sin(a) * r);
+    const mats = [];
+    // Materiais do horizonte NÃO usam o fog da cena: o fog exponencial dos
+    // pacotes (Marceline/Gelado) apagava o anel inteiro e o reino voltava a
+    // parecer uma ilha no void. A perspectiva aérea é feita à mão em
+    // updateHorizonTint(), misturando a cor base com a cor do fog vigente.
+    const reg = (mat, k) => { mat.fog = false; mats.push({ mat, base: mat.color.clone(), k }); return mat; };
+    const lam = (color, k, extra = {}) => reg(new T.MeshLambertMaterial({ color, ...extra }), k);
+
+    // mar/oceano ao longe (o continente é cercado de água)
+    const sea = new T.Mesh(new T.CircleGeometry(2400, 48).rotateX(-Math.PI / 2), lam(cfg.sea, 0.62));
+    sea.position.y = cfg.y - 7;
+    g.add(sea);
+
+    // terreno em anel com relevo e cor por vértice: nasce encostado na
+    // borda do reino (inner) e sobe em colinas até o horizonte, em vez do
+    // disco chapado com cones soltos de antes.
+    const SEG = 72;
+    const rings = [
+      { r: cfg.inner * 0.9, h: 0, c: 0 }, { r: cfg.inner + 70, h: 5, c: 0 },
+      { r: cfg.inner + (cfg.r - cfg.inner) * 0.38, h: 16, c: 1 },
+      { r: cfg.inner + (cfg.r - cfg.inner) * 0.68, h: 38, c: 1 },
+      { r: cfg.r * 0.94, h: 64, c: 2 }, { r: cfg.r * 1.12, h: 18, c: 2 },
+    ];
+    const cols = cfg.ground.map((c) => new T.Color(c));
+    const pos = [], col = [], idx = [];
+    rings.forEach((ring, ri) => {
+      for (let i = 0; i <= SEG; i++) {
+        const a = (i / SEG) * Math.PI * 2;
+        const n = hashRing(ri * 131 + (i % SEG) * 7) + hashRing((i % SEG) * 3 + ri) * 0.6;
+        const rr = ring.r * (1 + (n - 0.8) * 0.05);
+        pos.push(Math.cos(a) * rr, cfg.y + ring.h * (0.55 + n * 0.7) - (ri === 0 ? 2 : 0), Math.sin(a) * rr);
+        const c = cols[ring.c].clone().offsetHSL(0, 0, (n - 0.8) * 0.035);
+        col.push(c.r, c.g, c.b);
+      }
+    });
+    for (let ri = 0; ri < rings.length - 1; ri++) for (let i = 0; i < SEG; i++) {
+      const a = ri * (SEG + 1) + i, b = a + SEG + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    const ringGeo = new T.BufferGeometry();
+    ringGeo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    ringGeo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    ringGeo.setIndex(idx);
+    ringGeo.computeVertexNormals();
+    const ringMesh = new T.Mesh(ringGeo, reg(new T.MeshLambertMaterial({ vertexColors: true }), 0.22));
+    g.add(ringMesh);
+
+    // cordilheira de fundo
+    const hillMat = lam(cfg.hill, 0.34);
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * Math.PI * 2 + hashRing(i) * 0.14;
+      const r = cfg.r * (0.86 + hashRing(i + 50) * 0.2);
+      const h = 42 + hashRing(i + 90) * 72;
+      const hill = cfg.dome
+        ? new T.Mesh(new T.SphereGeometry(h * 1.5, 10, 7), hillMat)
+        : new T.Mesh(new T.ConeGeometry(h * 1.35, h, 7), hillMat);
+      if (cfg.dome) hill.scale.y = 0.55;
+      hill.position.set(Math.cos(a) * r, cfg.y + (cfg.dome ? 0 : h / 2 - 6), Math.sin(a) * r);
+      hill.rotation.y = hashRing(i + 7) * Math.PI;
       g.add(hill);
     }
+
+    // vegetação/props espalhados no anel (instanciado, 1 draw call):
+    // pinheiros no gelo, árvores doces no Doce, espinhos no Fogo etc.
+    const propGeo = new T.ConeGeometry(3.2, 11, 6);
+    propGeo.translate(0, 5.5, 0);
+    const props = new T.InstancedMesh(propGeo, lam(cfg.prop, 0.3), 280);
+    const dummy = new T.Object3D();
+    for (let i = 0; i < 280; i++) {
+      const a = hashRing(i * 3 + 11) * Math.PI * 2;
+      const rr = cfg.inner + 26 + Math.pow(hashRing(i * 5 + 23), 1.4) * (cfg.r * 0.78 - cfg.inner);
+      const lift = 4 + Math.max(0, (rr - cfg.inner) / (cfg.r - cfg.inner)) * 34;
+      dummy.position.set(Math.cos(a) * rr, cfg.y + lift * hashRing(i + 31), Math.sin(a) * rr);
+      const s = 0.8 + hashRing(i + 41) * 1.9;
+      dummy.scale.set(s, s * (0.9 + hashRing(i + 53) * 0.7), s);
+      dummy.rotation.y = hashRing(i + 61) * Math.PI * 2;
+      dummy.updateMatrix();
+      props.setMatrixAt(i, dummy.matrix);
+    }
+    props.instanceMatrix.needsUpdate = true;
+    g.add(props);
+
     // silhuetas dos outros reinos nas direções reais (a partir do centro
-    // desta região no continente) + Casa na Árvore
+    // desta região no continente) + Casa na Árvore, maiores e assentadas
+    // na cordilheira — dá para reconhecer para onde fica cada reino.
     for (const other of defs) {
       if (other.id === def.id) continue;
       const dx = (other.center?.x ?? 0) - def.center.x;
       const dz = (other.center?.z ?? 0) - def.center.z;
       const d = Math.hypot(dx, dz) || 1;
-      const px = (dx / d) * cfg.r * 0.98, pz = (dz / d) * cfg.r * 0.98;
+      const px = (dx / d) * cfg.r * 0.8, pz = (dz / d) * cfg.r * 0.8;
       if (other.kind === 'hub') {
         const tree = new T.Group();
-        const trunk = new T.Mesh(new T.CylinderGeometry(7, 13, 74, 7), new T.MeshLambertMaterial({ color: '#6a4a30' }));
-        trunk.position.y = 37; tree.add(trunk);
-        const canopyMat = new T.MeshLambertMaterial({ color: '#4a8a3a' });
-        for (const [ox, oy, oz, s] of [[0, 96, 0, 34], [-24, 78, 8, 24], [25, 80, -6, 25], [0, 70, 22, 21]]) {
+        const trunk = new T.Mesh(new T.CylinderGeometry(9, 17, 96, 7), lam('#6a4a30', 0.5));
+        trunk.position.y = 48; tree.add(trunk);
+        const canopyMat = lam('#4a8a3a', 0.5);
+        for (const [ox, oy, oz, s] of [[0, 126, 0, 46], [-32, 102, 10, 32], [34, 106, -8, 34], [0, 92, 30, 28]]) {
           const c = new T.Mesh(new T.SphereGeometry(s, 9, 7), canopyMat);
           c.position.set(ox, oy, oz); tree.add(c);
         }
-        tree.position.set(px, cfg.y, pz);
+        tree.position.set(px, cfg.y + 18, pz);
         g.add(tree);
       } else {
         const sil = makeSimpleSilhouette({ ...other, center: { x: 0, z: 0 } });
-        sil.position.set(px, cfg.y, pz);
-        sil.scale.setScalar(0.62);
+        sil.traverse((o) => {
+          if (o.isMesh && o.material) {
+            o.material = o.material.clone();
+            reg(o.material, o.name === 'beacon' ? 0.14 : 0.38);
+          }
+        });
+        sil.position.set(px, cfg.y + 14, pz);
+        sil.scale.setScalar(1.05);
         sil.rotation.y = Math.atan2(-px, -pz);
         g.add(sil);
       }
     }
+    g.userData.mats = mats;
+    g.userData.r = cfg.r;
     return g;
   }
   function hashRing(i) { const s = Math.sin(i * 127.1) * 43758.5453; return s - Math.floor(s); }
+  const _horizonFog = new T.Color();
+  function updateHorizonTint() {
+    if (!horizonRing?.visible) return;
+    const fog = scene.fog;
+    const bg = scene.background?.isColor ? scene.background : null;
+    if (!fog && !bg) return;
+    _horizonFog.copy(fog?.color || bg);
+    const d = (horizonRing.userData.r || 800) * 0.85;
+    let strength = 0.35;
+    if (fog?.isFogExp2) strength = clamp(1 - Math.exp(-Math.pow(d * fog.density, 2)), 0, 0.92);
+    else if (fog) strength = clamp((d - fog.near) / Math.max(1, fog.far - fog.near), 0, 0.92);
+    for (const { mat, base, k } of horizonRing.userData.mats || []) {
+      mat.color.copy(base).lerp(_horizonFog, k * (0.4 + 0.6 * strength));
+    }
+    // beacons das silhuetas pulsando (aurora do Gelado, lava do Fogo...)
+    const pulse = 0.72 + Math.sin(beaconT * 2.2) * 0.28;
+    horizonRing.traverse((o) => {
+      if (o.name === 'beacon' && o.material?.transparent) o.material.opacity = 0.35 + pulse * 0.45;
+    });
+  }
   function disposeHorizonRing() {
     if (!horizonRing) return;
     scene.remove(horizonRing);
@@ -688,7 +809,7 @@ export function createRegionManager({ scene, lights, state }) {
       if (def.id === 'marceline') adapter = await mountMarceline(def, controller);
       else if (def.id === 'reino_gelado') adapter = await mountIceKingdom(def, controller);
       else if (def.id === 'reino_geleca') adapter = await mountGelecaRegion(def, controller);
-      else if (def.id === 'reino_doce') adapter = await mountCandyKingdom(def, controller, { scene, loader, log });
+      else if (def.id === 'reino_doce') adapter = await mountCandyKingdom(def, controller, { scene, lights, log, reportFn, playerRef: makeRegionPlayerRef(controller), getHour: () => clockHour ?? hub?.weather?.hour ?? 12 });
       else if (def.id === 'reino_fogo') adapter = await mountReinoFogoPacote({
         scene, def, lights, log, reportFn,
         playerRef: makeRegionPlayerRef(controller),
@@ -701,6 +822,7 @@ export function createRegionManager({ scene, lights, state }) {
       // relógio compartilhado: continua de onde o hub estava
       clockHour = hub?.weather?.hour ?? 12;
       sharedWeather = hub?.weather?.state ?? 'ensolarado';
+      try { adapter?.setHour?.(clockHour); } catch (e) { warn('setHour inicial:', e); }
       // horizonte ao redor da região (sem void ao olhar para fora)
       disposeHorizonRing();
       horizonRing = makeHorizonRing(def);
@@ -788,6 +910,7 @@ export function createRegionManager({ scene, lights, state }) {
   async function mountMarceline(def, controller) {
     const url = assetUrl(def.glb);
     const playerRef = makeRegionPlayerRef(controller);
+    const stats = { events: [], messages: 0 };
     const region = await mountNinhoDoEco({
       scene,
       glbUrl: url,
@@ -808,7 +931,8 @@ export function createRegionManager({ scene, lights, state }) {
         },
         onCollect: (nome, n, total) => { reportFn(`Coletou ${nome} (${n}/${total}).`); },
         onSecret: (titulo) => { reportFn(`Segredo: ${titulo}`); },
-        onMessage: (texto) => { reportFn(texto); },
+        onMessage: (texto) => { stats.messages++; reportFn(texto); },
+        onRandomEvent: (id) => { stats.events.push(id); log('Marceline evento aleatório:', id); },
         onRestore: (o) => { log('Marceline restore:', o); },
         onLore: (entry) => { reportFn(`Lore: ${entry?.title || entry?.id || 'descoberta'}`); },
         onLoreComplete: () => { reportFn('Você encontrou todas as pistas do Ninho do Eco.'); },
@@ -857,6 +981,16 @@ export function createRegionManager({ scene, lights, state }) {
         if (near) return `E · ${near.label || near.kind || 'Interagir'}`;
         return null;
       },
+      stats,
+      // painel mestre (F10): eventos/clima/hora do próprio pacote
+      randomEvents() { return Object.keys(ninhoDoEcoConfig.director?.events || {}); },
+      triggerEvent(id) {
+        const r = region.director?.trigger(id || undefined);
+        return r ? { id: r } : null;
+      },
+      weatherStates() { return ninhoDoEcoConfig.weather?.order || Object.keys(ninhoDoEcoConfig.weather?.states || {}); },
+      setWeather(id) { if (!this.weatherStates().includes(id)) return false; region.weather?.setState(id); return true; },
+      setHour(h) { region.weather?.setHour(h); return true; },
       dispose() { try { region.dispose(); } catch (e) { warn('dispose marceline:', e); } },
     };
   }
@@ -873,13 +1007,14 @@ export function createRegionManager({ scene, lights, state }) {
     lights.hemi.visible = false;
 
     let region;
+    const stats = { events: [], messages: 0 };
     try {
       region = await mountValeAurora({
         scene,
         glbUrl: url,
         config: valeAuroraConfig,
         playerRef,
-        onMessage: (texto) => { reportFn(texto); },
+        onMessage: (texto) => { stats.messages++; reportFn(texto); },
       });
     } catch (err) {
       lights.sun.visible = prevSunVis;
@@ -896,13 +1031,18 @@ export function createRegionManager({ scene, lights, state }) {
       groundAt(x, z, feet = 50) {
         // walkHeight considera gelo/passadiços/escadas
         const fromY = Number.isFinite(feet) ? feet : 50;
-        return region.walkHeight(x, z, fromY);
+        const h = region.walkHeight(x, z, fromY);
+        return Number.isFinite(h) ? h : 0;
       },
       terrainHeight(x, z) {
-        return region.groundY(x, z);
+        const h = region.groundY(x, z);
+        return Number.isFinite(h) ? h : 0;
       },
       blocked(x, y, z, r = 0.38) {
-        // collide muta pos; testa em cópia
+        // collide muta pos; testa em cópia. Fora dos limites do vale
+        // (±140) o clamp do pacote marcava tudo como parede e o jogador
+        // ficava preso voando na borda: lá fora quem manda é a auto-saída.
+        if (Math.abs(x) > 141 || Math.abs(z) > 141) return false;
         const p = { x, y, z };
         region.collide(p, r);
         return Math.hypot(p.x - x, p.z - z) > 0.01;
@@ -942,10 +1082,23 @@ export function createRegionManager({ scene, lights, state }) {
         return null;
       },
       prompt() {
-        const near = region.life?.nearest?.(playerProxy);
-        if (near) return `E · ${near.label || 'Interagir'}`;
+        try {
+          const near = region.life?.nearest?.(playerProxy);
+          if (near) return `E · ${near.label || 'Interagir'}`;
+        } catch (e) { warn('gelado prompt:', e); }
         return null;
       },
+      stats,
+      randomEvents() { return region.life?.eventNames || []; },
+      triggerEvent(id) {
+        if (!id) return null;
+        region.life?.trigger(id, playerProxy);
+        stats.events.push(id);
+        return { id };
+      },
+      weatherStates() { return Object.keys(valeAuroraConfig.clima?.estados || {}); },
+      setWeather(id) { if (!this.weatherStates().includes(id)) return false; region.weather?.setWeather(id); return true; },
+      setHour(h) { region.weather?.setTime(h); return true; },
       dispose() {
         try { region.dispose(); } catch (e) { warn('dispose vale_aurora:', e); }
         lights.sun.visible = prevSunVis;
@@ -969,9 +1122,10 @@ export function createRegionManager({ scene, lights, state }) {
     });
     await region.ready;
 
+    const stats = { events: [], messages: 0 };
     // conecta eventos do bus ao sistema de report/log
     try {
-      region.bus?.on?.('evento', (d) => { log('[Geleca] evento:', d?.id); reportFn(`Evento: ${d?.id || 'desconhecido'}`); });
+      region.bus?.on?.('evento', (d) => { stats.events.push(d?.id); log('[Geleca] evento:', d?.id); reportFn(`✦ Evento: ${d?.id || 'desconhecido'}`); });
       region.bus?.on?.('lore', (d) => { log('[Geleca] lore:', d?.id || d); });
       region.bus?.on?.('fim_evento', (d) => { log('[Geleca] fim evento:', d?.id); });
     } catch (e) { warn('geleca bus hook:', e); }
@@ -1036,6 +1190,31 @@ export function createRegionManager({ scene, lights, state }) {
           }
           return null;
         } catch { return null; }
+      },
+      stats,
+      randomEvents() {
+        try { return (region.events?.list?.(region.layer) || []).map((e) => e.id); } catch { return []; }
+      },
+      triggerEvent(id) {
+        if (!id) return null;
+        const msg = region.events?.trigger(id);
+        return msg !== '' && msg != null ? { id, label: msg } : { id };
+      },
+      weatherStates() { try { return region.weather?.names?.(region.layer) || []; } catch { return []; } },
+      setWeather(id) {
+        const names = this.weatherStates();
+        const i = names.indexOf(id);
+        if (i < 0) return false;
+        region.weather?.setClimate(region.layer, i);
+        return true;
+      },
+      setHour(h) {
+        // weather do Geleca guarda o relógio em state.time (dayLength 300 s)
+        const st = region.weather?.state;
+        if (!st) return false;
+        st.time = (((h % 24) + 24) % 24) / 24 * (reinoGelecaConfig.weather?.dayLength || 300);
+        st.hour = ((h % 24) + 24) % 24;
+        return true;
       },
       dispose() {
         try { region.dispose(); } catch (e) { warn('dispose geleca:', e); }
@@ -1244,11 +1423,28 @@ export function createRegionManager({ scene, lights, state }) {
         clockHour = (clockHour + dh) % 24;
         try { hub?.weather?.advance?.(dh); } catch {}
       }
-      activePortalAdapter.update(dt, ctx);
+      // Um erro dentro do pacote de uma região NÃO pode derrubar o loop
+      // do jogo inteiro (era o sintoma de "crash em alguns pontos" do
+      // Gelado: exceção no update = tela congelada). Isola, loga uma vez
+      // com a pilha e segue; posição não-finita respawna na entrada.
+      try {
+        activePortalAdapter.update(dt, ctx);
+      } catch (e) {
+        if (!activePortalAdapter._updateErrLogged) {
+          activePortalAdapter._updateErrLogged = true;
+          console.error(`[RegionManager] erro no update de ${activePortal} (isolado, jogo segue):`, e);
+          reportFn(`Algo tropeçou em ${getRegionDef(activePortal)?.name || activePortal}, mas o mundo segue de pé.`);
+        }
+      }
+      if (![controller.x, controller.y, controller.z].every(Number.isFinite)) {
+        console.error('[RegionManager] posição não-finita em', activePortal, controller.x, controller.y, controller.z);
+        placeControllerAtEntry(activePortalAdapter, controller, getRegionDef(activePortal));
+      }
       applyRegionAtmosphere(controller);
-      // Geleca subterrâneo: sem horizonte de superfície
-      if (horizonRing && activePortal === 'reino_geleca') {
-        horizonRing.visible = activePortalAdapter.region?.layer !== 'subterraneo';
+      // sem horizonte de superfície no subterrâneo/interior fechado
+      if (horizonRing) {
+        horizonRing.visible = !(activePortalAdapter.region?.layer === 'subterraneo' || activePortalAdapter.insideInterior?.());
+        updateHorizonTint();
       }
     }
 
@@ -1273,7 +1469,7 @@ export function createRegionManager({ scene, lights, state }) {
     }
 
     // auto-saída: voar/andar para fora do mapa da região volta ao continente
-    if (activePortal && !busy && exitGrace <= 0) {
+    if (activePortal && !busy && exitGrace <= 0 && !activePortalAdapter?.insideInterior?.()) {
       const def = getRegionDef(activePortal);
       const r = def?.exitRadius || 520;
       if (Math.hypot(controller.x, controller.z) > r) requestExit(controller);
@@ -1527,192 +1723,170 @@ export function createRegionManager({ scene, lights, state }) {
       return false;
     },
     get clockHour() { return clockHour ?? hub?.weather?.hour ?? null; },
+    get reportLog() { return reportLog; },
+    get horizonRing() { return horizonRing; },
     dispose,
     // compat
     getRegionDef,
   };
 }
 
-  // ---- Reino Doce (GLB + fachada) ----
-  async function mountCandyKingdom(def, controller, { scene, loader, log }) {
-    // Importa dados do reino (já copiados para world/reino-doce/)
-    const data = await import('./reino-doce/reinoDoceData.js');
-    const { REINO_DOCE_SITE, REINO_DOCE_META, REINO_DOCE_GATE, REINO_DOCE_FLOOR, REINO_DOCE_SOLIDS } = data;
-    const S = REINO_DOCE_SITE.escala;
-    // Origem local da região (centrada em 0,0 no espaço da região portal)
-    const OX = 0;
-    const OZ = 0;
-    const OY = 0;
-
-    const url = assetUrl(def.glb);
-    const gltf = await loader.loadAsync(url);
-
-    const root = new T.Group();
-    root.name = 'reino-doce-root';
-    root.position.set(OX, OY, OZ);
-    root.scale.setScalar(S);
-
-    const model = gltf.scene;
-    model.name = 'reino-doce-modelo';
-
-    // materiais
-    const matDoce = new T.MeshLambertMaterial({ vertexColors: true });
-    const matVidro = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false });
-    const matBrilho = new T.MeshBasicMaterial({ vertexColors: true });
-
-    const stats = { colisao_chao: 0, colisao_parede: 0, decoracao_visual: 0, decoracao_visual_vidro: 0 };
-    function nomeDoGrupo(o) {
-      let n = o;
-      while (n) {
-        if (n.name === 'colisao_chao') return 'colisao_chao';
-        if (n.name === 'colisao_parede') return 'colisao_parede';
-        if (n.name === 'decoracao_visual') return 'decoracao_visual';
-        if (n.name === 'decoracao_visual_vidro') return 'decoracao_visual_vidro';
-        n = n.parent;
-      }
-      return null;
-    }
-
-    model.traverse((o) => {
-      if (!o.isMesh) return;
-      const grupo = nomeDoGrupo(o);
-      if (!grupo) return;
-      stats[grupo] = (stats[grupo] || 0) + 1;
-      o.castShadow = false;
-      o.receiveShadow = false;
-      o.frustumCulled = true;
-      if (grupo === 'colisao_parede') {
-        o.visible = false;
-        return;
-      }
-      // colisao_chao é também o terreno visual do reino (vertex colors
-      // verdes/rosa, ±440 m): escondê-lo deixava casas e jogador
-      // flutuando sobre o fundo. Só a parede de colisão é invisível.
-      if (grupo === 'colisao_chao') o.material = matDoce;
-      o.material = grupo === 'decoracao_visual_vidro' ? matVidro : matDoce;
-      o.updateMatrix();
-      o.updateMatrixWorld(true);
-      o.matrixAutoUpdate = false;
-      o.matrixWorldAutoUpdate = false;
-    });
-    // emissivos (lampadas/janelas/orbes)
-    model.traverse((o) => {
-      if (!o.isMesh) return;
-      if (/lampadas_emissivas|janelas_castelo|orbes_ficha/.test(o.name)) {
-        o.material = matBrilho;
-        o.visible = true;
-      }
-    });
-
-    root.add(model);
-    root.updateMatrixWorld(true);
-    scene.add(root);
-
-    // sólidos de parede (caixas em coords de mundo local do reino)
-    // REINO_DOCE_SOLIDS: [x,z,w,d,bottom,top] em unidades do modelo
-    const solidBoxes = (REINO_DOCE_SOLIDS || []).map(([x, z, w, d, b, t]) => ({
-      x: OX + x * S,
-      z: OZ + z * S,
-      w: w * S,
-      d: d * S,
-      bottom: OY + b * S - 0.2,
-      top: OY + t * S,
-    }));
-
-    // índice espacial simples por grid
-    const cell = 24;
-    const bins = new Map();
-    const key = (x,z) => ((Math.floor(x/cell)) & 0xffff) * 65536 + ((Math.floor(z/cell)) & 0xffff);
-    for (const b of solidBoxes) {
-      const x0 = Math.floor((b.x - b.w/2) / cell), x1 = Math.floor((b.x + b.w/2) / cell);
-      const z0 = Math.floor((b.z - b.d/2) / cell), z1 = Math.floor((b.z + b.d/2) / cell);
-      for (let ix=x0; ix<=x1; ix++) for (let iz=z0; iz<=z1; iz++) {
-        const k = ix+','+iz;
-        if (!bins.has(k)) bins.set(k, []);
-        bins.get(k).push(b);
-      }
-    }
-    const qBins = (x,z) => bins.get(Math.floor(x/cell)+','+Math.floor(z/cell)) || [];
-
-    function insideBox(b, x, z, r) {
-      return Math.abs(x - b.x) <= b.w/2 + r && Math.abs(z - b.z) <= b.d/2 + r;
-    }
-
-    // amostra bilinear do floor
-    const floorHalf = 448;
-    const floorGrid = 127; // 128 amostras -> 127 intervalos
-    function floorSample(x, z) {
-      // x,z em coords mundo; converte para local do modelo
-      const mx = (x - OX) / S;
-      const mz = (z - OZ) / S;
-      const u = ((mx + floorHalf) / (floorHalf * 2)) * floorGrid;
-      const v = ((mz + floorHalf) / (floorHalf * 2)) * floorGrid;
-      const i = Math.max(0, Math.min(floorGrid - 1, Math.floor(u)));
-      const j = Math.max(0, Math.min(floorGrid - 1, Math.floor(v)));
-      const fx = Math.max(0, Math.min(1, u - i));
-      const fz = Math.max(0, Math.min(1, v - j));
-      const a = j * 128 + i;
-      const h00 = REINO_DOCE_FLOOR[a];
-      const h10 = REINO_DOCE_FLOOR[a + 1];
-      const h01 = REINO_DOCE_FLOOR[a + 128];
-      const h11 = REINO_DOCE_FLOOR[a + 129];
-      const h = (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
-      return h * S + OY;
-    }
-
-    // âncora de spawn: portão (entrada sul)
-    const gateWorldX = OX + REINO_DOCE_GATE.x * S;
-    const gateWorldZ = OZ + REINO_DOCE_GATE.z * S;
-    // Spawn DENTRO do portão (norte dele, rumo ao castelo): +14 ao sul
-    // caía fora da malha do terreno (z local 442 > 440) e de frente
-    // para o muro, flutuando sobre o fundo.
-    const spawnZ = gateWorldZ - 16;
-    const spawnPos = new T.Vector3(gateWorldX, floorSample(gateWorldX, spawnZ) + 0.5, spawnZ);
-
-    const anchors = {
-      ancora_spawn: { position: spawnPos.clone() },
-      ancora_entrada_reino_doce: { position: spawnPos.clone() },
-      ancora_portao_reino_doce: { position: new T.Vector3(gateWorldX, floorSample(gateWorldX, gateWorldZ) + 0.5, gateWorldZ) },
+  // ---- Reino Doce (pacote completo do Guilherme) ----
+  // Antes isto montava SÓ o GLB (assets/models/reino_doce.glb, escala 0,72)
+  // com update vazio: zero habitantes, zero fauna, zero eventos — os
+  // "habitantes todos bugados" eram, na verdade, inexistentes. O pacote em
+  // assets/regioes/reino-doce traz crowd (64 habitantes com rotina), fauna,
+  // eventos de laboratório/mundo/social/lei, clima próprio, interiores,
+  // gigantes, transporte e lore; agora ele é montado de verdade, na escala
+  // nativa (1), sem editar nenhum arquivo do pacote. O portão do pacote
+  // fica desligado porque quem manda na entrada/saída é o RegionManager.
+  async function mountCandyKingdom(def, controller, { scene, lights, log, reportFn, playerRef, getHour }) {
+    const stats = { events: [], messages: 0 };
+    // o weather do pacote espera fog linear (near/far)
+    if (!scene.fog || scene.fog.isFogExp2) scene.fog = new T.Fog(0x9bd3dc, 250, 1800);
+    const config = {
+      ...reinoDoceConfig,
+      systems: { ...reinoDoceConfig.systems, gate: false },
+      weather: { ...reinoDoceConfig.weather, startHour: getHour() },
     };
+    const region = await mountReinoDocePacote({
+      scene,
+      glbUrl: assetUrl(def.glb),
+      config,
+      playerRef,
+      lights,
+    });
+    // avisos do pacote (eventos, alarmes) chegam ao jogador pelo HUD
+    region.bus?.on('announce', (e) => { if (e?.text) { stats.messages++; reportFn(`✦ ${e.text}`); } });
+    region.bus?.on('lab_event', (e) => { stats.events.push(`lab_${e?.lab}:${e?.kind}`); log('[Doce] evento de laboratório:', e?.lab, e?.kind); });
+    region.bus?.on('world_event', (e) => { stats.events.push(`mundo:${e?.kind}`); log('[Doce] evento do mundo:', e?.kind); });
+    region.bus?.on('alarm', () => { stats.events.push('alarme'); });
+    // áudio procedural do pacote: só depois de gesto do usuário
+    const startAudio = () => { try { region.audio?.start(); } catch {} window.removeEventListener('pointerdown', startAudio); window.removeEventListener('keydown', startAudio); };
+    window.addEventListener('pointerdown', startAudio);
+    window.addEventListener('keydown', startAudio);
 
-    // criar fachada/LOD local? não (já mostramos no continente)
-    log(`Reino Doce montado: ${Object.values(stats).join('/')} meshes por grupo, ${solidBoxes.length} sólidos`);
+    const spawnPos = region.anchors.spawn.clone();
+    const anchors = { ancora_spawn: { position: spawnPos.clone() } };
+    for (const a of region.anchors.all || []) anchors[a.name] = { position: new T.Vector3(a.x, a.y, a.z), data: a.u };
+    log(`Reino Doce (pacote) montado: ${region.crowd?.agents?.length || 0} habitantes, ` +
+      `${region.law?.soldiers?.length || 0} soldados, ${(region.anchors.all || []).length} âncoras, spawn (${spawnPos.x.toFixed(1)}, ${spawnPos.y.toFixed(1)}, ${spawnPos.z.toFixed(1)})`);
+
+    // chão: raycast na malha colisao_chao do pacote (com cache de 1 ponto)
+    const ray = new T.Raycaster();
+    const origin = new T.Vector3();
+    const down = new T.Vector3(0, -1, 0);
+    let cache = { x: 1e9, z: 1e9, h: null };
+    function groundRay(x, z, feet) {
+      if (Math.abs(x - cache.x) < 0.05 && Math.abs(z - cache.z) < 0.05 && cache.h != null) return cache.h;
+      if (!region.ground) return null;
+      const fromY = Number.isFinite(feet) ? Math.max(feet + 8, 80) : 300;
+      origin.set(x, fromY, z);
+      ray.set(origin, down);
+      ray.far = fromY + 120;
+      const hits = ray.intersectObject(region.ground, false);
+      const h = hits.length ? hits[0].point.y : null;
+      cache = { x, z, h };
+      return h;
+    }
+    const insideInterior = () => !!region.interior?.state?.inside;
 
     return {
-      def, sea: -999, extent: 500, ceiling: 240, minY: -80,
-      usesSharedAtmosphere: true, // sem weather próprio: driver do manager
-      region: { root, model },
+      def, sea: -999, extent: 470, ceiling: 280, minY: -80,
+      region,
       anchors,
-      files: [def.glb],
+      files: [def.glb, 'assets/regioes/reino-doce/reino-doce-pacote/modulos/sceneLoaderAndMount.js'],
       spawn: spawnPos,
+      stats,
+      insideInterior,
       groundAt(x, z, feet = 100) {
-        // amostra o piso do reino (conformado)
-        const hFloor = floorSample(x, z);
-        // também considera topo de sólidos (para subir em muros/plataformas se necessário)
-        let h = hFloor;
-        for (const b of qBins(x, z)) {
-          if (b.top > h && b.top <= feet + 1.2 && insideBox(b, x, z, 0.15)) h = b.top;
-        }
-        return h;
+        if (insideInterior()) return 0;
+        const h = groundRay(x, z, feet);
+        return h != null ? h : 0;
       },
       terrainHeight(x, z) {
-        return floorSample(x, z);
+        if (insideInterior()) return 0;
+        const h = groundRay(x, z, 300);
+        return h != null ? h : 0;
       },
-      blocked(x, y, z, r = 0.38, height = 1.8) {
-        for (const b of qBins(x, z)) {
-          if (y < b.top - 0.05 && y + height > b.bottom + 0.05 && insideBox(b, x, z, r)) return true;
+      blocked(x, y, z, r = 0.38) {
+        if (insideInterior()) return false; // o sistema de interiores limita a sala
+        const circles = region.circles || [];
+        for (let i = 0; i < circles.length; i += 3) {
+          const dx = x - circles[i], dz = z - circles[i + 1], rr = circles[i + 2] + r;
+          if (dx * dx + dz * dz < rr * rr) return true;
         }
         return false;
       },
-      update(_dt, _ctx) {
-        // reino doce estático por enquanto (sem rotina própria)
+      update(dt, ctx) {
+        playerRef.position.set(ctx.controller.x, ctx.controller.y, ctx.controller.z);
+        playerRef.yaw = ctx.controller.yaw || 0;
+        region.update(dt);
+        if (lights?.sun) { lights.sun.intensity *= 3; lights.sun.color.setHex(0xfff2dd); }
+        if (lights?.hemi) { lights.hemi.intensity *= 1.7; lights.hemi.color.setHex(0xeaf6ff); lights.hemi.groundColor.setHex(0xf2c8d8); }
+        // interior/porta pode ter movido o jogador (sala em x=4000+)
+        const dx = playerRef.position.x - ctx.controller.x;
+        const dz = playerRef.position.z - ctx.controller.z;
+        if (Math.hypot(dx, dz) > 0.05) {
+          ctx.controller.x = playerRef.position.x;
+          ctx.controller.z = playerRef.position.z;
+          ctx.controller.y = insideInterior() ? 0 : ctx.controller.y;
+          ctx.controller.vx = ctx.controller.vz = 0;
+        }
       },
-      interact(_controller) { return null; },
-      prompt(_controller) { return null; },
+      prompt(controller) {
+        const st = region.interior?.state;
+        if (st?.inside && st.nearHot) return `E · ${st.nearHot.name || 'Interagir'}`;
+        if (st?.nearDoor) return `E · Entrar: ${st.nearDoor.name}`;
+        const egg = region.events?.getNearEgg?.(controller.x, controller.z);
+        if (egg) return 'E · Examinar';
+        const near = region.crowd?.getNearest(controller.x, controller.z, 4.5);
+        if (near) return `E · Falar com habitante${near.who?.name ? ' ' + near.who.name : ''}`;
+        return null;
+      },
+      interact(controller) {
+        const st = region.interior?.state;
+        if (st?.inside && st.nearHot) {
+          const res = region.interior.activate(st.nearHot);
+          return res ? `${res.title}: ${res.text}` : '...';
+        }
+        if (st?.nearDoor) { region.interior.enter(st.nearDoor.id); return `Entrando: ${st.nearDoor.name}...`; }
+        const egg = region.events?.getNearEgg?.(controller.x, controller.z);
+        if (egg) { const res = region.events.collect(egg); return res ? `Segredo: ${res}` : '...'; }
+        const near = region.crowd?.getNearest(controller.x, controller.z, 4.5);
+        if (near) { const res = region.crowd.interact(near); return res ? `${res.title}: ${res.text}` : '...'; }
+        return null;
+      },
+      randomEvents() {
+        return [
+          'mundo:fogos', 'mundo:balloons', 'mundo:confete', 'mundo:estrela', 'mundo:fantasma',
+          'mundo:carrinho', 'mundo:feira', 'mundo:doces',
+          'lab_castelo:boom', 'lab_castelo:alarm', 'lab_castelo:fog', 'lab_castelo:rainbow', 'lab_castelo:bubbles',
+          'lab_praca:meteor', 'lab_praca:overflow', 'lab_praca:slime', 'lab_praca:boom',
+          'social:protesto', 'social:ritual', 'social:concurso',
+          'lei:ladrao', 'lei:briga', 'lei:sonambulo', 'lei:zumbis',
+        ];
+      },
+      triggerEvent(id) {
+        if (!id) return null;
+        const [scope, kind] = String(id).split(':');
+        let ok = true;
+        if (scope === 'mundo') region.world?.trigger(kind, true);
+        else if (scope === 'lab_castelo') region.events?.trigger('castelo', kind);
+        else if (scope === 'lab_praca') region.events?.trigger('praca', kind);
+        else if (scope === 'social') ok = region.social?.trigger(kind, true) !== false;
+        else if (scope === 'lei') ok = region.law?.trigger(kind) !== false;
+        else return null;
+        stats.events.push(id);
+        return ok ? { id } : null;
+      },
+      weatherStates() { return Object.keys(reinoDoceConfig.weather.states); },
+      setWeather(id) { if (!this.weatherStates().includes(id)) return false; region.weather?.setWeather(id); return true; },
+      setHour(h) { region.weather?.setTime(h); return true; },
       dispose() {
-        try { scene.remove(root); } catch {}
-        root.traverse((o) => { if (o.isMesh) o.geometry?.dispose?.(); });
-        matDoce.dispose(); matVidro.dispose(); matBrilho.dispose();
+        window.removeEventListener('pointerdown', startAudio);
+        window.removeEventListener('keydown', startAudio);
+        try { region.dispose(); } catch (e) { log('dispose doce:', e); }
       },
     };
   }
